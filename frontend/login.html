@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head><script src="appearance.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>管理员登录</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="login.css">
+  <script src="config.example.js"></script><script src="config.js"></script>
+  <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
+  <script src="site.js?v=20261113-reply" defer></script><script src="login.js?v=20261113-mail-editor" defer></script>
+<link rel="stylesheet" href="modern.css"></head>
+<body class="login-page">
+  <header class="app-header login-header">
+    <div class="login-brand">
+      <span class="login-brand-mark"><img src="vendor/lucide/radio-tower.svg" alt="" width="24" height="24"></span>
+      <span data-site-name>求戳信管理系统</span>
+    </div>
+    <div class="header-actions"></div>
+  </header>
+  <main class="login-main">
+    <div class="login-content">
+      <h1>管理员登录</h1>
+      <form id="loginForm" class="form" aria-busy="false">
+        <label for="username">管理员账号
+          <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64">
+        </label>
+        <label for="password">密码
+          <input id="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="primary-button login-submit" type="submit">登录</button>
+        <p id="loginError" role="alert" aria-live="polite"></p>
+      </form>
+      <div class="login-register">
+        <a href="password-reset.html"><span>忘记密码</span><img src="vendor/lucide/arrow-right.svg" alt="" width="18" height="18"></a>
+        <a href="register.html"><span>注册账号</span><img src="vendor/lucide/arrow-right.svg" alt="" width="18" height="18"></a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');const context={window:{}};
+vm.runInNewContext(fs.readFileSync('frontend/shipment-mail.js','utf8'),context);const mail=context.window.QslShipmentMail;
+const base={notification_email:'fixture@example.test'};
+for(const status of ['none','sent','sending'])assert.equal(mail.action({...base,notification_status:status}),null);
+assert.equal(mail.action({...base,notification_status:'pending'}).action,'dispatch');
+assert.equal(mail.action({...base,notification_status:'draft'}).action,'send');
+assert.equal(mail.action({...base,notification_status:'failed'}).confirm,false);
+assert.equal(mail.action({...base,notification_status:'unknown'}).confirm,true);
+assert.equal(mail.action({...base,notification_status:'sending',notification_stale:'1'}).confirm,true);
+assert.equal(mail.action({...base,notification_status:'sending',notification_stale:'0'}),null);
+assert.equal(mail.action({...base,notification_status:'failed',notification_unavailable:true}),null);
+assert.equal(mail.action({...base,notification_status:'failed'},false),null);
+assert.equal(mail.action({...base,notification_status:'failed',notification_can_retry:false}),null);
+assert.equal(mail.action({...base,notification_status:'pending',notification_can_send:false}),null);
+assert.equal(mail.action({...base,notification_status:'failed',plan:{approval:'pending'}}),null);
+assert.equal(mail.describe({...base,notification_status:'sent'}),'已提交发信服务');
+assert.match(mail.describe({...base,notification_status:'sending',notification_stale:1}),/结果待核查/);
+console.log('PASS: display states, sending lock, failed vs uncertain consent, disabled/unknown state safeguards; no mail.');

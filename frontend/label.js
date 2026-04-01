@@ -1,0 +1,69 @@
+window.QslLabel = (() => {
+  const mm = 96 / 25.4;
+  function settings(width, height, dpi, offsetX = 0, offsetY = 0) {
+    const values = [width, height, dpi].map(Number);
+    if (values.some(value => !Number.isFinite(value)) || values[0] < 20 || values[0] > 150 || values[1] < 20 || values[1] > 200 || ![203, 300].includes(values[2])) throw new Error(QslI18n.t('标签宽度须为 20–150 mm，高度须为 20–200 mm。'));
+    if (values.slice(0, 2).some(value => Math.abs(value * 10 - Math.round(value * 10)) > .001)) throw new Error(QslI18n.t('标签尺寸最多保留一位小数。'));
+    const offsets = [offsetX, offsetY].map(Number);
+    if (offsets.some(value => !Number.isFinite(value) || Math.abs(value) > 20 || Math.abs(value * 10 - Math.round(value * 10)) > .001)) throw new Error(QslI18n.t('打印偏移须为 -20 至 20 mm，最多保留一位小数。'));
+    return {width: values[0], height: values[1], dpi: values[2], offsetX: offsets[0], offsetY: offsets[1]};
+  }
+  function text(tag, value, className) {
+    const node = document.createElement(tag); node.textContent = value; node.className = className; return node;
+  }
+  function create(card, options, host) {
+    const {width, height, dpi, offsetX, offsetY} = settings(options.width, options.height, options.dpi, options.offsetX, options.offsetY);
+    const link = options.test ? 'https://example.com/qsl-print-test?token=' + '0'.repeat(32) : QslQr.url(card), {svg, modules} = QslQr.create(link);
+    const label = document.createElement('section'); label.className = 'qsl-print-label';
+    label.style.width = `${width}mm`; label.style.height = `${height}mm`;
+    label.dataset.cardId = String(card.id); label.dataset.url = link;
+    const qr = document.createElement('div'); qr.className = 'label-qr'; qr.append(svg);
+    const info = document.createElement('div'); info.className = 'label-info';
+    info.append(text('div', card.call_sign || '', 'label-call'), text('div', card.record_kind==='postcard'?'明信片编号':'求戳信编号', 'label-caption'), text('div', card.record_no, 'label-id'));
+    const generated = String(card.created_at || '');
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(generated)) throw new Error(QslI18n.t('信件生成时间缺失或格式不正确，无法打印。'));
+    const time = text('div', QslI18n.t('生成时间'), 'label-caption');
+    time.append(text('div', generated.slice(0, 10), 'label-date'), text('div', generated.slice(11), 'label-time'));
+    info.append(time, text('div', options.test ? QslI18n.t('仅供打印校准\n非签收凭据') : card.record_kind==='postcard'?'收到请扫码签收\n谢谢！':'本人回收后扫码\n登录登记收妥', 'label-reminder'));
+    label.append(qr, info); host.append(label);
+    const iw = width - 4, ih = height - 4, gap = 1.2;
+    let fitted = false;
+    // Try both arrangements, keeping QR modules aligned to whole printer dots.
+    for (const horizontal of width >= height ? [true, false] : [false, true]) {
+      for (const fraction of [.60, .55, .50, .45]) {
+        const available = Math.min(horizontal ? ih : iw, (horizontal ? iw : ih) * fraction);
+        const dots = Math.floor(available * dpi / 25.4 / modules);
+        if (dots < 3) continue;
+        const side = dots * modules * 25.4 / dpi;
+        const infoWidth = horizontal ? iw - side - gap : iw;
+        const infoHeight = horizontal ? ih : ih - side - gap;
+        qr.style.cssText = `left:${horizontal ? 2 : (width - side) / 2}mm;top:${horizontal ? (height - side) / 2 : 2}mm;width:${side}mm;height:${side}mm`;
+        info.style.left = `${horizontal ? 2 + side + gap : 2}mm`;
+        info.style.top = `${horizontal ? 2 : 2 + side + gap}mm`;
+        info.style.width = `${infoWidth}mm`; info.style.height = `${infoHeight}mm`;
+        for (let font = Math.min(10, Math.max(7, Math.min(width, height) / 4)); font >= 6; font -= .25) {
+          info.style.fontSize = `${font}pt`;
+          const bounds = info.getBoundingClientRect();
+          const range = document.createRange(); range.selectNodeContents(info);
+          const textFits = [...range.getClientRects()].every(rect => rect.left >= bounds.left - .25 && rect.right <= bounds.right + .25 && rect.top >= bounds.top - .25 && rect.bottom <= bounds.bottom + .25);
+          if (textFits && info.scrollHeight <= info.clientHeight && info.scrollWidth <= info.clientWidth && bounds.height <= infoHeight * mm + 1) {
+            fitted = true; label.dataset.moduleDots = dots; label.dataset.layout = horizontal ? 'horizontal' : 'vertical'; break;
+          }
+        }
+        if (fitted) break;
+      }
+      if (fitted) break;
+    }
+    if (!fitted) { label.remove(); throw new Error(QslI18n.t("{0}：当前尺寸无法同时容纳可读文字和清晰二维码，请增大标签尺寸或缩短签收页地址。", [card.record_no])); }
+    qr.style.transform = info.style.transform = `translate(${offsetX}mm, ${offsetY}mm)`;
+    const bounds = label.getBoundingClientRect();
+    const range = document.createRange(); range.selectNodeContents(info);
+    const content = [qr.getBoundingClientRect(), ...[...range.getClientRects()].filter(rect => rect.width && rect.height)];
+    if (content.some(rect => rect.left < bounds.left - .25 || rect.top < bounds.top - .25 || rect.right > bounds.right + .25 || rect.bottom > bounds.bottom + .25)) {
+      label.remove(); throw new Error(QslI18n.t("{0}：偏移后内容超出标签边界，请减小偏移或增大标签尺寸。", [card.record_no]));
+    }
+    label.dataset.offsetX = offsetX; label.dataset.offsetY = offsetY;
+    return label;
+  }
+  return {settings, create};
+})();

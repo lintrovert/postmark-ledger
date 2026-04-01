@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>明信片</title><script src="appearance.js"></script>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="modern.css"><link rel="stylesheet" href="postmark.css">
+<script src="config.example.js"></script><script src="config.js"></script><script src="i18n-catalog.js"></script><script src="i18n.js"></script>
+<script src="site.js" defer></script><script src="date-time.js"></script><script src="postmark-ui.js"></script><script src="vendor/qrcode-generator/qrcode.js"></script><script src="qr.js"></script><script src="postmark.js" defer></script></head>
+<body><header class="app-header"><div><p data-site-name class="eyebrow">求戳信管理系统</p><h1>明信片</h1></div><nav class="header-actions"></nav></header>
+<main class="pm-layout" data-kind="postcard">
+<div class="pm-toolbar"><label class="pm-search">搜索<input id="search" type="search"></label><label>状态<select id="statusFilter"><option value="">全部</option><option value="pending">待寄出</option><option value="sent">寄出在途</option><option value="delivered">已签收</option></select></label>
+<button id="refresh" class="icon-button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button><button id="newLetter" class="primary-button">新增明信片</button></div>
+<p id="pageStatus" role="status" aria-live="polite"></p><div class="pm-table-scroll"><table class="pm-table"><thead><tr><th>编号 / 收件人</th><th>明信片主题</th><th>状态</th><th>寄出日期</th><th>签收日期</th><th>操作</th></tr></thead><tbody id="records"></tbody></table></div><div id="pagination" class="pm-toolbar"></div>
+<dialog id="editor" class="pm-dialog"><form id="letterForm"><div class="pm-dialog-heading"><h2 id="editorTitle"></h2><button type="button" id="closeEditor" class="icon-button" aria-label="关闭" title="关闭"><img src="vendor/lucide/navigation/X.svg" width="20" height="20" alt=""></button></div>
+<fieldset id="editorFields" class="pm-fields">
+<label>收件人 / 收件机构<input name="institution_name" type="text" maxlength="160" required></label>
+<label>明信片主题<input name="postcard_subject" type="text" maxlength="255" ></label>
+<label>收件姓名<input name="recipient_name" type="text" maxlength="128" ></label><label>邮政编码<input name="postal_code" type="text" maxlength="20" ></label>
+<label class="pm-wide">收件地址<textarea name="address" rows="3" maxlength="2000"></textarea></label><label>寄出日期<input name="sent_date" type="text" inputmode="numeric" maxlength="10" data-date placeholder="YYYYMMDD" ></label><label>签收日期<input name="delivered_date" type="text" inputmode="numeric" maxlength="10" data-date placeholder="YYYYMMDD" ></label>
+<label>寄出邮件单号<input name="tracking_number" type="text" maxlength="128" ></label>
+<label>通知邮箱（选填）<input name="notification_email" type="email" maxlength="254" ></label><label class="pm-wide">单独回邮地址（留空使用账号默认地址）<textarea name="return_address" rows="3" maxlength="2000"></textarea></label><label class="pm-wide">备注<textarea name="notes" rows="3" maxlength="4000"></textarea></label>
+</fieldset><p id="editorStatus" role="status"></p><div class="pm-toolbar"><button id="saveLetter" class="primary-button" type="submit">保存</button><button id="deleteLetter" type="button" class="text-button">删除记录</button><a id="printLetter" href="shipments.html">寄送与打印</a></div></form>
+<section id="savedDetails" hidden><div class="pm-qr-row"><div id="recordQr"></div><div><strong id="qrPurpose"></strong><p><a id="qrLink"></a></p><p id="visitorMessage"></p></div></div><h3>明信片图片</h3><form id="imageForm" class="pm-toolbar"><label>图片<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp" required></label><button id="uploadImage" type="submit">上传图片</button></form><p id="imageStatus" role="status"></p><div id="recordImages" class="pm-images"></div></section></dialog>
+</main></body></html>

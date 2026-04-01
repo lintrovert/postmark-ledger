@@ -1,0 +1,18 @@
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const context = {window: {}, URL}; vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../frontend/map-source.js'), 'utf8'), context);
+const describe = context.window.QslMapSource.describe;
+const result = describe({map_type: 'tianditu_c', tile_url: 'https://t0.tianditu.gov.cn/img_c/wmts?tk=fixture&request=GetCapabilities', show_labels: 1});
+assert.equal(result.geographic, true); assert.equal(result.zoomOffset, 1);
+const tile = new URL(result.url.replace('{z}', '7').replace('{x}', '105').replace('{y}', '21'));
+assert.equal(tile.searchParams.get('REQUEST'), 'GetTile');
+assert.equal(tile.searchParams.get('TILEMATRIXSET'), 'c');
+assert.equal(tile.searchParams.get('TILEMATRIX'), '7');
+assert.equal(tile.searchParams.get('request'), null);
+assert.ok(result.labels.includes('/cia_c/'));
+const mercator = describe({map_type: 'tianditu_w', tile_url: 'https://t0.tianditu.gov.cn/img_w/wmts?tk=fixture', show_labels: 0});
+assert.equal(mercator.zoomOffset, 0); assert.equal(mercator.labels, null);
+console.log('PASS: Tianditu geographic tile matrix offset, WMTS parameters, labels, Mercator settings');

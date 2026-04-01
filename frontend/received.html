@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图片图库</title><script src="appearance.js"></script>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="modern.css"><link rel="stylesheet" href="postmark.css">
+<script src="config.example.js"></script><script src="config.js"></script><script src="i18n-catalog.js"></script><script src="i18n.js"></script>
+<script src="site.js" defer></script><script src="date-time.js"></script><script src="postmark-ui.js"></script><script src="postmark-gallery.js" defer></script></head>
+<body><header class="app-header"><div><p data-site-name class="eyebrow">求戳信管理系统</p><h1>图片图库</h1></div><nav class="header-actions"></nav></header><main class="pm-layout"><div class="pm-toolbar"><label>类别<select id="galleryKind"><option value="">全部</option><option value="postmark">求戳信</option><option value="postcard">明信片</option></select></label><label class="pm-search">搜索<input id="gallerySearch" type="search"></label><button id="galleryReload" class="icon-button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div><p id="galleryStatus" role="status"></p><div id="gallery" class="pm-gallery"></div><button id="galleryMore" hidden>加载更多</button></main></body></html>

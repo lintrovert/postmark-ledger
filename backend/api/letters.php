@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../lib/bootstrap.php';require __DIR__.'/../lib/postmark.php';
+handle_cors();header('Cache-Control: no-store');require_admin();
+try{
+    if(!postmark_mode())json_response(['error'=>'求戳信模块尚未启用。'],404);
+    if(!postmark_permissions()['cards'])json_response(['error'=>'没有寄送管理权限。'],403);
+    $pdo=db();$method=$_SERVER['REQUEST_METHOD'];$id=filter_var($_GET['id']??0,FILTER_VALIDATE_INT);
+    if($method==='GET'){
+        if($id>0)json_response(['data'=>postmark_get($pdo,$id)]);
+        $rows=postmark_list($pdo);
+        $kind=$_GET['kind']??'';if($kind!==''&&!in_array($kind,['postmark','postcard'],true))throw new InvalidArgumentException('记录类型无效。');if($kind!=='')$rows=array_values(array_filter($rows,fn($row)=>$row['record_kind']===$kind));
+        if(($_GET['view']??'')==='print'){require_once __DIR__.'/../lib/postmark-mail.php';json_response(['data'=>['cards'=>array_map('postmark_print_shape',$rows),'requests_allowed'=>false,'mail_enabled'=>postmark_permissions()['notifications']&&!empty(app_config()['mail']['enabled'])&&postmark_mail_settings($pdo)['enabled'],'sync_error'=>'','import'=>['has_more'=>false]]]);}
+        json_response(['data'=>$rows]);
+    }
+    if(!in_array($method,['POST','PUT','DELETE'],true))json_response(['error'=>'不支持的请求方法。'],405);
+    $input=read_json();$pdo->beginTransaction();
+    if($method!=='POST'){$old=postmark_get($pdo,(int)$id,true);if(($input['revision']??null)!==$old['revision'])throw new PostmarkConflict('记录已在其他页面修改，请刷新后重试。');}
+    if($method==='DELETE'){$pdo->prepare('DELETE FROM postmark_letters WHERE id=?')->execute([$id]);$pdo->commit();json_response(['data'=>['deleted'=>true]]);}
+    $data=postmark_input($input);
+    if($method==='PUT'&&$data['record_kind']!==$old['record_kind'])throw new InvalidArgumentException('已有记录类型不可改变，以免二维码用途变化。');
+    if($method==='POST'){
+        $no=($data['record_kind']==='postcard'?'PC-':'PM-').date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));$data=['letter_no'=>$no]+$data+['visitor_message'=>'','public_token'=>bin2hex(random_bytes(16))];
+        $pdo->prepare('INSERT INTO postmark_letters('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));$id=(int)$pdo->lastInsertId();
+    }else{
+        $pdo->prepare('UPDATE postmark_letters SET '.implode(',',array_map(fn($k)=>$k.'=?',array_keys($data))).',revision=revision+1 WHERE id=?')->execute([...array_values($data),$id]);
+    }
+    $pdo->commit();json_response(['data'=>postmark_get($pdo,$id)],$method==='POST'?201:200);
+}catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();if($e instanceof PostmarkConflict)json_response(['error'=>$e->getMessage()],409);if($e instanceof InvalidArgumentException)json_response(['error'=>$e->getMessage()],422);error_log('Postmark record failure: '.get_class($e));json_response(['error'=>'求戳信记录暂时不可用。'],503);}

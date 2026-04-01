@@ -1,0 +1,13 @@
+Options -Indexes -MultiViews
+LimitRequestBody 10485760
+RewriteEngine On
+RewriteRule (^|/)\. - [F,END]
+RewriteRule ^$ index.php [END]
+RewriteRule ^(?:index|install)\.php$ - [END]
+RewriteRule ^backend/api/[a-z][a-z0-9-]*\.php$ - [END]
+RewriteRule ^frontend/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:html|js|css|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf)$ - [END]
+RewriteRule ^ - [F,END]
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "DENY"
+Header always set Referrer-Policy "no-referrer"
+Header always set Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"

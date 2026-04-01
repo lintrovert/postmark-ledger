@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS qsl_platform_users (
+ id CHAR(32) PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE,
+ password_hash VARCHAR(255) NOT NULL, email VARCHAR(254) NOT NULL DEFAULT '', display_name VARCHAR(32) NOT NULL DEFAULT '',
+ status VARCHAR(16) NOT NULL DEFAULT 'pending', can_invite TINYINT NOT NULL DEFAULT 0,
+ ban_until DATETIME NULL, permissions TEXT NULL,
+ database_name VARCHAR(64) NULL, install_version CHAR(64) NOT NULL,
+ created_at DATETIME NOT NULL, approved_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS qsl_platform_invites (
+ token_hash CHAR(64) PRIMARY KEY, issuer VARCHAR(32) NOT NULL,
+ expires_at DATETIME NOT NULL, used_by CHAR(32) NULL, revoked TINYINT NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL, code_cipher TEXT NULL, banned TINYINT NOT NULL DEFAULT 0, deleted TINYINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS qsl_platform_settings (
+ id TINYINT PRIMARY KEY, registration_open TINYINT NOT NULL DEFAULT 0,
+ invites_enabled TINYINT NOT NULL DEFAULT 1, invite_days INT NOT NULL DEFAULT 7
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

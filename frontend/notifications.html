@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hans"><head><script src="appearance.js"></script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>邮件模板</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="notifications.css?v=20261113-mail-editor">
+  <script src="config.example.js"></script><script src="config.js"></script><script src="site.js?v=20261113-reply" defer></script><script src="notifications.js?v=20261114-template-footer" defer></script>
+  <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
+<link rel="stylesheet" href="modern.css"></head><body>
+  <header class="app-header"><div><p class="eyebrow" data-site-name>求戳信管理系统</p><h1>邮件模板</h1></div><nav class="header-actions"><a href="index.html">寄送记录</a></nav></header>
+  <main class="layout request-layout">
+    <div class="mail-template-tabs" role="tablist" aria-label="邮件类型"><button id="shippingTemplateTab" type="button" role="tab" data-mail-kind="shipping" aria-controls="notificationSettingsForm" aria-selected="true">寄信通知模板</button></div>
+    <h2 id="notificationTemplateTitle">寄信通知邮件模板</h2>
+    <p id="notificationSettingsStatus" role="status" aria-live="polite"></p>
+    <button id="notificationSettingsReload" type="button" class="text-button" hidden>重新读取</button>
+    <form id="notificationSettingsForm" class="form" role="tabpanel" aria-labelledby="shippingTemplateTab">
+      <fieldset id="notificationSettingsFields" class="mail-fields" disabled>
+        <label class="checkbox-label"><input id="notificationEnabled" type="checkbox" role="switch"><span>启用寄信通知</span></label>
+        <label class="checkbox-label"><input id="notificationBilingual" type="checkbox" role="switch"><span>附上双语</span></label>
+        <div class="form-actions"><button id="notificationSave" type="submit" class="primary-button">保存寄信通知模板</button><button id="notificationDefaults" type="button" class="text-button">恢复默认草稿</button></div>
+        <section class="account-settings-section"><h2>中文模板</h2>
+          <label>主题<input id="subject_zh" maxlength="200" required></label>
+          <label>正文<textarea id="body_zh" rows="13" maxlength="6000" required></textarea></label>
+        </section>
+        <section class="account-settings-section"><h2>English</h2>
+          <label>主题<input id="subject_en" maxlength="200" required></label>
+          <label>正文<textarea id="body_en" rows="13" maxlength="6000" required></textarea></label>
+        </section>
+        <div class="form-actions notification-template-tools"><label>插入变量<select id="notificationVariable"><option value="institution">收件机构 / 收件人</option><option value="letter_no">信件编号</option><option value="postmark">邮戳 / 主题</option><option value="site_name">站点名称</option></select></label><button id="notificationInsert" class="text-button" type="button">插入</button></div>
+      </fieldset>
+    </form>
+    <section class="account-settings-section">
+      <h2>发信测试</h2>
+      <p id="notificationMailStatus" role="status"></p>
+      <button id="notificationMailTest" type="button" class="text-button" disabled>发送测试邮件</button>
+      <p id="notificationMailTestStatus" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body></html>

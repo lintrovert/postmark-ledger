@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head><script src="appearance.js"></script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账号设置</title><link rel="stylesheet" href="styles.css">
+  <script src="password-policy.js?v=20261113"></script>
+  <script src="config.example.js"></script><script src="config.js"></script><script src="site.js?v=20261113-reply" defer></script><script src="account-verification.js" defer></script><script src="account.js?v=20261113" defer></script><script src="account-audit.js" defer></script>
+  <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
+<link rel="stylesheet" href="modern.css"></head>
+<body>
+  <header class="app-header"><div><p class="eyebrow" data-site-name>求戳信管理系统</p><h1>账号设置</h1></div>
+    <nav class="header-actions"><a href="index.html">寄送管理</a><a href="received.html">图片图库</a></nav>
+  </header>
+  <main class="layout account-layout">
+    <dl class="account-profile"><dt>账号</dt><dd id="accountUsername">—</dd><dt>管理员邮箱</dt><dd id="accountEmail">—</dd></dl>
+    <form id="accountForm" class="form">
+      <fieldset id="accountFields" class="mail-fields" disabled>
+        <label><span>默认回邮地址</span><textarea id="returnAddressInput" rows="4" maxlength="2000" autocomplete="street-address"></textarea></label>
+        <div class="form-actions"><button class="primary-button" type="submit">保存</button></div>
+      </fieldset>
+    </form>
+    <p id="accountStatus" role="status" aria-live="polite">正在读取</p>
+    <button id="accountReload" class="text-button" type="button" hidden>重新读取</button>
+    <p id="credentialAvailability" role="status"></p>
+    <section class="account-settings-section"><h2>页脚信息</h2>
+      <form id="appearanceForm" class="form"><fieldset id="appearanceFields" class="mail-fields" disabled>
+        <label>版权声明<input id="copyrightText" maxlength="200"></label>
+        <label>ICP备案号<input id="icpNumber" maxlength="100"></label>
+        <label>公安备案号<input id="policeNumber" maxlength="100"></label>
+        <label>公安备案链接<input id="policeUrl" type="url" maxlength="500"></label>
+        <div class="form-actions"><button type="submit" class="primary-button">保存页脚信息</button></div>
+      </fieldset></form><p id="appearanceStatus" role="status"></p>
+    </section>
+    <p><a href="notifications.html">寄信邮件模板</a> · <a href="platform.html">账号平台与邀请码</a></p>
+    <section class="account-settings-section">
+      <h2>管理员邮箱</h2>
+      <form id="accountEmailForm" class="form">
+        <fieldset id="accountEmailFields" class="mail-fields" disabled>
+          <label>邮箱（选填）<input id="adminEmailInput" type="email" maxlength="254" autocomplete="email"></label>
+          <label>当前密码<input id="emailCurrentPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+          <div class="form-actions"><button type="submit" class="primary-button">更新邮箱</button></div>
+        </fieldset>
+      </form>
+      <p id="accountEmailStatus" role="status" aria-live="polite"></p>
+      <div class="email-verification">
+        <div class="form-actions"><strong id="emailVerificationState">邮箱未验证</strong><button id="emailVerificationRefresh" type="button" class="text-button" disabled>刷新验证状态</button></div>
+        <p id="emailVerificationReason" role="status"></p>
+        <form id="emailVerificationForm" class="form">
+          <fieldset id="emailVerificationFields" class="mail-fields" disabled>
+            <label>邮箱验证码<input id="emailVerificationCode" maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required></label>
+            <div class="form-actions"><button id="emailVerificationConfirm" type="submit" class="primary-button">确认验证</button><button id="emailVerificationSend" type="button" class="text-button">发送验证码</button></div>
+          </fieldset>
+        </form>
+        <p id="emailVerificationStatus" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+    <section class="account-settings-section">
+      <h2>修改密码</h2>
+      <form id="accountPasswordForm" class="form">
+        <fieldset id="accountPasswordFields" class="mail-fields" disabled>
+          <label>当前密码<input id="passwordCurrentPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+          <label>新密码（至少 8 位，含任意两类字符）<input id="newPassword" type="password" required maxlength="72" autocomplete="new-password"></label>
+          <label>确认新密码<input id="newPasswordConfirm" type="password" required maxlength="72" autocomplete="new-password"></label>
+          <div class="form-actions"><button type="submit" class="primary-button">修改密码并退出登录</button></div>
+        </fieldset>
+      </form>
+      <p id="accountPasswordStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section class="account-settings-section">
+      <h2>登录安全</h2>
+      <form id="accountSessionsForm" class="form">
+        <fieldset id="accountSessionsFields" class="mail-fields" disabled>
+          <details id="sessionDetails"><summary>有效登录会话</summary>
+            <button id="sessionsRefresh" type="button" class="text-button">刷新列表</button>
+            <p id="sessionListStatus" role="status" aria-live="polite"></p>
+            <div id="sessionList"></div>
+          </details>
+          <label>当前密码<input id="sessionsCurrentPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+          <div class="form-actions"><button type="submit" class="primary-button">退出其他登录</button></div>
+        </fieldset>
+      </form>
+      <p id="accountSessionsStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section class="account-settings-section"><details id="securityEventsDetails"><summary>账号安全记录</summary>
+      <button id="securityEventsRefresh" class="text-button" type="button">刷新记录</button>
+      <p id="securityEventsStatus" role="status" aria-live="polite"></p>
+      <div id="securityEventsList"></div>
+      <button id="securityEventsMore" class="text-button" type="button" hidden>加载更早记录</button>
+    </details></section>
+  </main>
+</body>
+</html>

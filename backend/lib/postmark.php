@@ -1,0 +1,39 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/postmark-mode.php';
+class PostmarkConflict extends RuntimeException {}
+function postmark_date($value): ?string {
+    if($value===null||$value==='')return null;
+    if(!is_string($value)||!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D',$value))throw new InvalidArgumentException('日期须为 YYYY-MM-DD。');
+    $date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);if(!$date||$date->format('Y-m-d')!==$value||$value<'1900-01-01')throw new InvalidArgumentException('日期无效。');return $value;
+}
+function postmark_input(array $input): array {
+    $kind=$input['record_kind']??'postmark';if(!in_array($kind,['postmark','postcard'],true))throw new InvalidArgumentException('记录类型无效。');$out=['record_kind'=>$kind];
+    foreach(['institution_name'=>160,'recipient_name'=>128,'postal_code'=>20,'address'=>2000,'requested_postmark'=>255,'postcard_subject'=>255,'tracking_number'=>128,'return_tracking_number'=>128,'return_address'=>2000,'notification_email'=>254,'notes'=>4000] as $key=>$max){$value=$input[$key]??'';if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('字段无效或过长：'.$key);$out[$key]=trim($value);}
+    if($out['institution_name']==='')throw new InvalidArgumentException($kind==='postmark'?'请填写邮局或机构名称。':'请填写明信片收件人或收件机构。');
+    if($out['notification_email']!==''&&!filter_var($out['notification_email'],FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('通知邮箱格式无效。');
+    foreach(['postmark_date','sent_date','delivered_date','returned_date'] as $key)$out[$key]=postmark_date($input[$key]??null);
+    if($kind==='postmark'&&$out['delivered_date']!==null)throw new InvalidArgumentException('求戳信不使用对方扫码签收，请登记自己的回收日期。');
+    if($kind==='postcard'&&($out['returned_date']!==null||$out['postmark_date']!==null||$out['requested_postmark']!==''))throw new InvalidArgumentException('明信片不使用求戳或回收字段。');
+    foreach(['sent_date','delivered_date','returned_date'] as $key)if($out[$key]!==null&&$out[$key]>date('Y-m-d'))throw new InvalidArgumentException('实际寄送、签收或回收日期不能晚于今天。');
+    if(($out['delivered_date']||$out['returned_date'])&&!$out['sent_date'])throw new InvalidArgumentException('请先填写寄出日期。');
+    foreach(['delivered_date','returned_date'] as $key)if($out[$key]&&$out[$key]<$out['sent_date'])throw new InvalidArgumentException('签收和回收日期不能早于寄出日期。');
+    if($out['returned_date']&&$out['delivered_date']&&$out['returned_date']<$out['delivered_date'])throw new InvalidArgumentException('回收日期不能早于对方签收日期。');
+    if($out['sent_date']&&$out['address']==='')throw new InvalidArgumentException('寄出前请填写收件地址。');
+    return $out;
+}
+function postmark_shape(array $row): array {
+    $row['id']=(int)$row['id'];$row['revision']=(int)$row['revision'];
+    $row['status']=$row['returned_date']?'returned':($row['delivered_date']?'delivered':($row['sent_date']?'sent':'pending'));
+    if(!empty($GLOBALS['platform_tenant']['id']))$row['tenant_id']=$GLOBALS['platform_tenant']['id'];return $row;
+}
+function postmark_get(PDO $pdo,int $id,bool $lock=false): array {
+    $s=$pdo->prepare('SELECT * FROM postmark_letters WHERE id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$row=$s->fetch();if(!$row)throw new InvalidArgumentException('求戳信记录不存在。');return postmark_shape($row);
+}
+function postmark_list(PDO $pdo): array {
+    return array_map('postmark_shape',$pdo->query('SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id ORDER BY l.created_at DESC,l.id DESC')->fetchAll());
+}
+function postmark_print_shape(array $row): array {
+    $row['notification_status']=$row['notification_status']??($row['notification_email']!==''?'draft':'none');
+    return $row+['record_no'=>$row['letter_no'],'call_sign'=>$row['institution_name'],'received_date'=>$row['delivered_date'],'incoming_card_received'=>(int)(bool)$row['returned_date'],'incoming_received_at'=>$row['returned_date'],'notification_error'=>''];
+}
