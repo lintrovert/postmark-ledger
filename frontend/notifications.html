@@ -7,22 +7,24 @@
 <link rel="stylesheet" href="modern.css"></head><body>
   <header class="app-header"><div><p class="eyebrow" data-site-name>求戳信管理系统</p><h1>邮件模板</h1></div><nav class="header-actions"><a href="index.html">寄送记录</a></nav></header>
   <main class="layout request-layout">
-    <div class="mail-template-tabs" role="tablist" aria-label="邮件类型"><button id="shippingTemplateTab" type="button" role="tab" data-mail-kind="shipping" aria-controls="notificationSettingsForm" aria-selected="true">寄信通知模板</button></div>
+    <div class="mail-template-tabs" role="tablist" aria-label="邮件类型"><button id="postmarkTemplateTab" type="button" role="tab" data-mail-kind="postmark" aria-controls="notificationSettingsForm" aria-selected="true">求戳信模板</button><button id="postcardTemplateTab" type="button" role="tab" data-mail-kind="postcard" aria-controls="notificationSettingsForm" aria-selected="false" tabindex="-1">明信片模板</button></div>
     <h2 id="notificationTemplateTitle">寄信通知邮件模板</h2>
+    <p id="notificationTemplateHint"></p>
+    <p>通知总开关和双语开关对两类记录共用，与 SMTP 总开关独立。创建、预览和仅地址打印不发信；首次正式打印包含二维码时安排通知，重印不重复发送。日语、法语和俄语模板暂用英文正文。</p>
     <p id="notificationSettingsStatus" role="status" aria-live="polite"></p>
     <button id="notificationSettingsReload" type="button" class="text-button" hidden>重新读取</button>
-    <form id="notificationSettingsForm" class="form" role="tabpanel" aria-labelledby="shippingTemplateTab">
+    <form id="notificationSettingsForm" class="form" role="tabpanel" aria-labelledby="postmarkTemplateTab">
       <fieldset id="notificationSettingsFields" class="mail-fields" disabled>
-        <label class="checkbox-label"><input id="notificationEnabled" type="checkbox" role="switch"><span>启用寄信通知</span></label>
+        <label class="checkbox-label"><input id="notificationEnabled" type="checkbox" role="switch"><span>启用两类寄信通知</span></label>
         <label class="checkbox-label"><input id="notificationBilingual" type="checkbox" role="switch"><span>附上双语</span></label>
         <div class="form-actions"><button id="notificationSave" type="submit" class="primary-button">保存寄信通知模板</button><button id="notificationDefaults" type="button" class="text-button">恢复默认草稿</button></div>
         <section class="account-settings-section"><h2>中文模板</h2>
           <label>主题<input id="subject_zh" maxlength="200" required></label>
-          <label>正文<textarea id="body_zh" rows="13" maxlength="6000" required></textarea></label>
+          <label>正文<textarea id="body_zh" rows="13" maxlength="16000" required></textarea></label>
         </section>
         <section class="account-settings-section"><h2>English</h2>
           <label>主题<input id="subject_en" maxlength="200" required></label>
-          <label>正文<textarea id="body_en" rows="13" maxlength="6000" required></textarea></label>
+          <label>正文<textarea id="body_en" rows="13" maxlength="16000" required></textarea></label>
         </section>
         <div class="form-actions notification-template-tools"><label>插入变量<select id="notificationVariable"><option value="institution">收件机构 / 收件人</option><option value="letter_no">信件编号</option><option value="postmark">邮戳 / 主题</option><option value="site_name">站点名称</option></select></label><button id="notificationInsert" class="text-button" type="button">插入</button></div>
       </fieldset>

@@ -69,7 +69,9 @@ try {
     record_security_event($pdo, $account['install_version'], 'email_verified');
     recovery_directory_set($pdo,$GLOBALS['platform_tenant']['id']??'root',$account);
     $state = email_verification_state($pdo, $account, $enabled);
-    $pdo->commit(); json_response(['data' => $state]);
+    $pdo->commit();
+    try {require_once __DIR__.'/../lib/pooling.php';pool_claim();}catch(Throwable $error){error_log('Pool identity link deferred: '.get_class($error));}
+    json_response(['data' => $state]);
 } catch (InvalidArgumentException $error) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     json_response(['error' => $error->getMessage()], 422);

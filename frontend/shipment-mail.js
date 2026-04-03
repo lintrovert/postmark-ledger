@@ -1,5 +1,5 @@
 window.QslShipmentMail = (() => {
-  const labels={none:'无寄卡通知',draft:'尚未触发',pending:'待发送',sending:'发送中',sent:'已提交发信服务',failed:'发送失败',unknown:'发送结果待核查'};
+  const labels={none:'无寄信通知',draft:'尚未触发',pending:'待发送',sending:'发送中',sent:'已提交发信服务',failed:'发送失败',unknown:'发送结果待核查'};
   function describe(card){
     if(!card.notification_email)return '未填写通知邮箱';
     if(card.notification_unavailable)return '无法读取通知状态，请刷新核查';

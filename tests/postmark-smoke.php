@@ -31,6 +31,36 @@ try {
     $tables=$pdo->query('SHOW TABLES FROM `'.$name.'`')->fetchAll(PDO::FETCH_COLUMN);
     check(in_array('postmark_letters',$tables,true)&&in_array('postmark_images',$tables,true),'new schema');
     check(!in_array('qsl_cards',$tables,true)&&!in_array('qsl_integrations',$tables,true),'no radio schema');
+    $pdo->exec('USE `'.$name.'`');
+    // Simulate the previously installed schema; upgrade must preserve custom content and switches.
+    $pdo->exec("ALTER TABLE postmark_mail_templates DROP PRIMARY KEY, DROP COLUMN record_kind, ADD PRIMARY KEY(language)");
+    $pdo->exec("INSERT INTO postmark_mail_templates(language,subject,body) VALUES('zh','原有自定义主题','原有自定义正文')");
+    $pdo->exec('INSERT INTO postmark_settings(id,mail_enabled,bilingual) VALUES(1,0,1)');
+    ensure_qsl_schema($pdo,$root);ensure_qsl_schema($pdo,$root);
+    check($pdo->query("SELECT subject FROM postmark_mail_templates WHERE record_kind='postmark' AND language='zh'")->fetchColumn()==='原有自定义主题','migration preserves custom template and is repeatable');
+    check((int)$pdo->query('SELECT bilingual FROM postmark_settings WHERE id=1')->fetchColumn()===1,'migration preserves switches');
+    // Enable only the isolated fixture configuration. This mailer has no network transport.
+    $fixtureConfig=install_config($input)['backend'];$fixtureConfig['mail']['enabled']=true;
+    file_put_contents($root.'/backend/config.php',migration_config_code($root.'/backend/config.php',$root,$fixtureConfig));
+    file_put_contents($root.'/backend/lib/mailer.php', <<<'PHP'
+<?php
+function site_mail_config(): array {return [];}
+function create_mailer(array $config): object {
+    return new class {
+        public string $Mailer='smtp',$Subject='',$Body='';
+        public function smtpConnect(): bool {return @file_get_contents(__DIR__.'/../../mail-mode')!=='connect-fail';}
+        public function addAddress(string $email): void {}
+        public function isHTML(bool $value): void {}
+        public function smtpClose(): void {}
+        public function send(): bool {
+            file_put_contents(__DIR__.'/../../mail-submissions','submitted'.PHP_EOL,FILE_APPEND);
+            if(@file_get_contents(__DIR__.'/../../mail-mode')==='uncertain')throw new RuntimeException('fixture uncertainty');
+            return true;
+        }
+    };
+}
+PHP);
+    file_put_contents($root.'/mail-mode','success');
     $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
     $server=proc_open([PHP_BINARY,'-d','extension=sodium','-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
     for($i=0;$i<40;$i++){if(call_api('site.php')[0]===200)break;usleep(100000);}
@@ -65,8 +95,42 @@ try {
     $invalid=$draft;$invalid['sent_date']='2099-01-01';unset($invalid['revision']);check(call_api('letters.php',$invalid,$token,'POST')[0]===422,'future dispatch rejected');
     $print=call_api('letters.php?view=print',null,$token);check($print[0]===200&&count($print[1]['data']['cards'])===2,'print data');
     check($pdo->query('SELECT COUNT(*) FROM `'.$name.'`.postmark_notifications')->fetchColumn()==0,'create and preview do not notify');
-    check(call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id']]],$token,'POST')[0]===422,'disabled SMTP not sent');
+    check(call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id']]],$token,'POST')[0]===422,'disabled notifications not sent');
     check(call_api('letter-mail-settings.php',null,$token)[0]===200,'template editor');
+    check(call_api('letter-mail-settings.php?kind=bad',null,$token)[0]===422,'invalid template kind rejected');
+    check(call_api('letter-mail-settings.php?kind[]=postcard',null,$token)[0]===422,'array template kind rejected');
+    $pmSettings=call_api('letter-mail-settings.php?kind=postmark',null,$token)[1]['data'];
+    $pcSettings=call_api('letter-mail-settings.php?kind=postcard',null,$token)[1]['data'];
+    check($pmSettings['settings']['subject_zh']==='原有自定义主题','old template readable after migration');
+    check(str_contains($pmSettings['defaults']['body_zh'],'贵方无需扫码')&&str_contains($pcSettings['defaults']['body_zh'],'签收后显示回邮地址'),'default templates respect different QR purposes');
+    $pmSettings=$pmSettings['defaults'];$pmSettings['enabled']=true;$pmSettings['bilingual']=true;
+    $pmSettings['subject_zh']='求戳测试 {letter_no}';
+    check(call_api('letter-mail-settings.php?kind=postmark',$pmSettings,$token,'PUT')[0]===200,'save postmark template');
+    $pcSettings=$pcSettings['defaults'];$pcSettings['enabled']=true;$pcSettings['bilingual']=true;$pcSettings['subject_zh']='明信片测试 {letter_no}';
+    check(call_api('letter-mail-settings.php?kind=postcard',$pcSettings,$token,'PUT')[0]===200,'save postcard template');
+    check(call_api('letter-mail-settings.php?kind=postmark',null,$token)[1]['data']['settings']['subject_zh']==='求戳测试 {letter_no}','template types do not overwrite each other');
+    $bad=$pcSettings;$bad['body_zh']='{unknown}';check(call_api('letter-mail-settings.php?kind=postcard',$bad,$token,'PUT')[0]===422,'unsupported template variable rejected');
+    $queued=call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id'],$card['id']]],$token,'POST');
+    check($queued[0]===200&&array_column($queued[1]['data'],'status')===['pending','pending'],'first print queues both kinds');
+    check(!is_file($root.'/mail-submissions'),'queue does not submit mail');
+    $snapshots=$pdo->query('SELECT subject,body FROM postmark_notifications ORDER BY letter_id')->fetchAll(PDO::FETCH_ASSOC);
+    check(str_starts_with($snapshots[0]['subject'],'求戳测试 PM-')&&str_starts_with($snapshots[1]['subject'],'明信片测试 PC-'),'queue selects templates by record kind');
+    check(str_contains($snapshots[0]['body'],'English')&&substr_count($snapshots[0]['body'],'这是一封系统自动发送邮件')===1,'bilingual footer is not duplicated');
+    $changed=$pmSettings;$changed['body_zh']='后续新模板';call_api('letter-mail-settings.php?kind=postmark',$changed,$token,'PUT');
+    call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id'],$card['id']]],$token,'POST');
+    check($pdo->query('SELECT subject,body FROM postmark_notifications ORDER BY letter_id')->fetchAll(PDO::FETCH_ASSOC)===$snapshots,'reprint preserves queued snapshot');
+    $send=['action'=>'send','letter_id'=>$letter['id']];
+    check(call_api('letter-mail.php',$send,$token,'POST')[1]['data']['status']==='sent','manual send submits mock mail');
+    call_api('letter-mail.php',$send,$token,'POST');call_api('letter-mail.php',['action'=>'dispatch','letter_id'=>$letter['id']],$token,'POST');
+    check(count(file($root.'/mail-submissions'))===1,'repeated manual send and dispatch are idempotent');
+    file_put_contents($root.'/mail-mode','connect-fail');
+    check(call_api('letter-mail.php',['action'=>'dispatch','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='failed','connection failure is retryable');
+    file_put_contents($root.'/mail-mode','uncertain');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='unknown','uncertain submission requires review');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[0]===409,'uncertain retry requires explicit confirmation');
+    file_put_contents($root.'/mail-mode','success');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id'],'confirm_unknown'=>true],$token,'POST')[1]['data']['status']==='sent','confirmed uncertain retry succeeds');
+    check(count(file($root.'/mail-submissions'))===3,'only authorized mock submissions occurred');
     check(call_api('account.php',['return_address'=>'默认回邮地址'],$token,'PUT')[0]===200,'account return address');
     [$status,$created]=call_api('platform.php',['action'=>'create','username'=>'membertest','display_name'=>'集邮成员','password'=>fixture_password('participant'),'email'=>''],$token,'POST');
     check($status===201,'member provisioning');$memberId=$created['data']['id'];$members[]='postmark_u_'.$memberId;

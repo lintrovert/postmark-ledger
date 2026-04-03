@@ -1,0 +1,39 @@
+CREATE TABLE IF NOT EXISTS postmark_pool_identities (
+ id CHAR(32) NOT NULL PRIMARY KEY,
+ email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
+ claimed_owner VARCHAR(32) NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_shares (
+ owner VARCHAR(32) NOT NULL,letter_id BIGINT UNSIGNED NOT NULL,participant_id CHAR(32) NOT NULL,
+ payload MEDIUMTEXT NOT NULL,updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(owner,letter_id,participant_id),KEY pool_participant(participant_id),
+ FOREIGN KEY(participant_id) REFERENCES postmark_pool_identities(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_plans (
+ letter_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,expected_send_date DATE NULL,
+ FOREIGN KEY(letter_id) REFERENCES postmark_letters(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_items (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,letter_id BIGINT UNSIGNED NOT NULL,
+ name VARCHAR(160) NOT NULL,quantity INT UNSIGNED NOT NULL,received_quantity INT UNSIGNED NULL,
+ FOREIGN KEY(letter_id) REFERENCES postmark_letters(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_members (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,letter_id BIGINT UNSIGNED NOT NULL,
+ participant_id CHAR(32) NOT NULL,email VARCHAR(254) NOT NULL,display_name VARCHAR(128) NOT NULL,return_address TEXT NOT NULL,
+ UNIQUE KEY pool_letter_member(letter_id,participant_id),
+ FOREIGN KEY(letter_id) REFERENCES postmark_letters(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_allocations (
+ member_id BIGINT UNSIGNED NOT NULL,item_id BIGINT UNSIGNED NOT NULL,quantity INT UNSIGNED NOT NULL,
+ PRIMARY KEY(member_id,item_id),
+ FOREIGN KEY(member_id) REFERENCES postmark_pool_members(id) ON DELETE CASCADE,
+ FOREIGN KEY(item_id) REFERENCES postmark_pool_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS postmark_pool_notices (
+ member_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,email VARCHAR(254) NOT NULL,subject VARCHAR(255) NOT NULL,body TEXT NOT NULL,
+ status VARCHAR(16) NOT NULL DEFAULT 'pending',attempts INT UNSIGNED NOT NULL DEFAULT 0,
+ last_error VARCHAR(500) NOT NULL DEFAULT '',attempted_at DATETIME NULL,sent_at DATETIME NULL,
+ FOREIGN KEY(member_id) REFERENCES postmark_pool_members(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -16,7 +16,8 @@ function qsl_schema_manifest(): array
         'auth.sql' => ['admin_sessions' => 'token_hash,auth_version,expires_at', 'admin_login_attempts' => 'client_hash,failures,blocked_until', 'qsl_admin_accounts' => 'install_version,password_hash,email,auth_version,updated_at', 'admin_session_details' => 'token_hash,created_at,last_seen_at,user_agent'],
         'settings.sql' => ['qsl_owner_settings' => 'id,return_address,updated_at'],
         'appearance.sql' => ['qsl_appearance_settings'=>'id,copyright_text,icp_number,police_number,police_url'],
-        'postmark.sql'=>['postmark_letters'=>'id,letter_no,record_kind,postcard_subject,institution_name,recipient_name,postal_code,address,requested_postmark,postmark_date,sent_date,delivered_date,returned_date,tracking_number,return_tracking_number,return_address,notification_email,notes,visitor_message,public_token,revision,created_at,updated_at','postmark_images'=>'id,letter_id,image_data,thumbnail,width,height,created_at','postmark_mail_templates'=>'language,subject,body','postmark_notifications'=>'letter_id,email,language,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_settings'=>'id,mail_enabled,bilingual'],
+        'postmark.sql'=>['postmark_letters'=>'id,letter_no,record_kind,postcard_subject,institution_name,recipient_name,postal_code,address,requested_postmark,postmark_date,sent_date,delivered_date,returned_date,tracking_number,return_tracking_number,return_address,notification_email,notes,visitor_message,public_token,revision,created_at,updated_at','postmark_images'=>'id,letter_id,image_data,thumbnail,width,height,created_at','postmark_mail_templates'=>'record_kind,language,subject,body','postmark_notifications'=>'letter_id,email,language,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_settings'=>'id,mail_enabled,bilingual'],
+        'pooling.sql'=>['postmark_pool_identities'=>'id,email,claimed_owner,created_at','postmark_pool_shares'=>'owner,letter_id,participant_id,payload,updated_at','postmark_pool_plans'=>'letter_id,expected_send_date','postmark_pool_items'=>'id,letter_id,name,quantity,received_quantity','postmark_pool_members'=>'id,letter_id,participant_id,email,display_name,return_address','postmark_pool_allocations'=>'member_id,item_id,quantity','postmark_pool_notices'=>'member_id,email,subject,body,status,attempts,last_error,attempted_at,sent_at'],
     ];
 }
 
@@ -51,6 +52,8 @@ function qsl_schema_pending(PDO $pdo): array
                 if (isset($columns[$table][$column])) continue;
                 if($table==='postmark_letters'&&in_array($column,['record_kind','postcard_subject'],true)) {
                     $pending['postmark-column-'.$column]=true;
+                } elseif ($table==='postmark_mail_templates' && $column==='record_kind') {
+                    $pending['postmark-mail-kinds']=true;
                 } elseif (isset(qsl_platform_columns()[$column]) && qsl_platform_columns()[$column][0] === $table) {
                     $pending['platform-column-' . $column] = true;
                 } else {
@@ -77,6 +80,11 @@ function ensure_qsl_schema(PDO $pdo, string $root): void
         $locked = true;
         // Recheck after locking: another request may already have applied the migrations.
         foreach (qsl_schema_pending($pdo) as $file) {
+            if ($file==='postmark-mail-kinds') {
+                // One ALTER preserves existing templates as postmark templates, including their language.
+                $pdo->exec("ALTER TABLE postmark_mail_templates ADD COLUMN record_kind VARCHAR(16) NOT NULL DEFAULT 'postmark', DROP PRIMARY KEY, ADD PRIMARY KEY(record_kind,language)");
+                continue;
+            }
             if(str_starts_with($file,'postmark-column-')){$column=substr($file,16);$definitions=['record_kind'=>"VARCHAR(16) NOT NULL DEFAULT 'postmark'",'postcard_subject'=>"VARCHAR(255) NOT NULL DEFAULT ''"];if(!isset($definitions[$column]))throw new QslSchemaException('Unknown postmark field');$pdo->exec('ALTER TABLE postmark_letters ADD COLUMN '.$column.' '.$definitions[$column]);continue;}
             if (strpos($file, 'platform-column-') === 0) {
                 $column=substr($file,16); [$table,$definition]=qsl_platform_columns()[$column];

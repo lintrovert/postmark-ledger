@@ -20,7 +20,7 @@ document.getElementById('loginForm').addEventListener('submit', async event => {
     sessionStorage.removeItem('qsl_login_return');
     const requestReturn = typeof next==='string' && /^recover\.html\?token=[a-f0-9]{32}(?:&tenant=[a-f0-9]{32})?$/.test(next);
     const receiptReturn = typeof next==='string' && /^(?:index|postcards)\.html\?letter=[1-9][0-9]*$/.test(next);
-    const mailReturn = typeof next === 'string' && /^notifications\.html\?kind=(?:shipping|receipt)$/.test(next);
+    const mailReturn = typeof next === 'string' && /^notifications\.html\?kind=(?:postmark|postcard)$/.test(next);
     window.location.replace(requestReturn || receiptReturn || mailReturn || ['received.html', 'account.html', 'shipments.html', 'notifications.html', 'postcards.html'].includes(next) ? next : 'index.html');
   } catch (err) { error.textContent = err.message; }
   finally { button.disabled = false; event.target.setAttribute('aria-busy', 'false'); }

@@ -3,12 +3,14 @@
   const base = (window.QSL_CONFIG?.apiBase || '../backend/api').replace(/\/$/, '');
   const mailTest = byId('notificationMailTest');
   const kindButtons=[...document.querySelectorAll('[data-mail-kind]')];
-  let kind='shipping',dirty=false;
+  let kind=new URLSearchParams(location.search).get('kind')==='postcard'?'postcard':'postmark',dirty=false;
   function showKind(){
     for(const button of kindButtons){const selected=button.dataset.mailKind===kind;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;}
-    byId('notificationTemplateTitle').textContent='寄信通知模板';
-    byId('notificationSave').textContent='保存寄信模板';
-    byId('notificationSettingsForm').setAttribute('aria-labelledby','shippingTemplateTab');
+    const title=kind==='postcard'?'明信片':'求戳信';
+    byId('notificationTemplateTitle').textContent=title+'通知模板';
+    byId('notificationSave').textContent='保存'+title+'模板';
+    byId('notificationTemplateHint').textContent=kind==='postcard'?'收件人收到实物后，可扫码签收并选填留言，签收后显示回邮地址。当前本机二维码仅供本地测试。':'求戳信二维码仅供本人回收后登录登记；邮件不得要求收件机构扫码签收。';
+    byId('notificationSettingsForm').setAttribute('aria-labelledby',kind+'TemplateTab');
     const url=new URL(location.href);url.searchParams.set('kind',kind);history.replaceState(null,'',url);
   }
   for (const [code, name] of [['ja','日本語'],['fr','Français'],['ru','Русский']]) {
@@ -17,7 +19,7 @@
     for (const [kind, label] of [['subject','主题'],['body','正文']]) {
       const wrapper = document.createElement('label'); wrapper.append(QslI18n.t(label));
       const input = document.createElement(kind === 'subject' ? 'input' : 'textarea');
-      input.id = `${kind}_${code}`; input.required = true; input.maxLength = kind === 'subject' ? 200 : 6000;
+      input.id = `${kind}_${code}`; input.required = true; input.maxLength = kind === 'subject' ? 200 : 16000;
       if (kind === 'body') input.rows = 13;
       wrapper.append(input); section.append(wrapper);
     }
@@ -26,7 +28,7 @@
   const keys = ['zh','en','ja','fr','ru'].flatMap(code => ['subject_'+code,'body_'+code]); let defaults, target = byId('body_zh');
   let token = window.QSL_CONFIG?.adminToken || sessionStorage.getItem('qsl_admin_token') || '';
   async function api(options = {}, retried = false) {
-    const response = await fetch(`${base}/letter-mail-settings.php`, {...options, headers: {'Content-Type': 'application/json', 'X-Admin-Token': token}});
+    const response = await fetch(`${base}/letter-mail-settings.php?kind=${kind}`, {...options, headers: {'Content-Type': 'application/json', 'X-Admin-Token': token}});
     if (response.status === 401 && !retried) {
       const site = await fetch(`${base}/site.php`).then(res => res.json());
       if (site.data?.account_login) { sessionStorage.setItem('qsl_login_return', 'notifications.html?kind='+kind); location.assign('login.html'); throw new Error(QslI18n.t('请先登录')); }
@@ -76,6 +78,6 @@
     } catch (error) { resultStatus.textContent = QslI18n.t(error.message); }
     finally { button.disabled = false; }
   };
-  document.querySelector('.mail-template-tabs').hidden=true;
+  window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
   byId('notificationSettingsReload').onclick = load; showKind();load();
 })();

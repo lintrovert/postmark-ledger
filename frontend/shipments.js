@@ -425,7 +425,7 @@
     const locked=[...dialog.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);locked.forEach(([el])=>el.disabled=true);
     byId('labelClose').disabled=true;byId('labelPrint').disabled=true;
     try {
-      const notices = state.test || !printsQr() ? [] : state.labels.filter(card => card.notification_email && ['draft', 'pending'].includes(card.notification_status));
+      const notices = state.test || !printsQr() || !mailEnabled ? [] : state.labels.filter(card => card.notification_email && card.notification_can_send!==false && ['draft', 'pending'].includes(card.notification_status));
       if(!state.test&&printsQr()){mailPanelUsed=true;mailPolls=0;renderMailDetails();if(notices.length)void notifyPrint(notices);else void refreshMailStatus();}window.print();
     } catch(error){byId('labelError').textContent=error.message;}
     finally { locked.forEach(([el,disabled])=>el.disabled=disabled);state.printing=false;byId('labelClose').disabled=false;byId('labelPrint').disabled=!ready;renderMailDetails();if(!state.test)void load(); }
