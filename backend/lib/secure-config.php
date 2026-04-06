@@ -14,6 +14,9 @@ function migration_config_code(string $path,string $root,#[SensitiveParameter] a
     $payload=$config;$envelope=vault_seal($owner,$payload,$root);
     if(vault_open($owner,$envelope,null,$root)!==$payload)throw new RuntimeException('CONFIG_ROUNDTRIP_FAILED');
     $backend=dirname($path)===$root.DIRECTORY_SEPARATOR.'backend'||dirname($path)===$root.'/backend';
+    return migration_config_wrapper($owner,$envelope,$backend);
+}
+function migration_config_wrapper(string $owner,#[SensitiveParameter] string $envelope,bool $backend): string {
     $lib=$backend?"__DIR__.'/lib/credential-vault.php'":"__DIR__.'/../lib/credential-vault.php'";
     $open='vault_open('.var_export($owner,true).','.var_export($envelope,true).',null,'.($backend?'dirname(__DIR__)':'dirname(__DIR__,2)').')';
     $return=$open;

@@ -12,7 +12,7 @@ try {
         $options[$match[1]]=$match[2];
     }
     if($command==='help'){
-        echo "QSL encrypted backup (CLI only)\n";
+        echo "Postmark encrypted backup (CLI only, local databases only)\n";
         echo "keygen --password-file=NEW_PRIVATE_FILE_OUTSIDE_WEBROOT\n";
         echo "create --file=OUTSIDE_WEBROOT.qslbackup --password-file=PRIVATE_FILE\n";
         echo "verify --file=ARCHIVE --password-file=PRIVATE_FILE\n";

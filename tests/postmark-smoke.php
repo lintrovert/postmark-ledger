@@ -45,6 +45,7 @@ try {
     file_put_contents($root.'/backend/lib/mailer.php', <<<'PHP'
 <?php
 function site_mail_config(): array {return [];}
+function send_site_mail(string $recipient,string $subject,string $body): void {file_put_contents(__DIR__.'/../../verification-body',$body);}
 function create_mailer(array $config): object {
     return new class {
         public string $Mailer='smtp',$Subject='',$Body='';
@@ -99,38 +100,34 @@ PHP);
     check(call_api('letter-mail-settings.php',null,$token)[0]===200,'template editor');
     check(call_api('letter-mail-settings.php?kind=bad',null,$token)[0]===422,'invalid template kind rejected');
     check(call_api('letter-mail-settings.php?kind[]=postcard',null,$token)[0]===422,'array template kind rejected');
-    $pmSettings=call_api('letter-mail-settings.php?kind=postmark',null,$token)[1]['data'];
-    $pcSettings=call_api('letter-mail-settings.php?kind=postcard',null,$token)[1]['data'];
-    check($pmSettings['settings']['subject_zh']==='原有自定义主题','old template readable after migration');
-    check(str_contains($pmSettings['defaults']['body_zh'],'贵方无需扫码')&&str_contains($pcSettings['defaults']['body_zh'],'签收后显示回邮地址'),'default templates respect different QR purposes');
-    $pmSettings=$pmSettings['defaults'];$pmSettings['enabled']=true;$pmSettings['bilingual']=true;
-    $pmSettings['subject_zh']='求戳测试 {letter_no}';
-    check(call_api('letter-mail-settings.php?kind=postmark',$pmSettings,$token,'PUT')[0]===200,'save postmark template');
-    $pcSettings=$pcSettings['defaults'];$pcSettings['enabled']=true;$pcSettings['bilingual']=true;$pcSettings['subject_zh']='明信片测试 {letter_no}';
+    check(call_api('letter-mail-settings.php?kind=postmark',null,$token)[0]===422,'obsolete recipient template unavailable');
+    $poolSettings=call_api('letter-mail-settings.php?kind=pool_return',null,$token)[1]['data']['defaults'];
+    $pcSettings=call_api('letter-mail-settings.php?kind=postcard',null,$token)[1]['data']['defaults'];
+    check(str_contains($poolSettings['body_zh'],'{participant}')&&str_contains($pcSettings['body_zh'],'签收后显示回邮地址'),'templates match participant and postcard flows');
+    $poolSettings['enabled']=true;$poolSettings['bilingual']=true;$poolSettings['subject_zh']='参与回收 {letter_no}';
+    check(call_api('letter-mail-settings.php?kind=pool_return',$poolSettings,$token,'PUT')[0]===200,'save participant template');
+    $pcSettings['enabled']=true;$pcSettings['bilingual']=true;$pcSettings['subject_zh']='明信片测试 {letter_no}';
     check(call_api('letter-mail-settings.php?kind=postcard',$pcSettings,$token,'PUT')[0]===200,'save postcard template');
-    check(call_api('letter-mail-settings.php?kind=postmark',null,$token)[1]['data']['settings']['subject_zh']==='求戳测试 {letter_no}','template types do not overwrite each other');
-    $bad=$pcSettings;$bad['body_zh']='{unknown}';check(call_api('letter-mail-settings.php?kind=postcard',$bad,$token,'PUT')[0]===422,'unsupported template variable rejected');
-    $queued=call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id'],$card['id']]],$token,'POST');
-    check($queued[0]===200&&array_column($queued[1]['data'],'status')===['pending','pending'],'first print queues both kinds');
-    check(!is_file($root.'/mail-submissions'),'queue does not submit mail');
-    $snapshots=$pdo->query('SELECT subject,body FROM postmark_notifications ORDER BY letter_id')->fetchAll(PDO::FETCH_ASSOC);
-    check(str_starts_with($snapshots[0]['subject'],'求戳测试 PM-')&&str_starts_with($snapshots[1]['subject'],'明信片测试 PC-'),'queue selects templates by record kind');
-    check(str_contains($snapshots[0]['body'],'English')&&substr_count($snapshots[0]['body'],'这是一封系统自动发送邮件')===1,'bilingual footer is not duplicated');
-    $changed=$pmSettings;$changed['body_zh']='后续新模板';call_api('letter-mail-settings.php?kind=postmark',$changed,$token,'PUT');
-    call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$letter['id'],$card['id']]],$token,'POST');
-    check($pdo->query('SELECT subject,body FROM postmark_notifications ORDER BY letter_id')->fetchAll(PDO::FETCH_ASSOC)===$snapshots,'reprint preserves queued snapshot');
-    $send=['action'=>'send','letter_id'=>$letter['id']];
-    check(call_api('letter-mail.php',$send,$token,'POST')[1]['data']['status']==='sent','manual send submits mock mail');
-    call_api('letter-mail.php',$send,$token,'POST');call_api('letter-mail.php',['action'=>'dispatch','letter_id'=>$letter['id']],$token,'POST');
-    check(count(file($root.'/mail-submissions'))===1,'repeated manual send and dispatch are idempotent');
+    check(call_api('letter-mail-settings.php?kind=pool_return',null,$token)[1]['data']['settings']['subject_zh']==='参与回收 {letter_no}','templates isolated');
+    $bad=$pcSettings;$bad['body_zh']='{participant}';check(call_api('letter-mail-settings.php?kind=postcard',$bad,$token,'PUT')[0]===422,'wrong flow variable rejected');
+    foreach(['print','send','dispatch','retry'] as $action)check(call_api('letter-mail.php',['action'=>$action,'letter_id'=>$letter['id'],'letter_ids'=>[$letter['id']],'confirm_unknown'=>true],$token,'POST')[0]===422,'postmark recipient mail blocked: '.$action);
+    $queued=call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$card['id']]],$token,'POST');
+    check($queued[0]===200&&$queued[1]['data'][0]['status']==='pending','first postcard print queues');
+    check(!is_file($root.'/mail-submissions'),'queue does not submit');
+    $snapshot=$pdo->query('SELECT subject,body FROM postmark_notifications')->fetch(PDO::FETCH_ASSOC);
+    check(str_starts_with($snapshot['subject'],'明信片测试 PC-')&&str_contains($snapshot['body'],'English'),'postcard template and bilingual snapshot');
+    call_api('letter-mail.php',['action'=>'print','letter_ids'=>[$card['id']]],$token,'POST');
+    check((int)$pdo->query('SELECT COUNT(*) FROM postmark_notifications')->fetchColumn()===1,'reprint queues only once');
     file_put_contents($root.'/mail-mode','connect-fail');
-    check(call_api('letter-mail.php',['action'=>'dispatch','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='failed','connection failure is retryable');
+    check(call_api('letter-mail.php',['action'=>'send','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='failed','manual postcard connection failure');
     file_put_contents($root.'/mail-mode','uncertain');
-    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='unknown','uncertain submission requires review');
-    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[0]===409,'uncertain retry requires explicit confirmation');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[1]['data']['status']==='unknown','uncertain submission protected');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id']],$token,'POST')[0]===409,'uncertain retry requires confirmation');
     file_put_contents($root.'/mail-mode','success');
-    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id'],'confirm_unknown'=>true],$token,'POST')[1]['data']['status']==='sent','confirmed uncertain retry succeeds');
-    check(count(file($root.'/mail-submissions'))===3,'only authorized mock submissions occurred');
+    check(call_api('letter-mail.php',['action'=>'retry','letter_id'=>$card['id'],'confirm_unknown'=>true],$token,'POST')[1]['data']['status']==='sent','confirmed retry');
+    call_api('letter-mail.php',['action'=>'send','letter_id'=>$card['id']],$token,'POST');
+    call_api('letter-mail.php',['action'=>'dispatch','letter_id'=>$card['id']],$token,'POST');
+    check(count(file($root.'/mail-submissions'))===2,'manual send and dispatch are idempotent');
     check(call_api('account.php',['return_address'=>'默认回邮地址'],$token,'PUT')[0]===200,'account return address');
     [$status,$created]=call_api('platform.php',['action'=>'create','username'=>'membertest','display_name'=>'集邮成员','password'=>fixture_password('participant'),'email'=>''],$token,'POST');
     check($status===201,'member provisioning');$memberId=$created['data']['id'];$members[]='postmark_u_'.$memberId;
@@ -139,6 +136,7 @@ PHP);
     check(call_api('letter-images.php?id='.$imageId,null,$memberToken)[0]===404,'cross-account image blocked');
     check(call_api('letters.php',null,$memberToken)[1]['data']===[],'member data isolated');
     check(call_api('platform-audit.php',null,$token)[0]===200,'display-name audit query');
+    require __DIR__.'/postmark-unit-cases.php';
     echo "PASS: $checks local installation / workflow / security checks\n";
 } catch(Throwable $e) {
     $failure=true;fwrite(STDERR,$e->getMessage()."\n");if(is_file($root.'/server.log'))fwrite(STDERR,substr(file_get_contents($root.'/server.log'),-6000));

@@ -7,7 +7,7 @@ function postmark_mail_kind($kind): string {
 }
 function postmark_mail_defaults(string $kind='postcard'): array {
     postmark_mail_kind($kind);
-    $out=['enabled'=>false,'bilingual'=>false,'subject_zh'=>'信件寄送安排 - {letter_no}','body_zh'=>"{institution}，您好：\n\n信件 {letter_no} 已安排寄送。主题 / 所求邮戳：{postmark}。\n本邮件仅为寄送安排通知，不代表已经投递或回收。\n如需联系或补充邮寄要求，请直接回复。\n\n{site_name}",'subject_en'=>'Mailing plan - {letter_no}','body_en'=>"Hello {institution},\n\nMail {letter_no} is being prepared for mailing. Subject / requested postmark: {postmark}.\nThis is a mailing plan, not confirmation of dispatch, delivery or return.\nPlease reply with any questions or mailing requirements.\n\n{site_name}"];
+    $out=['enabled'=>false,'bilingual'=>false];
     if($kind==='postcard'){
         $out['subject_zh']='明信片寄送安排 - {letter_no}';
         $out['body_zh']="{institution}，您好：\n\n明信片 {letter_no} 已安排寄送。主题：{postmark}。\n本邮件仅为寄送安排通知，不代表已经寄出或送达。\n收到实物后，可扫描明信片上的二维码确认签收并选填留言，签收后显示回邮地址。\n\n{site_name}";
@@ -35,6 +35,7 @@ function postmark_mail_schedule(PDO $pdo,int $id): void {
         $settings=postmark_mail_settings($pdo,$letter['record_kind']);
         $language='zh';$values=['{institution}'=>$letter['institution_name'],'{letter_no}'=>$letter['letter_no'],'{postmark}'=>$letter['requested_postmark']?:$letter['postcard_subject'],'{site_name}'=>app_config()['app']['site_name']??'求戳信管理系统'];
         $subject=strtr($settings['subject_'.$language],$values);$body=site_mail_template_body($settings,$language,$values);
+        if(mb_strlen($subject)>255||preg_match('/[\r\n]/',$subject))throw new InvalidArgumentException('展开后的邮件主题过长或包含换行，请调整模板。');
         $pdo->prepare("INSERT INTO postmark_notifications(letter_id,email,language,subject,body,status) VALUES(?,?,?,?,?,'pending')")->execute([$id,$letter['notification_email'],$language,$subject,$body]);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }

@@ -4,6 +4,7 @@ require_once __DIR__.'/backup-archive.php';
 require_once __DIR__.'/schema.php';
 require_once __DIR__.'/key-integrity.php';
 require_once __DIR__.'/credential-vault.php';
+require_once __DIR__.'/secure-config.php';
 require_once __DIR__.'/operations-lock.php';
 
 function backup_tables(): array {
@@ -27,6 +28,7 @@ function backup_identifier(string $value): string {
 }
 
 function backup_connection(array $db): PDO {
+    if(!in_array(strtolower($db['host']??''),['127.0.0.1','localhost','::1'],true))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
     $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_STRINGIFY_FETCHES=>true];
     if(!empty($db['ssl_ca'])){$options[PDO::MYSQL_ATTR_SSL_CA]=$db['ssl_ca'];$options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]=true;}
     $pdo=new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4',$db['host'],(int)($db['port']??3306)),$db['username'],$db['password'],$options);
@@ -128,8 +130,38 @@ function backup_key_bytes(string $php): string {
     if(!is_string($raw)||strlen($raw)!==32)throw new RuntimeException('BACKUP_KEY_FILE_INVALID');return $raw;
 }
 
+// Inspect the generated wrapper without executing PHP from an archive.
+function backup_config_envelope(string $php,string $path): string {
+    $tokens=static fn(string $code)=>array_values(array_filter(token_get_all(str_replace("\r\n","\n",$code)),static fn($t)=>!is_array($t)||$t[0]!==T_WHITESPACE));
+    $actual=$tokens($php);$strings=[];
+    foreach($actual as $t)if(is_array($t)&&$t[0]===T_CONSTANT_ENCAPSED_STRING){
+        if($t[1][0]!=="'")throw new RuntimeException('BACKUP_CONFIG_FORMAT_INVALID');
+        $strings[]=preg_replace_callback("/\\\\([\\\\'])/",static fn($m)=>$m[1],substr($t[1],1,-1));
+    }
+    if(count($strings)!==4||$strings[2]!=='config:'.$path)throw new RuntimeException('BACKUP_CONFIG_FORMAT_INVALID');
+    $expected=$tokens(migration_config_wrapper($strings[2],$strings[3],$path==='backend/config.php'));
+    $normalize=static fn($t)=>is_array($t)?[$t[0],$t[1]]:$t;
+    if(array_map($normalize,$actual)!==array_map($normalize,$expected))throw new RuntimeException('BACKUP_CONFIG_FORMAT_INVALID');
+    return $strings[3];
+}
+
+function backup_verify_configs(array $configs,?string $runtime,string $root): void {
+    if($runtime===null)throw new RuntimeException('BACKUP_RUNTIME_KEY_MISSING');
+    $kid=vault_key_id($root);
+    foreach($configs as $path=>$envelope){
+        $e=json_decode($envelope,true,32,JSON_THROW_ON_ERROR);$owner='config:'.$path;
+        if(($e['v']??null)!==1||($e['owner']??null)!==$owner||($e['kid']??null)!==$kid)throw new RuntimeException('VAULT_IDENTITY_MISMATCH');
+        $aad='qsl-vault:v1:'.$owner.':'.$kid;
+        $dek=vault_decrypt_bytes($e['runtime'],$runtime,$aad.':runtime');
+        try{$config=json_decode(vault_decrypt_bytes($e['payload'],$dek,$aad),true,32,JSON_THROW_ON_ERROR);}
+        finally{sodium_memzero($dek);}
+        if(!is_array($config))throw new RuntimeException('BACKUP_CONFIG_FORMAT_INVALID');
+        if(isset($config['db'])&&!in_array(strtolower($config['db']['host']??''),['127.0.0.1','localhost','::1'],true))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
+    }
+}
+
 function backup_verify(string $input, #[SensitiveParameter] string $password, string $root, ?callable $consume=null): array {
-    $manifest=null;$fileIndex=0;$tableIndex=0;$table=null;$count=0;$rows=0;$finished=false;$runtime=null;$inviteKey=null;
+    $manifest=null;$fileIndex=0;$tableIndex=0;$table=null;$count=0;$rows=0;$finished=false;$runtime=null;$inviteKey=null;$configs=[];
     foreach(backup_records($input,$password) as $record){
         $type=$record['type']??'';
         if($manifest===null){
@@ -147,7 +179,9 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
             if(in_array($record['path'],['backend/tenant-config/super-public.pem','backend/tenant-config/super-public.ssh'],true)&&str_replace("\r\n","\n",trim($bytes))!==str_replace("\r\n","\n",trim(file_get_contents($root.'/'.$record['path']))))throw new RuntimeException('BACKUP_PUBLIC_KEY_MISMATCH');
             if($record['path']==='backend/tenant-config/.vault-runtime.php')$runtime=backup_key_bytes($bytes);
             if($record['path']==='backend/tenant-config/.invite-key.php')$inviteKey=backup_key_bytes($bytes);
+            if($record['path']==='backend/config.php'||preg_match('~^backend/tenant-config/[A-Za-z0-9][A-Za-z0-9_-]*\.php$~D',$record['path']))$configs[$record['path']]=backup_config_envelope($bytes,$record['path']);
             $fileIndex++;
+            if($fileIndex===count($manifest['files']))backup_verify_configs($configs,$runtime,$root);
         }elseif($type==='table'&&$table===null){
             $expectedDb=$manifest['databases'][intdiv($tableIndex,count($manifest['tables']))]??null;$expectedTable=$manifest['tables'][$tableIndex%count($manifest['tables'])];
             if(($record['database']??null)!==$expectedDb||($record['table']??null)!==$expectedTable||!is_array($record['columns']??null)||!array_is_list($record['columns'])||!count($record['columns'])||count($record['columns'])>256)throw new RuntimeException('BACKUP_TABLE_ORDER_INVALID');

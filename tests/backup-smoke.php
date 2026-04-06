@@ -3,8 +3,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/fixture-password.php';
 
 require __DIR__.'/../backend/lib/backup.php';
-require __DIR__.'/../backend/lib/credential-migration.php';
-function backup_check(bool $ok,string $label): void {if(!$ok)throw new RuntimeException('Test failed: '.$label);}
+require_once __DIR__.'/../backend/lib/secure-config.php';
+require __DIR__.'/backup-postmark-fixture.php';
+$checks=0;
+function backup_check(bool $ok,string $label): void {global $checks;if(!$ok)throw new RuntimeException('Test failed: '.$label);$checks++;}
 function backup_reject(callable $call,string $code): void {try{$call();}catch(Throwable $error){backup_check($error->getMessage()===$code,'expected '.$code.', got '.get_class($error).': '.$error->getMessage());return;}throw new RuntimeException('Expected rejection: '.$code);}
 $name='qsl_backup_test_'.bin2hex(random_bytes(5));$temp=sys_get_temp_dir().'/'.$name;$root=$temp.'/source';$server=null;
 $db=['host'=>'127.0.0.1','port'=>3306,'username'=>getenv('QSL_TEST_DB_USER')?:'root','password'=>getenv('QSL_TEST_DB_PASSWORD')?:''];
@@ -24,6 +26,7 @@ function backup_test_cli(string $root,array $arguments): array {
     fclose($pipes[0]);$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);return [proc_close($process),$out,$err];
 }
 try {
+    backup_reject(fn()=>backup_connection(array_replace($db,['host'=>'example.invalid'])),'BACKUP_LOCAL_DATABASE_REQUIRED');
     foreach(['backend/lib','backend/api','backend/cli','frontend','database'] as $dir)mkdir($root.'/'.$dir,0700,true);
     foreach(['backend/lib','backend/api','backend/cli','database'] as $dir)foreach(glob(__DIR__.'/../'.$dir.'/*') as $file)if(is_file($file))copy($file,$root.'/'.$dir.'/'.basename($file));
     require __DIR__.'/vault-fixture.php';copy_vault_fixture($root);
@@ -31,7 +34,7 @@ try {
     file_put_contents($root.'/backend/tenant-config/.vault-runtime.php','<?php return '.var_export(base64_encode($runtime),true).';');
     file_put_contents($root.'/backend/tenant-config/.invite-key.php','<?php return '.var_export(base64_encode($inviteKey),true).';');
     file_put_contents($root.'/backend/install.lock','Fixture installed');file_put_contents($root.'/frontend/config.js','window.QSL_CONFIG = {};');
-    $config=['db'=>$db+['database'=>$name],'app'=>['admin_token'=>'root-fixture','admin_username'=>'fixture-admin'],'wavelog'=>['token'=>'wl2_BACKUP_FIXTURE_SECRET','site_url'=>'https://example.test'],'mail'=>['enabled'=>false]];
+    $config=['db'=>$db+['database'=>$name],'app'=>['admin_token'=>'root-fixture','admin_username'=>'fixture-admin'],'mail'=>['enabled'=>false,'password'=>fixture_password('sender-mail')]];
     file_put_contents($root.'/backend/config.php',migration_config_code($root.'/backend/config.php',$root,$config,true));
     foreach($databases as $database){$pdo->exec('CREATE DATABASE '.backup_identifier($database).' CHARACTER SET utf8mb4');$pdo->exec('USE '.backup_identifier($database));ensure_qsl_schema($pdo,$root);}
     $pdo->exec('USE '.backup_identifier($name));
@@ -63,7 +66,7 @@ try {
         if($database==='qsl_u_'.$a)$pdo->exec('ALTER TABLE qsl_cards MODIFY incoming_card_received TINYINT(1) NOT NULL DEFAULT 0 AFTER updated_at');
     }
     $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
-    $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$temp.'/server.log','a'],['file',$temp.'/server.log','a']],$pipes,$root);
+    $server=proc_open([PHP_BINARY,'-d','extension=sodium','-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$temp.'/server.log','a'],['file',$temp.'/server.log','a']],$pipes,$root);
     for($i=0;$i<30;$i++){if(backup_test_http($port,'site.php')[0]===200)break;usleep(100000);}
     $lock=new QslOperationsLock($root,true);
     $maintenance=backup_test_http($port,'platform.php','POST',['action'=>'registration','enabled'=>true]);
@@ -73,7 +76,7 @@ try {
     $lock=new QslOperationsLock($root);backup_reject(fn()=>backup_create($root,$archive,$password),'QSL_MAINTENANCE_BUSY');unset($lock);
     backup_reject(fn()=>backup_create($root,$root.'/bad.qslbackup',$password),'BACKUP_PATH_MUST_BE_OUTSIDE_WEBROOT');
     $report=backup_create($root,$archive,$password);backup_check($report['databases']===3&&$report['rows']>=14,'Complete platform/member backup');
-    $raw=file_get_contents($archive);foreach(['private_fixture_api_key',fixture_password('vault-mail'),'wl2_BACKUP_FIXTURE_SECRET',$code,$text] as $secret)backup_check(!str_contains($raw,$secret),'No plaintext in archive');
+    $raw=file_get_contents($archive);foreach([fixture_password('sender-mail'),fixture_password('tenant-mail'),'participant@example.test',$code,$text] as $secret)backup_check(!str_contains($raw,$secret),'No plaintext in archive');
     $verified=backup_verify($archive,$password,$root);backup_check($verified['rows']===$report['rows'],'Verify row counts');
     $runtimePath=$root.'/backend/tenant-config/.vault-runtime.php';$runtimeFile=file_get_contents($runtimePath);unlink($runtimePath);
     try{backup_check(backup_verify($archive,$password,$root)['rows']===$report['rows'],'Backup independent of installed runtime key');}finally{file_put_contents($runtimePath,$runtimeFile);}
@@ -88,17 +91,42 @@ try {
     file_put_contents($temp.'/truncated.qslbackup',substr($raw,0,-5));backup_reject(fn()=>backup_verify($temp.'/truncated.qslbackup',$password,$root),'BACKUP_TRUNCATED');
     $raw[100]=chr(ord($raw[100])^1);file_put_contents($temp.'/tampered.qslbackup',$raw);backup_reject(fn()=>backup_verify($temp.'/tampered.qslbackup',$password,$root),'BACKUP_PASSWORD_OR_INTEGRITY_FAILED');unset($raw);
     backup_reject(fn()=>backup_restore($root,$archive,$password,$db,$output),'RESTORE_DATABASE_EXISTS');backup_check(!file_exists($output),'No staging on refusal');
+    backup_check(backup_postmark_snapshot($pdo,$databases)===$snapshot,'Existing target data unchanged after refused restore');
     backup_reject(fn()=>backup_create($root,$archive,$password),'BACKUP_DESTINATION_EXISTS');
     $traversal=$temp.'/traversal.qslbackup';backup_test_rewrite($archive,$traversal,$password,static function($record){if($record['type']==='manifest')$record['files'][0]='../escape.php';return $record;});
     backup_reject(fn()=>backup_verify($traversal,$password,$root),'BACKUP_FILE_PATH_INVALID');
     $badKey=$temp.'/bad-key.qslbackup';backup_test_rewrite($archive,$badKey,$password,static function($record){if($record['type']==='file'&&$record['path']==='backend/tenant-config/.vault-runtime.php'){$data='<?php return '.var_export(base64_encode(random_bytes(32)),true).';';$record['data']=base64_encode($data);$record['sha256']=hash('sha256',$data);}return $record;});
     backup_reject(fn()=>backup_verify($badKey,$password,$root),'VAULT_AUTHENTICATION_FAILED');
+    $missingKey=$temp.'/missing-key.qslbackup';$writer=new QslBackupWriter($missingKey,$password);
+    foreach(backup_records($archive,$password) as $record){
+        if($record['type']==='manifest')$record['files']=array_values(array_diff($record['files'],['backend/tenant-config/.vault-runtime.php']));
+        if($record['type']==='file'&&$record['path']==='backend/tenant-config/.vault-runtime.php')continue;
+        $writer->record($record,$record['type']==='end');
+    }unset($writer);
+    backup_reject(fn()=>backup_verify($missingKey,$password,$root),'BACKUP_RUNTIME_KEY_MISSING');
+    $phpInjection=$temp.'/injected-config.qslbackup';$marker=$temp.'/must-not-execute';
+    backup_test_rewrite($archive,$phpInjection,$password,static function($record)use($marker){
+        if($record['type']==='file'&&$record['path']==='backend/config.php'){
+            $data=str_replace('return vault_open(',"file_put_contents(".var_export($marker,true).",'executed');\nreturn vault_open(",base64_decode($record['data']));
+            $record['data']=base64_encode($data);$record['sha256']=hash('sha256',$data);
+        }return $record;
+    });
+    backup_reject(fn()=>backup_verify($phpInjection,$password,$root),'BACKUP_CONFIG_FORMAT_INVALID');
+    backup_check(!file_exists($marker),'Archived PHP is inspected without executing');
     $fk=$temp.'/bad-fk.qslbackup';$table='';$columns=[];
     backup_test_rewrite($archive,$fk,$password,static function($record) use(&$table,&$columns){if($record['type']==='table'){$table=$record['table'];$columns=array_column($record['columns'],'name');}if($record['type']==='row'&&$table==='qsl_card_images')$record['values'][array_search('card_id',$columns,true)]=base64_encode('99999');return $record;});
     foreach($databases as $database)$pdo->exec('DROP DATABASE '.backup_identifier($database));
     try{backup_restore($root,$fk,$password,$db,$output);throw new RuntimeException('Bad FK restored');}catch(PDOException $error){backup_check($error->getCode()==='23000','Unexpected restore error');}
     foreach($databases as $database){$s=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$s->execute([$database]);backup_check($s->fetchColumn()===false,'Failed restore cleans only fresh schemas');}
     backup_check(!file_exists($output),'Failed restore cleans staging');
+    $dispatchFk=$temp.'/bad-dispatch-fk.qslbackup';$table='';$columns=[];
+    backup_test_rewrite($archive,$dispatchFk,$password,static function($record)use(&$table,&$columns){
+        if($record['type']==='table'){$table=$record['table'];$columns=array_column($record['columns'],'name');}
+        if($record['type']==='row'&&$table==='postmark_dispatch_entries')$record['values'][array_search('unit_id',$columns,true)]=base64_encode('99999');return $record;
+    });
+    try{backup_restore($root,$dispatchFk,$password,$db,$output);throw new RuntimeException('Bad dispatch FK restored');}catch(PDOException $error){backup_check($error->getCode()==='23000','Dispatch relationship integrity enforced');}
+    foreach($databases as $database){$s=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$s->execute([$database]);backup_check($s->fetchColumn()===false,'Late failure cleans fresh schemas');}
+    backup_check(!file_exists($output),'Late failure cleans staging');
     $targetFile=$temp.'/restore-target.json';file_put_contents($targetFile,json_encode($db,JSON_THROW_ON_ERROR));
     $cli=backup_test_cli($root,['restore','--file='.$cliArchive,'--password-file='.$keyFile,'--target-config='.$targetFile,'--files-dir='.$output,'--apply']);
     backup_check($cli[0]===0,'CLI restore: '.$cli[2]);$result=json_decode($cli[1],true);backup_check($result['databases']===3&&$result['sessions']==='cleared','Restore report');
@@ -125,6 +153,14 @@ try {
     backup_check(vault_open($restored['owner'],$restored['envelope'],null,$output)['oqrs']['database']['password']===fixture_password('vault-mail'),'Restored credentials decrypt');
     foreach(backup_files($root) as $file=>$bytes)backup_check(file_get_contents($output.'/'.$file)===$bytes,'Configuration exact round trip');
     backup_check((int)$pdo->query("SELECT COUNT(*) FROM qsl_platform_users WHERE status='deleted'")->fetchColumn()===1,'Deleted account retained');
+    [$status,$view]=backup_test_http($port,'letter-pool.php?letter_id=1');
+    backup_check($status===200&&$view['data']['missing_count']===1&&$view['data']['direct_count']===1,'Restored original package reports missing and direct pieces');
+    backup_check($view['data']['plan']['codes_printed']===true&&$view['data']['plan']['inventory_closed']===true,'Restored printed codes and completed inventory stay locked');
+    $batchToken=$pdo->query('SELECT public_token FROM postmark_dispatch_batches WHERE id=1')->fetchColumn();
+    [$status,$view]=backup_test_http($port,'return-public.php?token='.$batchToken);
+    backup_check($status===200&&count($view['data']['units'])===2,'Restored cross-letter return package resolves its original QR token');
+    backup_check(!str_contains(json_encode($view),$text)&&!str_contains(json_encode($view),'participant@example.test'),'Restored public return QR preserves privacy');
+    backup_check(backup_postmark_snapshot($pdo,$databases)===$snapshot,'Restored public reads do not alter business state');
     backup_reject(fn()=>backup_restore($root,$archive,$password,$db,$output),'BACKUP_DESTINATION_EXISTS');
     echo "PASS: 3 schemas including deleted/pending accounts, multi-MB binary images, UTF-8, encrypted config/invites, independent encryption, passwords/tamper/truncation/path rejection, maintenance write exclusion, existing-target refusal, failed-restore cleanup, counters, session invalidation and credential recovery. Local fixtures only.\n";
 } finally {

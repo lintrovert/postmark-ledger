@@ -17,7 +17,7 @@ const out=path.join(os.tmpdir(),'postmark-ui-results');fs.mkdirSync(out,{recursi
    else if(name==='letters.php'){
     if(method==='PUT'||method==='POST'){const input=route.request().postDataJSON();data={...rows[0],...input,revision:2};rows[0]=data;}
     else data=u.searchParams.get('view')==='print'?{cards:rows,mail_enabled:false}:rows.filter(r=>!u.searchParams.get('kind')||r.record_kind===u.searchParams.get('kind'));
-   }else if(name==='letter-images.php')data=[];
+   }else if(name==='letter-pool.php'){const letter=rows.find(r=>r.id===Number(u.searchParams.get('letter_id')));data={letter,items:[],members:[],units:[],messages:[],plan:{code_date:'2026-11-17',stamp_type:'纪念',contact_enabled:false},locked:false,notice_locked:false,missing_count:0,waiting_count:0,managed_count:0,direct_count:0};}else if(name==='letter-images.php')data=[];
    else if(name==='letter-receive.php')data=rows[0];
    else if(name==='letter-public.php')data={...rows[1],...(method==='POST'?{delivered_date:'2026-11-17',return_address:'回邮地址'}:{})};
    else if(name==='settings.php'||name==='account.php')data={return_address:'寄件人地址'};

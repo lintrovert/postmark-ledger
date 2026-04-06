@@ -39,6 +39,7 @@ function pool_read(PDO $pdo,int $id): array {
         foreach($allocations as $a)if((int)$a['member_id']===$member['id'])$member['allocations'][]=['item_id'=>(int)$a['item_id'],'quantity'=>(int)$a['quantity']];
     }unset($member);
     foreach($items as &$item){foreach($allocations as $a)if((int)$a['item_id']===$item['id'])$item['allocated']+=(int)$a['quantity'];$item['retained']=$item['quantity']-$item['allocated'];}unset($item);
+    $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_dispatch_entries e JOIN postmark_pool_members m ON m.id=e.member_id WHERE m.letter_id=?');$s->execute([$id]);$locked=$locked||(bool)$s->fetchColumn();
     $s=$pdo->prepare('SELECT expected_send_date FROM postmark_pool_plans WHERE letter_id=?');$s->execute([$id]);$date=$s->fetchColumn();
     return ['letter'=>$letter,'items'=>$items,'members'=>$members,'member_count'=>count($members),'expected_send_date'=>$date?:null,'locked'=>$locked,'mail_enabled'=>postmark_permissions()['notifications']&&!empty(app_config()['mail']['enabled'])&&postmark_mail_settings($pdo)['enabled']];
 }
@@ -52,6 +53,7 @@ function pool_sync_shares(PDO $pdo,int $id): void {
         $items=[];foreach($member['allocations'] as $a)foreach($data['items'] as $item)if($a['item_id']===$item['id'])$items[]=['name'=>$item['name'],'quantity'=>$a['quantity']];
         // Explicit participant projection: never include tokens, other members, private notes or organizer addresses.
         $payload=['letter_no'=>$data['letter']['letter_no'],'requested_postmark'=>$data['letter']['requested_postmark'],'sent_date'=>$data['letter']['sent_date'],'returned_date'=>$data['letter']['returned_date'],'expected_send_date'=>$data['expected_send_date'],'display_name'=>$member['display_name'],'email'=>$member['email'],'return_address'=>$member['return_address'],'items'=>$items,'notice_status'=>$member['notice_status']];
+        $s=$pdo->prepare('SELECT b.batch_no,b.status,b.sent_date,b.tracking_number FROM postmark_dispatch_batches b JOIN postmark_dispatch_entries e ON e.batch_id=b.id WHERE e.member_id=?');$s->execute([$member['id']]);$payload['dispatch']=$s->fetch()?:null;
         $insert->execute([pool_owner(),$id,$member['participant_id'],json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
     }
 }
@@ -101,6 +103,7 @@ function pool_save(PDO $pdo,int $id,array $input): array {
 }
 function pool_preview(PDO $pdo,int $id): array {
     $data=pool_read($pdo,$id);$letter=$data['letter'];
+    if($data['managed_count']&&!$data['plan']['inventory_closed'])throw new InvalidArgumentException('请先完成本包明细核对并结束整封核收，再通知参与人。');
     if(!$letter['returned_date'])throw new InvalidArgumentException('请先明确登记求戳信已回收。');
     if(!$data['expected_send_date']||$data['expected_send_date']<date('Y-m-d')||$data['expected_send_date']<$letter['returned_date'])throw new InvalidArgumentException('请填写不早于今天和回收日期的预计寄回日期。');
     if(!$data['members'])throw new InvalidArgumentException('尚未添加拼车用户。');
@@ -114,7 +117,10 @@ function pool_preview(PDO $pdo,int $id): array {
         $subject=strtr($templates['subject_zh'],$values);if(mb_strlen($subject)>255||preg_match('/[\r\n]/',$subject))throw new InvalidArgumentException('展开后的邮件主题过长或包含换行，请调整模板。');
         $notices[]=['member_id'=>$member['id'],'email'=>$member['email'],'subject'=>$subject,'body'=>site_mail_template_body($templates,'zh',$values),'status'=>'draft'];
     }
-    return ['revision'=>$letter['revision'],'notices'=>$notices];
+    if(!$notices)throw new InvalidArgumentException('没有需要统一回寄通知的参与人；实寄件不走此通知流程。');
+    $preview=['revision'=>$letter['revision'],'notices'=>$notices];
+    $preview['digest']=hash('sha256',json_encode($preview,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+    return $preview;
 }
 function pool_queue(PDO $pdo,int $id,array $input): array {
     if(!postmark_permissions()['notifications']||!postmark_mail_settings($pdo)['enabled']||empty(app_config()['mail']['enabled']))throw new InvalidArgumentException('请先启用邮件通知和 SMTP。');
@@ -122,6 +128,7 @@ function pool_queue(PDO $pdo,int $id,array $input): array {
     $pdo->beginTransaction();try{
         $letter=pool_letter($pdo,$id,true);if(($input['revision']??null)!==$letter['revision'])throw new PostmarkConflict('明细或日期已变化，请重新预览。');
         $preview=pool_preview($pdo,$id);
+        if(!is_string($input['preview_digest']??null)||!hash_equals($preview['digest'],$input['preview_digest']))throw new PostmarkConflict('通知内容或模板已变化，请重新预览后确认。');
         foreach($preview['notices'] as $notice)if($notice['status']==='draft')$pdo->prepare('INSERT INTO postmark_pool_notices(member_id,email,subject,body) VALUES(?,?,?,?)')->execute([$notice['member_id'],$notice['email'],$notice['subject'],$notice['body']]);
         pool_sync_shares($pdo,$id);$pdo->commit();return pool_read($pdo,$id);
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

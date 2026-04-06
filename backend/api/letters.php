@@ -17,6 +17,7 @@ try{
     $input=read_json();$pdo->beginTransaction();
     if($method!=='POST'){$old=postmark_get($pdo,(int)$id,true);if(($input['revision']??null)!==$old['revision'])throw new PostmarkConflict('记录已在其他页面修改，请刷新后重试。');}
     if($method==='DELETE'){
+        $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_dispatch_entries e JOIN postmark_pool_members m ON m.id=e.member_id WHERE m.letter_id=?');$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('此信件已有寄回批次，请先取消未寄出的批次；已寄出记录不能删除。');
         $s=$pdo->prepare("SELECT COUNT(*) FROM postmark_pool_notices n JOIN postmark_pool_members m ON m.id=n.member_id WHERE m.letter_id=? AND n.status='sending'");$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('拼车通知仍在发送，请核查状态后再删除。');
         pool_forget_shares($pdo,(int)$id);$pdo->prepare('DELETE FROM postmark_letters WHERE id=?')->execute([$id]);$pdo->commit();json_response(['data'=>['deleted'=>true]]);
     }

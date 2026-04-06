@@ -26,13 +26,14 @@ function postmark_input(array $input): array {
 function postmark_shape(array $row): array {
     $row['id']=(int)$row['id'];$row['revision']=(int)$row['revision'];
     $row['status']=$row['returned_date']?'returned':($row['delivered_date']?'delivered':($row['sent_date']?'sent':'pending'));
+    if(isset($row['unit_count'])){$row['unit_count']=(int)$row['unit_count'];$row['unreceived_count']=(int)$row['unreceived_count'];$row['missing_count']=$row['returned_date']?$row['unreceived_count']:0;}
     if(!empty($GLOBALS['platform_tenant']['id']))$row['tenant_id']=$GLOBALS['platform_tenant']['id'];return $row;
 }
 function postmark_get(PDO $pdo,int $id,bool $lock=false): array {
     $s=$pdo->prepare('SELECT * FROM postmark_letters WHERE id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$row=$s->fetch();if(!$row)throw new InvalidArgumentException('求戳信记录不存在。');return postmark_shape($row);
 }
 function postmark_list(PDO $pdo): array {
-    return array_map('postmark_shape',$pdo->query('SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id ORDER BY l.created_at DESC,l.id DESC')->fetchAll());
+    return array_map('postmark_shape',$pdo->query("SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id) AS unit_count,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id AND u.received_date IS NULL) AS unreceived_count FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id ORDER BY l.created_at DESC,l.id DESC")->fetchAll());
 }
 function postmark_print_shape(array $row): array {
     if($row['record_kind']==='postmark'){$row['notification_email']='';$row['notification_status']='none';}

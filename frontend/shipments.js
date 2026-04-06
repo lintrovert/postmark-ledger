@@ -425,6 +425,7 @@
     const locked=[...dialog.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);locked.forEach(([el])=>el.disabled=true);
     byId('labelClose').disabled=true;byId('labelPrint').disabled=true;
     try {
+      if(!state.test&&printsQr()){const ids=[...new Set(state.labels.filter(c=>c.record_kind==='postmark').map(c=>c.letter_id||c.id))];if(ids.length)await request('letter-print-mark.php',false,{method:'POST',body:JSON.stringify({letter_ids:ids,units:state.labels.filter(c=>c.unit).map(c=>({token:c.public_token,code:c.record_no}))})});}
       const notices = state.test || !printsQr() || !mailEnabled ? [] : state.labels.filter(card => card.notification_email && card.notification_can_send!==false && ['draft', 'pending'].includes(card.notification_status));
       if(!state.test&&printsQr()){mailPanelUsed=true;mailPolls=0;renderMailDetails();if(notices.length)void notifyPrint(notices);else void refreshMailStatus();}window.print();
     } catch(error){byId('labelError').textContent=error.message;}
