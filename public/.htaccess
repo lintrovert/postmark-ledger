@@ -1,0 +1,5 @@
+Options -Indexes -MultiViews
+LimitRequestBody 10485760
+RewriteEngine On
+RewriteRule ^index\.php$ - [END]
+RewriteRule ^ index.php [END]

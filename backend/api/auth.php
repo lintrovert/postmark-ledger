@@ -7,7 +7,7 @@ header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { json_response(['error' => '仅支持 POST。'], 405); }
 try {
     $app = app_config()['app'];
-    if (empty($app['admin_password_hash'])) { json_response(['error' => '请先通过 install.php 安装管理员账号。'], 503); }
+    if (empty($app['admin_password_hash'])) { json_response(['error' => '请先通过 /install 安装管理员账号。'], 503); }
     $pdo = db();
     if (($_GET['action'] ?? '') === 'logout') {
         require_admin();

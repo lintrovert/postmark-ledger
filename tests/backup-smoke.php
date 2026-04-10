@@ -158,7 +158,7 @@ try {
     backup_check($view['data']['plan']['codes_printed']===true&&$view['data']['plan']['inventory_closed']===true,'Restored printed codes and completed inventory stay locked');
     $batchToken=$pdo->query('SELECT public_token FROM postmark_dispatch_batches WHERE id=1')->fetchColumn();
     [$status,$view]=backup_test_http($port,'return-public.php?token='.$batchToken);
-    backup_check($status===200&&count($view['data']['units'])===2,'Restored cross-letter return package resolves its original QR token');
+    backup_check($status===200&&count($view['data']['items'])===2&&$view['data']['count']===2,'Restored cross-letter return package resolves its original QR token');
     backup_check(!str_contains(json_encode($view),$text)&&!str_contains(json_encode($view),'participant@example.test'),'Restored public return QR preserves privacy');
     backup_check(backup_postmark_snapshot($pdo,$databases)===$snapshot,'Restored public reads do not alter business state');
     backup_reject(fn()=>backup_restore($root,$archive,$password,$db,$output),'BACKUP_DESTINATION_EXISTS');

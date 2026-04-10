@@ -72,7 +72,9 @@ function platform_context(): void {
         if (!is_string($_GET['tenant']) || !preg_match('/^[a-f0-9]{32}$/D',$_GET['tenant'])) json_response(['error'=>'无效的台站入口。'],404);
         $id=$_GET['tenant'];
     }
-    if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'auth.php' && ($_GET['action'] ?? '') !== 'logout') {
+    // Use the resolved handler, not the public URL (which has no PHP suffix).
+    $endpoint=basename($_SERVER['SCRIPT_FILENAME']??$_SERVER['SCRIPT_NAME']??'');
+    if ($endpoint === 'auth.php' && ($_GET['action'] ?? '') !== 'logout') {
         $input=read_json();
         if (is_string($input['username'] ?? null)) {
             $s=platform_db()->prepare('SELECT id FROM qsl_platform_users WHERE username=?');$s->execute([trim($input['username'])]);$id=$s->fetchColumn() ?: '';
@@ -94,7 +96,7 @@ function platform_context(): void {
     if (!preg_match('/^postmark_u_[a-f0-9]{32}$/D',$user['database_name'])) throw new RuntimeException('Invalid tenant schema');
     $GLOBALS['platform_tenant']=$user;
     $features=['letters.php'=>'cards','letter-public.php'=>'cards','letter-receive.php'=>'cards','letter-images.php'=>'gallery','letter-mail.php'=>'notifications','letter-mail-settings.php'=>'notifications','settings.php'=>'address','mail-test.php'=>'notifications'];
-    $endpoint=basename($_SERVER['SCRIPT_NAME']??'');$permissions=platform_permissions($user);
+    $permissions=platform_permissions($user);
     if (isset($features[$endpoint]) && !$permissions[$features[$endpoint]]) json_response(['error'=>'系统管理员已关闭此账号的该项功能。'],403);
     if ($endpoint==='account.php' && ($_SERVER['REQUEST_METHOD']??'GET')==='PUT' && !$permissions['address']) json_response(['error'=>'回邮地址设置权限已关闭。'],403);
     $config=&$GLOBALS['config'];

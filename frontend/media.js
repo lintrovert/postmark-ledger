@@ -1,10 +1,10 @@
 window.QslMedia = (() => {
   const cache = new Map();
-  const base = () => (window.QSL_CONFIG?.apiBase || '../backend/api').replace(/\/$/, '');
+  const base = () => (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   async function photo(id, size, token) {
     const key = `${id}:${size}`;
     if (!cache.has(key)) {
-      const task = fetch(`${base()}/letter-images.php?id=${encodeURIComponent(id)}&size=${size}`, {headers: {'X-Admin-Token': token}})
+      const task = fetch(`${base()}/letter-images?id=${encodeURIComponent(id)}&size=${size}`, {headers: {'X-Admin-Token': token}})
         .then(async response => {
           if (!response.ok) throw new Error(QslI18n.t('图片读取失败，请重新登录或刷新。'));
           return URL.createObjectURL(await response.blob());
@@ -37,7 +37,7 @@ window.QslMedia = (() => {
   async function open(images, index, token) {
     if (!dialog) {
       dialog = document.createElement('dialog'); dialog.className = 'photo-dialog';
-      dialog.innerHTML = QslI18n.html('<div class="photo-controls"><button type="button" data-prev title="上一张" aria-label="上一张"><img src="vendor/lucide/arrow-left.svg" width="22" height="22" alt=""></button><span role="status"></span><button type="button" data-next title="下一张" aria-label="下一张"><img src="vendor/lucide/arrow-right.svg" width="22" height="22" alt=""></button><button type="button" data-close title="关闭" aria-label="关闭"><img src="vendor/lucide/x.svg" width="22" height="22" alt=""></button></div><img class="photo-full" alt="信件图片">');
+      dialog.innerHTML = QslI18n.html('<div class="photo-controls"><button type="button" data-prev title="上一张" aria-label="上一张"><img src="/assets/vendor/lucide/arrow-left.svg" width="22" height="22" alt=""></button><span role="status"></span><button type="button" data-next title="下一张" aria-label="下一张"><img src="/assets/vendor/lucide/arrow-right.svg" width="22" height="22" alt=""></button><button type="button" data-close title="关闭" aria-label="关闭"><img src="/assets/vendor/lucide/x.svg" width="22" height="22" alt=""></button></div><img class="photo-full" alt="信件图片">');
       document.body.append(dialog);
       dialog.querySelector('[data-close]').onclick = () => dialog.close();
       dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });

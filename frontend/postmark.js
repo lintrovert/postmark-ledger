@@ -1,6 +1,6 @@
 (() => {
  const {api,node,dates,image,status}=PostmarkUI,$=id=>document.getElementById(id),kind=document.querySelector('[data-kind]').dataset.kind;
- const form=$('letterForm'),dialog=$('editor');let rows=[],current=null,dirty=false,busy=false,page=1,urls=[],imageVersion=0,loadVersion=0;
+ const form=$('letterForm'),dialog=$('editor');let rows=[],current=null,dirty=false,busy=false,page=1,urls=[],imageVersion=0,loadVersion=0,total=0,pages=1,loading=false,loadError='',loadController,searchTimer;
  dates(form);
  function message(text){$('pageStatus').textContent=text;}
  function filtered(){const q=$('search').value.trim().toLocaleLowerCase();return rows.filter(r=>(!$('statusFilter').value||r.status===$('statusFilter').value)&&[r.letter_no,r.institution_name,r.requested_postmark,r.postcard_subject,r.tracking_number].join(' ').toLocaleLowerCase().includes(q));}

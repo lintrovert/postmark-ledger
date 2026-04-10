@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/dispatch.php';
+
+function dispatch_query_text(array $query,string $key,int $max): string {
+    $value=$query[$key]??'';
+    if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('查询参数无效。');
+    return trim($value);
+}
+function dispatch_page_numbers(array $query,int $default,int $max): array {
+    $result=[];
+    foreach(['page'=>[1,1000000],'page_size'=>[$default,$max]] as $key=>[$fallback,$limit]){
+        $value=$query[$key]??(string)$fallback;
+        if(!is_string($value)||!preg_match('/^[1-9][0-9]*$/D',$value)||strlen($value)>7||(int)$value>$limit)throw new InvalidArgumentException('分页参数无效。');
+        $result[$key]=(int)$value;
+    }
+    return $result;
+}
+function dispatch_page_meta(array $numbers,int $total): array {
+    $pages=max(1,(int)ceil($total/$numbers['page_size']));
+    return ['page'=>min($numbers['page'],$pages),'page_size'=>$numbers['page_size'],'pages'=>$pages,'total'=>$total];
+}
+function dispatch_query(PDO $pdo,array $query): array {
+    $view=dispatch_query_text($query,'view',20)?:'list';
+    $participant=dispatch_query_text($query,'participant',32);
+    if($participant!==''&&!preg_match('/^[a-f0-9]{32}$/D',$participant))throw new InvalidArgumentException('参与人编号无效。');
+    if($view==='users'){
+        // One compact identity per participant; no unit metadata or private return addresses.
+        return $pdo->query('SELECT m.participant_id,MIN(m.display_name) AS display_name,MIN(m.email) AS email FROM postmark_pool_members m WHERE EXISTS(SELECT 1 FROM postmark_units u WHERE u.member_id=m.id) GROUP BY m.participant_id ORDER BY email,m.participant_id')->fetchAll();
+    }
+    if($view==='unit'){
+        $token=dispatch_query_text($query,'token',32);$code=dispatch_query_text($query,'code',200);
+        if(($token==='')===($code==='')||($token!==''&&!preg_match('/^[a-f0-9]{32}$/D',$token)))throw new InvalidArgumentException('请提供一个有效的单件码。');
+        $rows=dispatch_rows($pdo,$token!==''?' WHERE u.public_token=? LIMIT 1':' WHERE u.code=? LIMIT 1',[$token!==''?$token:$code]);
+        if(!$rows)throw new InvalidArgumentException('本账号未找到此件。');
+        return $rows[0];
+    }
+    if($view==='ready'){
+        if($participant==='')throw new InvalidArgumentException('请先选择一位参与人。');
+        $rows=dispatch_rows($pdo," WHERE m.participant_id=? AND ".dispatch_state_sql()."='ready' ORDER BY u.id LIMIT 101",[$participant]);
+        if(count($rows)>100)throw new InvalidArgumentException('每批最多 100 件，请勾选或扫码分批装入。');
+        return $rows;
+    }
+    if(!in_array($view,['list','batches'],true))throw new InvalidArgumentException('查询类型无效。');
+    $numbers=dispatch_page_numbers($query,$view==='list'?25:5,$view==='list'?100:10);
+    $where=[];$params=[];
+    if($participant!==''){$where[]='m.participant_id=?';$params[]=$participant;}
+    if($view==='list'){
+        $state=dispatch_query_text($query,'state',20);$q=dispatch_query_text($query,'q',200);
+        if(!in_array($state,['','waiting','missing','ready','batched','sent','direct','lost','damaged','resend'],true))throw new InvalidArgumentException('状态筛选无效。');
+        if($state!==''){$where[]=dispatch_state_sql().'=?';$params[]=$state;}
+        if($q!==''){
+            $fields=['u.code','i.name','i.stamp_name','i.stamp_number','m.display_name','m.email','l.letter_no','b.batch_no'];
+            $where[]='('.implode(' OR ',array_map(fn($f)=>$f." LIKE ? ESCAPE '!'",$fields)).')';
+            $params=array_merge($params,array_fill(0,count($fields),'%'.strtr($q,['!'=>'!!','%'=>'!%','_'=>'!_']).'%'));
+        }
+    }else{
+        $where[]='b.id IS NOT NULL';$batchToken=dispatch_query_text($query,'token',32);
+        if($batchToken!==''){
+            if(!preg_match('/^[a-f0-9]{32}$/D',$batchToken))throw new InvalidArgumentException('总包二维码无效。');
+            $where[]='b.public_token=?';$params[]=$batchToken;
+        }
+    }
+    $filter=$where?' WHERE '.implode(' AND ',$where):'';
+    $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$pdo->beginTransaction();
+    try{
+        if($view==='list'){
+            $stateSql=dispatch_state_sql();
+            $s=$pdo->prepare("SELECT COUNT(*) AS total,COUNT(DISTINCT u.letter_id) AS letters,COUNT(DISTINCT IF(b.status='draft',b.id,NULL)) AS batches,COALESCE(SUM(($stateSql)='missing'),0) AS missing,COALESCE(SUM(($stateSql)='ready'),0) AS ready,COALESCE(SUM(($stateSql)='sent'),0) AS sent".dispatch_from_sql().$filter);
+            $s->execute($params);$counts=array_map('intval',$s->fetch());$meta=dispatch_page_meta($numbers,$counts['total']);
+            $rows=dispatch_rows($pdo,$filter.' ORDER BY u.id LIMIT '.$meta['page_size'].' OFFSET '.(($meta['page']-1)*$meta['page_size']),$params);
+            $result=$meta+['rows'=>$rows,'counts'=>$counts];
+        }else{
+            $s=$pdo->prepare('SELECT COUNT(DISTINCT b.id)'.dispatch_from_sql().$filter);$s->execute($params);$meta=dispatch_page_meta($numbers,(int)$s->fetchColumn());
+            $s=$pdo->prepare('SELECT DISTINCT b.id'.dispatch_from_sql().$filter.' ORDER BY b.id DESC LIMIT '.$meta['page_size'].' OFFSET '.(($meta['page']-1)*$meta['page_size']));$s->execute($params);$ids=$s->fetchAll(PDO::FETCH_COLUMN);
+            // Fetch the complete contents of each paged batch, independent of unit filters/pages.
+            $rows=$ids?dispatch_rows($pdo,' WHERE b.id IN ('.implode(',',array_fill(0,count($ids),'?')).') ORDER BY b.id DESC,u.id',$ids):[];
+            $result=$meta+['rows'=>$rows];
+        }
+        $pdo->commit();return $result;
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}

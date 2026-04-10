@@ -26,14 +26,48 @@ function postmark_input(array $input): array {
 function postmark_shape(array $row): array {
     $row['id']=(int)$row['id'];$row['revision']=(int)$row['revision'];
     $row['status']=$row['returned_date']?'returned':($row['delivered_date']?'delivered':($row['sent_date']?'sent':'pending'));
-    if(isset($row['unit_count'])){$row['unit_count']=(int)$row['unit_count'];$row['unreceived_count']=(int)$row['unreceived_count'];$row['missing_count']=$row['returned_date']?$row['unreceived_count']:0;}
+    if(isset($row['unit_count'])){$row['unit_count']=(int)$row['unit_count'];$row['unreceived_count']=(int)$row['unreceived_count'];$row['missing_count']=(int)($row['missing_count']??0);}
     if(!empty($GLOBALS['platform_tenant']['id']))$row['tenant_id']=$GLOBALS['platform_tenant']['id'];return $row;
 }
 function postmark_get(PDO $pdo,int $id,bool $lock=false): array {
     $s=$pdo->prepare('SELECT * FROM postmark_letters WHERE id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$row=$s->fetch();if(!$row)throw new InvalidArgumentException('求戳信记录不存在。');return postmark_shape($row);
 }
-function postmark_list(PDO $pdo): array {
-    return array_map('postmark_shape',$pdo->query("SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id) AS unit_count,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id AND u.received_date IS NULL) AS unreceived_count FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id ORDER BY l.created_at DESC,l.id DESC")->fetchAll());
+function postmark_missing_sql(): string {
+    return "SELECT 1 FROM postmark_units u JOIN postmark_pool_items i ON i.id=u.item_id WHERE u.letter_id=l.id AND i.mailing_mode='enclosed' AND (u.origin_status='lost' OR (u.origin_status='pending' AND EXISTS(SELECT 1 FROM postmark_pool_plans p WHERE p.letter_id=l.id AND p.inventory_closed=1)))";
+}
+function postmark_list_sql(): string {
+    $missing=str_replace('SELECT 1 FROM postmark_units','SELECT COUNT(*) FROM postmark_units',postmark_missing_sql());
+    return "SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id) AS unit_count,(SELECT COUNT(*) FROM postmark_units u JOIN postmark_pool_items i ON i.id=u.item_id WHERE u.letter_id=l.id AND i.mailing_mode='enclosed' AND u.origin_status<>'received') AS unreceived_count,($missing) AS missing_count FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id";
+}
+function postmark_list(PDO $pdo,string $kind=''): array {
+    $s=$pdo->prepare(postmark_list_sql().($kind!==''?' WHERE l.record_kind=?':'').' ORDER BY l.created_at DESC,l.id DESC');$s->execute($kind!==''?[$kind]:[]);return array_map('postmark_shape',$s->fetchAll());
+}
+function postmark_page(PDO $pdo,array $query,string $kind): array {
+    $numbers=[];
+    foreach(['page'=>[1,1000000],'page_size'=>[25,100]] as $key=>[$default,$max]){
+        $value=$query[$key]??(string)$default;
+        if(!is_string($value)||!preg_match('/^[1-9][0-9]*$/D',$value)||strlen($value)>7||(int)$value>$max)throw new InvalidArgumentException('分页参数无效。');
+        $numbers[$key]=(int)$value;
+    }
+    $q=$query['q']??'';$status=$query['status']??'';
+    if(!is_string($q)||mb_strlen($q)>200||str_contains($q,"\0"))throw new InvalidArgumentException('搜索内容最多 200 字。');$q=trim($q);
+    $states=['pending'=>'l.sent_date IS NULL AND l.returned_date IS NULL AND l.delivered_date IS NULL','sent'=>'l.sent_date IS NOT NULL AND l.returned_date IS NULL AND l.delivered_date IS NULL','returned'=>'l.returned_date IS NOT NULL','delivered'=>'l.delivered_date IS NOT NULL AND l.returned_date IS NULL','missing'=>'EXISTS('.postmark_missing_sql().')'];
+    if(!is_string($status)||($status!==''&&!isset($states[$status])))throw new InvalidArgumentException('状态筛选无效。');
+    $where=[];$params=[];
+    if($kind!==''){$where[]='l.record_kind=?';$params[]=$kind;}
+    if($status!=='')$where[]=$states[$status];
+    if($q!==''){
+        $match='%'.strtr($q,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';$fields=['letter_no','institution_name','recipient_name','requested_postmark','postcard_subject','tracking_number','return_tracking_number'];
+        $where[]='('.implode(' OR ',array_map(fn($field)=>"l.$field LIKE ? ESCAPE '!'",$fields)).')';$params=array_merge($params,array_fill(0,count($fields),$match));
+    }
+    $filter=$where?' WHERE '.implode(' AND ',$where):'';
+    // Count and rows share a snapshot, so a concurrent delete cannot leave a phantom page.
+    $pdo->beginTransaction();try{
+        $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_letters l'.$filter);$s->execute($params);$total=(int)$s->fetchColumn();
+        $size=$numbers['page_size'];$pages=max(1,(int)ceil($total/$size));$page=min($numbers['page'],$pages);$offset=($page-1)*$size;
+        $s=$pdo->prepare(postmark_list_sql().$filter.' ORDER BY l.created_at DESC,l.id DESC LIMIT '.$size.' OFFSET '.$offset);$s->execute($params);$rows=array_map('postmark_shape',$s->fetchAll());$pdo->commit();
+        return ['rows'=>$rows,'page'=>$page,'page_size'=>$size,'total'=>$total,'pages'=>$pages];
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
 function postmark_print_shape(array $row): array {
     if($row['record_kind']==='postmark'){$row['notification_email']='';$row['notification_status']='none';}

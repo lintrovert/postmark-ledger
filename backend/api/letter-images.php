@@ -6,9 +6,9 @@ try{
     if(!postmark_mode()||!postmark_permissions()['gallery'])json_response(['error'=>'没有图片管理权限。'],403);
     $pdo=db();$id=(int)($_GET['id']??0);$letter=(int)($_GET['letter_id']??0);$method=$_SERVER['REQUEST_METHOD'];
     if($method==='GET'&&$id>0){$column=($_GET['size']??'')==='thumb'?'thumbnail':'image_data';$s=$pdo->prepare('SELECT '.$column.' FROM postmark_images WHERE id=?');$s->execute([$id]);$bytes=$s->fetchColumn();if($bytes===false)json_response(['error'=>'图片不存在。'],404);header('Content-Type: image/jpeg');header('X-Content-Type-Options: nosniff');echo $bytes;exit;}
-    if($method==='GET'&&($_GET['gallery']??'')==='1'){
-        $rows=$pdo->query('SELECT l.id,l.letter_no,l.record_kind,l.institution_name,l.requested_postmark,l.postcard_subject,l.returned_date,l.delivered_date,l.created_at,i.image_id FROM postmark_letters l JOIN (SELECT letter_id,MIN(id) AS image_id FROM postmark_images GROUP BY letter_id) i ON i.letter_id=l.id ORDER BY COALESCE(l.returned_date,l.delivered_date,DATE(l.created_at)) DESC,l.id DESC')->fetchAll();
-        json_response(['data'=>$rows]);
+    if($method==='GET'&&isset($_GET['gallery'])){
+        if($_GET['gallery']!=='1')throw new InvalidArgumentException('图库参数无效。');
+        require_once __DIR__.'/../lib/postmark-gallery.php';json_response(['data'=>postmark_gallery_page($pdo,$_GET)]);
     }
     if($method==='GET'){$s=$pdo->prepare('SELECT id,letter_id,width,height,created_at FROM postmark_images WHERE letter_id=? ORDER BY id');$s->execute([$letter]);json_response(['data'=>$s->fetchAll()]);}
     if($method==='POST'){
@@ -19,4 +19,4 @@ try{
     }
     if($method==='DELETE'&&$id>0){$pdo->prepare('DELETE FROM postmark_images WHERE id=?')->execute([$id]);json_response(['data'=>['deleted'=>true]]);}
     json_response(['error'=>'操作无效。'],400);
-}catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();if($e instanceof InvalidArgumentException)json_response(['error'=>$e->getMessage()],422);json_response(['error'=>'图片处理失败，请检查 GD 和上传限制。'],503);}
+}catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();if($e instanceof InvalidArgumentException)json_response(['error'=>$e->getMessage()],422);$message=match($_SERVER['REQUEST_METHOD']??'GET'){'POST'=>'图片处理失败，请检查 GD 和上传限制。','DELETE'=>'图片删除失败，请刷新重试。',default=>'图片读取失败，请刷新重试。'};json_response(['error'=>$message],503);}

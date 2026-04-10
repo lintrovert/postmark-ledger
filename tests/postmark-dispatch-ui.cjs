@@ -11,7 +11,13 @@ try{for(const width of [1440,320]){
   else if(name==='dispatch.php'){
    if(req.method()==='POST'){const body=req.postDataJSON();writes.push(body);for(const unit of body.units){const row=rows.find(r=>r.id===unit.id);Object.assign(row,{batch_id:1,batch_no:'RT-1',batch_status:'draft',batch_revision:1,batch_address:body.return_address,batch_token:'d'.repeat(32),state:'batched',can_batch:false});}data={id:1};}
    else if(req.method()==='PUT'){writes.push(req.postDataJSON());for(const row of rows.filter(r=>r.batch_id===1))Object.assign(row,{batch_status:'sent',state:'sent',dispatch_date:'2026-11-17'});data={updated:true};}
-   else data=rows;
+   else {
+    const view=url.searchParams.get('view'),participant=url.searchParams.get('participant');
+    if(view==='users')data=[...new Map(rows.map(r=>[r.participant_id,r])).values()];
+    else if(view==='unit')data=rows.find(r=>r.public_token===url.searchParams.get('token')||r.code===url.searchParams.get('code'));
+    else if(view==='ready')data=rows.filter(r=>r.participant_id===participant&&r.can_batch);
+    else {const list=rows.filter(r=>(!participant||r.participant_id===participant)&&(view!=='batches'||r.batch_id));data={rows:list,page:1,pages:1,total:view==='batches'?new Set(list.map(r=>r.batch_id)).size:list.length,counts:{letters:new Set(list.map(r=>r.letter_id)).size,total:list.length,batches:new Set(list.filter(r=>r.state==='batched').map(r=>r.batch_id)).size,missing:0,ready:list.filter(r=>r.can_batch).length,sent:list.filter(r=>r.state==='sent').length}};}
+   }
   }else if(name==='my-pool.php'){if(req.method()==='PUT'){const body=req.postDataJSON();assert(!('quantities' in body),'quantity locked after original mailing');writes.push(body);own.return_address=body.return_address;own.revision++;}data={verified:true,user_id:'P-alice',rows:[own]};}
   else if(name==='participant-receive.php'){writes.push(req.postDataJSON());delivered=true;own.can_edit_address=false;own.units.forEach(u=>u.state='delivered');data={received:2,message:'已签收 2 件。'};}
   else if(name==='unit-events.php'){
@@ -21,8 +27,8 @@ try{for(const width of [1440,320]){
   await route.fulfill({json:{data}});
  });
  await page.goto('http://127.0.0.1:8090/frontend/dispatch.html');await page.locator('#dispatchRows input').first().waitFor();
- await page.locator('#dispatchUser').selectOption('alice');assert.match(await page.locator('#dispatchCounts').textContent(),/2 封来源信件 · 2 件/);checks++;
- async function scan(id){await page.locator('#dispatchScanCode').fill('http://127.0.0.1:8090/frontend/parcel.html?token='+String(id).repeat(32)+'&unit=1');await page.locator('#dispatchScanForm button[type=submit]').click();}
+ await page.locator('#dispatchUser').selectOption('alice');await page.waitForFunction(()=>!document.querySelector('#dispatchRefresh').disabled);assert.match(await page.locator('#dispatchCounts').textContent(),/2 封来源信件 · 2 件/);checks++;
+ async function scan(id){await page.evaluate(()=>document.querySelector('#dispatchStatus').textContent='');await page.locator('#dispatchScanCode').fill('http://127.0.0.1:8090/frontend/parcel.html?token='+String(id).repeat(32)+'&unit=1');const response=page.waitForResponse(r=>r.url().includes('view=unit'));await page.locator('#dispatchScanForm button[type=submit]').click();await response;await page.waitForFunction(()=>document.querySelector('#dispatchStatus').textContent!=='');}
  await scan(1);await scan(1);assert.match(await page.locator('#dispatchStatus').textContent(),/已扫描/);assert.equal(await page.locator('#dispatchRows input:checked').count(),1);checks++;
  await scan(3);assert.match(await page.locator('#dispatchStatus').textContent(),/参与人不匹配/);assert.equal(await page.locator('#dispatchRows input:checked').count(),1);checks++;
  await page.locator('#dispatchSelect').click();assert.equal(await page.locator('#dispatchRows input:checked').count(),2);await page.locator('#dispatchQuickPack').click();await page.locator('#dispatchBatches h3').filter({hasText:'RT-1'}).waitFor();assert.deepEqual(writes[0].units.map(u=>u.id),[1,2]);checks++;
@@ -31,7 +37,7 @@ try{for(const width of [1440,320]){
  await page.getByRole('button',{name:'登记已寄出'}).click();await page.locator('#dispatchBatches p').filter({hasText:'已寄出：'}).waitFor();assert.equal(writes.at(-1).action,'send');checks++;
  await page.goto('http://127.0.0.1:8090/frontend/my-pool.html');await page.locator('#myPoolRecords textarea').waitFor();assert(await page.locator('#myPoolRecords input[type=number]').isDisabled());assert(await page.locator('#myPoolRecords textarea').isEnabled());checks++;
  await page.locator('#myPoolRecords textarea').fill('新的回信地址');await page.getByRole('button',{name:'保存我的地址／数量'}).click();await page.waitForFunction(()=>document.querySelector('#myPoolStatus').textContent==='已保存自己的资料。');assert.equal(writes.at(-1).return_address,'新的回信地址');checks++;
- await page.locator('#participantScan').fill('http://127.0.0.1:8090/frontend/return-parcel.html?token='+'d'.repeat(32));await page.locator('#participantScanForm button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('#participantScanStatus').textContent==='已签收 2 件。');assert(delivered);assert(await page.locator('#myPoolRecords textarea').isDisabled());checks++;
+ await page.locator('#participantScan').fill('http://127.0.0.1:8090/frontend/return-parcel.html?token='+'d'.repeat(32));await page.locator('#participantScanForm button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('#participantScanStatus').textContent==='已签收 2 件。');assert(delivered);await page.waitForFunction(()=>document.querySelector('#myPoolRecords textarea')?.disabled);assert(await page.locator('#myPoolRecords textarea').isDisabled());checks++;
  const writesBefore=writes.length;await page.locator('#participantScan').fill('http://127.0.0.1:8090/frontend/return-parcel.html?token='+'d'.repeat(32));await page.locator('#participantScanForm button[type=submit]').click();assert.match(await page.locator('#participantScanStatus').textContent(),/已扫描/);assert.equal(writes.length,writesBefore);checks++;
  await page.getByRole('button',{name:'状态／历史'}).first().click();await page.locator('#unitEventsDialog').waitFor();await page.locator('#unitEventsDialog').getByRole('button',{name:'撤销登记'}).click();await page.waitForFunction(()=>document.querySelector('#unitEventsDialog').textContent.includes('状态已更新'));assert.equal(writes.at(-1).event_id,1);checks++;
  assert.deepEqual(errors,[]);await page.close();

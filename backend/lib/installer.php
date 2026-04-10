@@ -30,7 +30,7 @@ function install_value(array $input, string $key, string $default = ''): string
 
 function install_url(string $value, bool $relative = false): string
 {
-    if ($relative && in_array($value, ['../backend/api', 'confirm.html'], true)) { return $value; }
+    if ($relative && in_array($value, ['/api', '/confirm'], true)) { return $value; }
     $parts = parse_url($value);
     if (!$parts || !in_array($parts['scheme'] ?? '', ['http', 'https'], true) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
         throw new RuntimeException('网址必须为完整的 HTTP/HTTPS 地址，不能包含账号、查询参数或片段。');
@@ -59,8 +59,8 @@ function install_config(array $input): array
     if (!preg_match('/^[a-zA-Z0-9.:-]+$/D', $host) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $database) || !$port || $dbUser === '') {
         throw new RuntimeException('数据库主机、端口、库名或用户名格式不正确。');
     }
-    $api = install_url(install_value($input, 'api_base', '../backend/api'), true);
-    $public = install_url(install_value($input, 'public_page', 'confirm.html'), true);
+    $api = install_url(install_value($input, 'api_base', '/api'), true);
+    $public = install_url(install_value($input, 'public_page', '/confirm'), true);
     $origins = [];
     foreach (preg_split('/[\r\n,]+/', install_value($input, 'cors_origins')) as $origin) {
         if (trim($origin) === '') { continue; }

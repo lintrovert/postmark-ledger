@@ -8,8 +8,14 @@ try{
     $pdo=db();$method=$_SERVER['REQUEST_METHOD'];$id=filter_var($_GET['id']??0,FILTER_VALIDATE_INT);
     if($method==='GET'){
         if($id>0)json_response(['data'=>postmark_get($pdo,$id)]);
-        $rows=postmark_list($pdo);
-        $kind=$_GET['kind']??'';if($kind!==''&&!in_array($kind,['postmark','postcard'],true))throw new InvalidArgumentException('记录类型无效。');if($kind!=='')$rows=array_values(array_filter($rows,fn($row)=>$row['record_kind']===$kind));
+        if(isset($_GET['token'])){
+            $token=$_GET['token'];if(!is_string($token)||!preg_match('/^[a-f0-9]{32}$/D',$token))throw new InvalidArgumentException('总包二维码无效。');
+            $s=$pdo->prepare('SELECT id FROM postmark_letters WHERE public_token=?');$s->execute([$token]);$found=$s->fetchColumn();if(!$found)throw new InvalidArgumentException('本账号下未找到此总包。');json_response(['data'=>postmark_get($pdo,(int)$found)]);
+        }
+        $kind=$_GET['kind']??'';if(!is_string($kind)||($kind!==''&&!in_array($kind,['postmark','postcard'],true)))throw new InvalidArgumentException('记录类型无效。');
+        $view=$_GET['view']??'';if(!in_array($view,['','list','print'],true))throw new InvalidArgumentException('列表视图无效。');
+        if($view==='list')json_response(['data'=>postmark_page($pdo,$_GET,$kind)]);
+        $rows=postmark_list($pdo,$kind);
         if(($_GET['view']??'')==='print'){require_once __DIR__.'/../lib/postmark-mail.php';json_response(['data'=>['cards'=>array_map('postmark_print_shape',$rows),'requests_allowed'=>false,'mail_enabled'=>postmark_permissions()['notifications']&&!empty(app_config()['mail']['enabled'])&&postmark_mail_settings($pdo)['enabled'],'sync_error'=>'','import'=>['has_more'=>false]]]);}
         json_response(['data'=>$rows]);
     }

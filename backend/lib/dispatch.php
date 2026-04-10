@@ -1,13 +1,21 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/pooling.php';
-function dispatch_rows(PDO $pdo): array {
-    $rows=$pdo->query("SELECT u.id,u.code,u.public_token,u.received_date,u.origin_status,u.recipient_status,u.letter_id,m.participant_id,m.email,m.display_name,m.return_address,l.letter_no,l.returned_date,l.revision AS letter_revision,i.name,i.stamp_name,i.stamp_number,i.mailing_mode,p.expected_send_date,p.inventory_closed,b.id AS batch_id,b.batch_no,b.public_token AS batch_token,b.status AS batch_status,b.sent_date AS dispatch_date,b.revision AS batch_revision,b.tracking_number,b.return_address AS batch_address FROM postmark_units u JOIN postmark_pool_members m ON m.id=u.member_id JOIN postmark_pool_items i ON i.id=u.item_id JOIN postmark_letters l ON l.id=u.letter_id LEFT JOIN postmark_pool_plans p ON p.letter_id=l.id LEFT JOIN postmark_dispatch_entries e ON e.unit_id=u.id LEFT JOIN postmark_dispatch_batches b ON b.id=e.batch_id ORDER BY m.email,u.id")->fetchAll();
+function dispatch_from_sql(): string {
+    return ' FROM postmark_units u JOIN postmark_pool_members m ON m.id=u.member_id JOIN postmark_pool_items i ON i.id=u.item_id JOIN postmark_letters l ON l.id=u.letter_id LEFT JOIN postmark_pool_plans p ON p.letter_id=l.id LEFT JOIN postmark_dispatch_entries e ON e.unit_id=u.id LEFT JOIN postmark_dispatch_batches b ON b.id=e.batch_id';
+}
+function dispatch_state_sql(): string {
+    return "CASE WHEN i.mailing_mode='direct' THEN 'direct' WHEN b.status='sent' THEN 'sent' WHEN b.id IS NOT NULL THEN 'batched' WHEN u.origin_status='received' THEN 'ready' WHEN u.origin_status='pending' THEN IF(p.inventory_closed=1,'missing','waiting') ELSE u.origin_status END";
+}
+// The suffix is built only by internal callers; all request values are bound parameters.
+function dispatch_rows(PDO $pdo,string $suffix=' ORDER BY m.email,u.id',array $params=[]): array {
+    $s=$pdo->prepare('SELECT u.id,u.code,u.public_token,u.received_date,u.origin_status,u.recipient_status,u.letter_id,m.participant_id,m.email,m.display_name,m.return_address,l.letter_no,l.returned_date,l.revision AS letter_revision,i.name,i.stamp_name,i.stamp_number,i.mailing_mode,p.expected_send_date,p.inventory_closed,b.id AS batch_id,b.batch_no,b.public_token AS batch_token,b.status AS batch_status,b.sent_date AS dispatch_date,b.revision AS batch_revision,b.tracking_number,b.return_address AS batch_address,'.dispatch_state_sql().' AS state'.dispatch_from_sql().$suffix);
+    $s->execute($params);$rows=$s->fetchAll();
     foreach($rows as &$row){
         foreach(['id','letter_id','letter_revision'] as $key)$row[$key]=(int)$row[$key];
         $row['batch_id']=$row['batch_id']===null?null:(int)$row['batch_id'];$row['batch_revision']=$row['batch_revision']===null?null:(int)$row['batch_revision'];
         $row['user_id']='P-'.$row['participant_id'];$row['quantity']=1;
-        $row['owner']=pool_owner();$row['state']=$row['mailing_mode']==='direct'?'direct':($row['batch_status']==='sent'?'sent':($row['batch_id']?'batched':($row['origin_status']==='received'?'ready':($row['origin_status']==='pending'?($row['inventory_closed']?'missing':'waiting'):$row['origin_status']))));
+        $row['owner']=pool_owner();
         $row['can_batch']=$row['state']==='ready'&&$row['mailing_mode']==='enclosed';
     }unset($row);return $rows;
 }
@@ -23,7 +31,7 @@ function dispatch_create(PDO $pdo,array $input): array {
         $s=$pdo->prepare('SELECT id,letter_id FROM postmark_units WHERE id IN ('.implode(',',array_fill(0,count($ids),'?')).') ORDER BY letter_id,id');$s->execute(array_keys($ids));$members=$s->fetchAll();
         if(count($members)!==count($ids))throw new PostmarkConflict('明细已变化，请刷新后重新选择。');
         foreach(array_unique(array_column($members,'letter_id')) as $letterId)pool_letter($pdo,(int)$letterId,true);
-        $rows=array_values(array_filter(dispatch_rows($pdo),fn($row)=>isset($ids[$row['id']])));
+        $rows=dispatch_rows($pdo,' WHERE u.id IN ('.implode(',',array_fill(0,count($ids),'?')).') ORDER BY u.letter_id,u.id',array_keys($ids));
         if(count($rows)!==count($ids))throw new PostmarkConflict('明细已变化，请刷新。');
         $participant=$rows[0]['participant_id'];
         foreach($rows as $row){

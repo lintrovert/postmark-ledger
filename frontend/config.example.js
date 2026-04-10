@@ -1,6 +1,6 @@
 window.QSL_CONFIG = {
   product: 'postmark',
-  apiBase: '../backend/api',
-  publicPage: 'confirm.html',
+  apiBase: '/api',
+  publicPage: '/confirm',
   adminToken: ''
 };

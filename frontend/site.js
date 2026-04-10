@@ -1,4 +1,4 @@
-const qslPublicPage = /\/(confirm|login|register|password-reset)\.html$/.test(location.pathname);
+const qslPublicPage = /\/(confirm|parcel|return-parcel|login|register|password-reset)\.html$/.test(location.pathname);
 const qslDefaultSiteName = '求戳信管理系统';
 const postmarkMode=window.QSL_CONFIG?.product==='postmark';
 const qslPageTitle = location.pathname.endsWith('/index.html') ? '求戳信记录' : document.title;

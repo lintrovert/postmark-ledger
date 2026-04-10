@@ -3,7 +3,8 @@ window.PostmarkScanner=(()=>{
  function parse(value,participant=false){
   value=value.trim();if(!value)throw Error('请扫描二维码或输入完整编码。');
   if(/^https?:\/\//i.test(value)){
-   const url=new URL(value);if(url.origin!==location.origin)throw Error('此二维码不是当前站点的二维码。');
+   const url=new URL(value);if(url.origin!==location.origin||url.username||url.password)throw Error('此二维码不是当前站点的二维码。');
+   if(!['/parcel','/return-parcel'].includes(url.pathname))throw Error('此链接不是求戳信总包或单件二维码。');
    const token=url.searchParams.get('token');if(!/^[a-f0-9]{32}$/.test(token||''))throw Error('二维码凭据无效。');
    const session=sessionStorage.getItem('qsl_admin_token')||window.QSL_CONFIG?.adminToken||'',tenant=/^([a-f0-9]{32})\./.exec(session)?.[1]||'';
    if(!participant&&(url.searchParams.get('tenant')||'')!==tenant)throw Error('此二维码不属于当前登录账号。');

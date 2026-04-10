@@ -10,7 +10,7 @@ $pdo=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4',getenv('QSL_TEST_D
 function check(bool $ok,string $label): void {global $checks;if(!$ok)throw new RuntimeException($label);$checks++;}
 function call_api(string $path,?array $data=null,string $token='',string $method='GET',bool $multipart=false): array {
     global $port;
-    $curl=curl_init('http://127.0.0.1:'.$port.'/backend/api/'.$path);
+    $curl=curl_init('http://127.0.0.1:'.$port.'/api/'.preg_replace('/\.php(?=\?|$)/','',$path));
     $headers=['X-Admin-Token: '.$token];if(!$multipart)$headers[]='Content-Type: application/json';
     curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>10,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers]);
     if($data!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,$multipart?$data:json_encode((object)$data));
@@ -18,7 +18,8 @@ function call_api(string $path,?array $data=null,string $token='',string $method
     return [$status,json_decode((string)$raw,true),$raw];
 }
 try {
-    foreach(['backend/api','backend/lib','backend/tenant-config','frontend','database'] as $dir)mkdir($root.'/'.$dir,0700,true);
+    foreach(['backend/api','backend/lib','backend/tenant-config','frontend','database','public'] as $dir)mkdir($root.'/'.$dir,0700,true);
+    copy(__DIR__.'/../public/index.php',$root.'/public/index.php');copy(__DIR__.'/../dev-router.php',$root.'/dev-router.php');
     foreach(['backend/api/*.php','backend/lib/*.php','database/*.sql'] as $glob)foreach(glob(__DIR__.'/../'.$glob) as $file){$relative=substr($glob,0,strrpos($glob,'/')+1).basename($file);copy($file,$root.'/'.$relative);}
     foreach(['super-public.ssh','super-public.pem'] as $file)copy(__DIR__.'/../backend/tenant-config/'.$file,$root.'/backend/tenant-config/'.$file);
     $pdo->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4');
@@ -63,7 +64,7 @@ function create_mailer(array $config): object {
 PHP);
     file_put_contents($root.'/mail-mode','success');
     $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
-    $server=proc_open([PHP_BINARY,'-d','extension=sodium','-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
+    $server=proc_open([PHP_BINARY,'-d','extension=sodium','-S','127.0.0.1:'.$port,'-t',$root.'/public',$root.'/dev-router.php'],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
     for($i=0;$i<40;$i++){if(call_api('site.php')[0]===200)break;usleep(100000);}
     check(call_api('letters.php')[0]===401,'anonymous records blocked');
     [$status,$login]=call_api('auth.php',['username'=>'tester','password'=>fixture_password('owner')],'','POST');check($status===200,'login');$token=$login['data']['token'];
@@ -84,7 +85,7 @@ PHP);
     [$status,$result]=call_api('letter-images.php?letter_id='.$letter['id'],['image'=>new CURLFile($root.'/image.png','image/png','image.png')],$token,'POST',true);check($status===201,'recovered image upload');$imageId=$result['data']['id'];
     check(call_api('letter-images.php?id='.$imageId)[0]===401,'private image protected');
     check(call_api('letter-images.php?id='.$imageId,null,$token)[0]===200,'image read');
-    check(count(call_api('letter-images.php?gallery=1',null,$token)[1]['data'])===1,'gallery contains returned letter');
+    check(count(call_api('letter-images.php?gallery=1',null,$token)[1]['data']['rows'])===1,'gallery contains returned letter');
     $pc=['record_kind'=>'postcard','institution_name'=>'测试收件人','postcard_subject'=>'城市明信片','address'=>'私密地址','return_address'=>'回邮地址','notification_email'=>'recipient@example.test'];
     [$status,$result]=call_api('letters.php',$pc,$token,'POST');check($status===201,'create postcard');$card=$result['data'];$public='letter-public.php?token='.$card['public_token'];
     check(call_api($public,[], '', 'POST')[0]===422,'cannot confirm unsent postcard');
@@ -135,8 +136,15 @@ PHP);
     check(call_api($qr,null,$memberToken)[0]===404,'cross-account recovery blocked');
     check(call_api('letter-images.php?id='.$imageId,null,$memberToken)[0]===404,'cross-account image blocked');
     check(call_api('letters.php',null,$memberToken)[1]['data']===[],'member data isolated');
+    $pdo->prepare('UPDATE qsl_platform_users SET permissions=? WHERE id=?')->execute([json_encode(['cards'=>false,'gallery'=>false,'notifications'=>false,'address'=>false]),$memberId]);
+    foreach(['letters.php','letter-images.php?gallery=1','letter-mail-settings.php','settings.php'] as $endpoint)check(call_api($endpoint,null,$memberToken)[0]===403,'clean route enforces member feature permission: '.$endpoint);
+    check(call_api('account.php',['return_address'=>'blocked'],$memberToken,'PUT')[0]===403,'clean route enforces address edit permission');
+    $pdo->prepare('UPDATE qsl_platform_users SET permissions=NULL WHERE id=?')->execute([$memberId]);
     check(call_api('platform-audit.php',null,$token)[0]===200,'display-name audit query');
     require __DIR__.'/postmark-unit-cases.php';
+    require __DIR__.'/postmark-list-cases.php';
+    require __DIR__.'/postmark-gallery-cases.php';
+    require __DIR__.'/postmark-dispatch-cases.php';
     echo "PASS: $checks local installation / workflow / security checks\n";
 } catch(Throwable $e) {
     $failure=true;fwrite(STDERR,$e->getMessage()."\n");if(is_file($root.'/server.log'))fwrite(STDERR,substr(file_get_contents($root.'/server.log'),-6000));
