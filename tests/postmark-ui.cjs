@@ -16,7 +16,7 @@ const out=path.join(os.tmpdir(),'postmark-ui-results');fs.mkdirSync(out,{recursi
    if(name==='site.php')data={product:'postmark',site_name:'求戳信管理系统',account_login:true,permissions:{cards:true,gallery:true,notifications:true,address:true}};
    else if(name==='letters.php'){
     if(method==='PUT'||method==='POST'){const input=route.request().postDataJSON();data={...rows[0],...input,revision:2};rows[0]=data;}
-    else data=u.searchParams.get('view')==='print'?{cards:rows,mail_enabled:false}:rows.filter(r=>!u.searchParams.get('kind')||r.record_kind===u.searchParams.get('kind'));
+    else data=u.searchParams.get('view')==='print'?{cards:u.searchParams.has('ids')?rows.filter(r=>u.searchParams.get('ids').split(',').map(Number).includes(r.id)):rows,mail_enabled:false,total:rows.length,page:1,pages:1,counts:{all:rows.length,pending:0,sent:rows.length,returned:0,delivered:0}}:rows.filter(r=>!u.searchParams.get('kind')||r.record_kind===u.searchParams.get('kind'));
    }else if(name==='letter-pool.php'){const letter=rows.find(r=>r.id===Number(u.searchParams.get('letter_id')));data={letter,items:[],members:[],units:[],messages:[],plan:{code_date:'2026-11-17',stamp_type:'纪念',contact_enabled:false},locked:false,notice_locked:false,missing_count:0,waiting_count:0,managed_count:0,direct_count:0};}else if(name==='letter-images.php')data=[];
    else if(name==='letter-receive.php')data=rows[0];
    else if(name==='letter-public.php')data={...rows[1],...(method==='POST'?{delivered_date:'2026-11-17',return_address:'回邮地址'}:{})};

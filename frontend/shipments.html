@@ -5,7 +5,7 @@
   <title>寄送与打印</title>
   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="shipments.css?v=20261116-mail-status">
   <script src="config.example.js"></script><script src="config.js"></script><script src="site.js?v=20261113-reply" defer></script>
-  <script src="vendor/qrcode-generator/qrcode.js" defer></script><script src="qr.js" defer></script><script src="label.js" defer></script><script src="address-label.js" defer></script><script src="date-input.js" defer></script><script src="shipment-export.js?v=20261115-reprint" defer></script><script src="envelope.js" defer></script><script src="shipment-mail.js?v=20261116-mail-status" defer></script><script src="shipments.js?v=20261116-mail-status" defer></script>
+  <script src="vendor/qrcode-generator/qrcode.js" defer></script><script src="qr.js" defer></script><script src="label.js" defer></script><script src="address-label.js" defer></script><script src="date-input.js" defer></script><script src="shipment-export.js?v=20261118-pagination" defer></script><script src="envelope.js" defer></script><script src="shipment-mail.js?v=20261116-mail-status" defer></script><script src="shipments.js?v=20261118-pagination" defer></script>
   <style id="labelPageStyle">@page { size: 50mm 30mm; margin: 0; }</style>
   <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
 <link rel="stylesheet" href="modern.css"></head>
@@ -14,7 +14,7 @@
   <main class="layout shipment-layout">
     <div class="shipment-toolbar">
       <div class="shipment-tabs" role="group" aria-label="寄送状态"><button type="button" data-status="" aria-pressed="true">全部 <span id="countAll">0</span></button><button type="button" data-status="pending" aria-pressed="false">待寄出 <span id="countPending">0</span></button><button type="button" data-status="sent" aria-pressed="false">旅途中 <span id="countSent">0</span></button><button type="button" data-status="delivered" aria-pressed="false">已签收 <span id="countDelivered">0</span></button><button type="button" data-status="returned" aria-pressed="false">已回收 <span id="countReceived">0</span></button></div>
-      <label>收件人 / 编号<input id="shipmentSearch" type="search" maxlength="80"></label>
+      <label>编号 / 收件人 / 邮戳或主题<input id="shipmentSearch" type="search" maxlength="200"></label>
       <button id="shipmentRefresh" class="icon-button" type="button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
       <button id="shipmentTestLabel" class="icon-button" type="button" title="打印校准标签" aria-label="打印校准标签" disabled><img src="vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
     </div>
@@ -27,6 +27,7 @@
       <button id="shipmentReset" class="icon-button" type="button" title="清除筛选" aria-label="清除筛选"><img src="vendor/lucide/x.svg" width="18" height="18" alt=""></button>
     </div>
     </details>
+    <p>翻页保留勾选，修改筛选或刷新会清空。每批最多选择 100 条打印；CSV 可导出全部筛选结果。</p>
     <div class="shipment-batch-bar">
       <label class="checkbox-label"><input id="selectAll" type="checkbox" aria-label="选择当前页全部记录">本页全选</label>
       <button id="selectFiltered" class="icon-button" type="button" title="选择全部筛选结果" aria-label="选择全部筛选结果" disabled><img src="vendor/lucide/navigation/LayoutList.svg" width="18" height="18" alt=""></button>

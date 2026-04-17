@@ -36,4 +36,4 @@ check($missing['total']===2&&array_column($missing['rows'],'id')===[$listIds[3],
 check(array_column($missing['rows'],'missing_count')===[1,1],'missing counts match filter');
 $pdo->prepare('DELETE FROM postmark_letters WHERE id IN ('.implode(',',array_fill(0,12,'?')).')')->execute(array_slice(array_values($listIds),0,12));
 $clamped=fixture_data($listPath.'&page=3',null,$token);check($clamped['page']===2&&$clamped['total']===50&&count($clamped['rows'])===25,'deleting last-page records clamps to last available page');
-$printed=fixture_data('letters.php?view=print&kind=postmark',null,$token);check(count($printed['cards'])>25&&!array_filter($printed['cards'],fn($r)=>$r['record_kind']!=='postmark'),'print keeps full metadata and applies kind filter');
+$printed=fixture_data('letters.php?view=print&kind=postmark',null,$token);check(count($printed['cards'])===25&&$printed['total']>25&&!array_filter($printed['cards'],fn($r)=>$r['record_kind']!=='postmark'),'print metadata is paged and applies kind filter');

@@ -33,8 +33,16 @@ check(fixture_data('dispatch.php?view=unit&code='.urlencode($off['code']),null,$
 check(call_api('dispatch.php?view=unit&token='.$off['token'],null,$memberToken)[0]===422,'dispatch lookup cannot cross accounts');
 check(fixture_data($dispatchPath,null,$memberToken)['total']===0,'dispatch page counts remain tenant isolated');
 check(call_api($dispatchPath)[0]===401,'dispatch page still requires authentication');
-$users=fixture_data('dispatch.php?view=users',null,$token);$personRows=array_values(array_filter($users,fn($r)=>$r['participant_id']===$dispatchPeople[0]));
+$users=fixture_data('dispatch.php?view=users&q=dispatch-page-',null,$token);$personRows=array_values(array_filter($users['rows'],fn($r)=>$r['participant_id']===$dispatchPeople[0]));
 check(count($personRows)===1&&array_keys($personRows[0])===['participant_id','display_name','email'],'participant dropdown has one compact entry per identity');
+$directory='dispatch.php?view=users&q='.urlencode('分页参与人').'&page_size=1';
+$firstPerson=fixture_data($directory,null,$token);
+$lastPerson=fixture_data($directory.'&page=99',null,$token);
+check($firstPerson['total']===2&&$lastPerson['page']===2&&array_column(array_merge($firstPerson['rows'],$lastPerson['rows']),'participant_id')===$dispatchPeople,'directory deduplicates before paging and clamps to last page');
+check(fixture_data('dispatch.php?view=users&q=P-'.$dispatchPeople[0],null,$token)['total']===1,'directory supports printed P-ID');
+check(fixture_data('dispatch.php?view=users&q=%25',null,$token)['total']===0,'directory percent search is literal');
+check(fixture_data($directory,null,$memberToken)['total']===0,'directory cannot enumerate another account participants');
+check(call_api('dispatch.php?view=users&page_size=26',null,$token)[0]===422,'directory enforces its page limit');
 foreach(['page=0','page[]=1','page=1000001','page_size=101','q[]=x','q='.str_repeat('x',201),'state=bad','participant=bad','view[]=list','view=unknown','view=batches&page_size=11','view=batches&token=bad','view=unit','view=unit&token='.str_repeat('a',32).'&code=x'] as $bad)check(call_api('dispatch.php?'.$bad,null,$token)[0]===422,'reject malformed dispatch query '.$bad);
 // Select beyond the first page and span both source letters.
 $chosen=array_merge(array_slice($ready,0,15),array_slice($ready,32,15));

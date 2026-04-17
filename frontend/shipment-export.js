@@ -18,10 +18,13 @@ window.QslShipmentExport = (() => {
   }
   function download(cards) {
     if (!cards.length) throw new Error(QslI18n.t('没有可导出的记录。'));
-    const url = URL.createObjectURL(new Blob([csv(cards)], {type: 'text/csv;charset=utf-8'}));
+    downloadBlob(new Blob([csv(cards)], {type: 'text/csv;charset=utf-8'}),cards.length);
+  }
+  function downloadBlob(blob,count){
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a'), now = new Date(), pad = n => String(n).padStart(2, '0');
-    link.href = url; link.download = `Postmark-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${cards.length}.csv`;
+    link.href = url; link.download = `Postmark-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${count}.csv`;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
-  return {csv, download};
+  return {csv, download, downloadBlob};
 })();

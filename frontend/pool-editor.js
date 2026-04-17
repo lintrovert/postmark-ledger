@@ -1,6 +1,13 @@
 window.PostmarkPool=(()=>{
  const {api,node,dates,today}=PostmarkUI,$=id=>document.getElementById(id);
- let data=null,items=[],members=[],dirty=false,busy=false,version=0,preview=null;
+ let data=null,items=[],members=[],dirty=false,busy=false,version=0,preview=null;let packageMode=false,selectedUnits=new Set(),scannedUnits=new Set(),pendingPackageToken=null;
+ let scanQueue=Promise.resolve(),pendingScans=0,packageBarrier=null;
+ const failedReceipts=new Map();
+ function showFailedReceipts(){
+  const notice=$('poolFailedReceipts');
+  notice.hidden=failedReceipts.size===0;
+  notice.textContent=notice.hidden?'':'请重新核对或扫描以下实物：'+[...failedReceipts.values()].join('；');
+ }
  const labels={pending:'待发送',sending:'发送中',sent:'已提交发信服务',failed:'连接失败',unknown:'结果待核查'};
  const unitLabels={waiting:'待核收',missing:'缺失',lost:'遗失',damaged:'损坏',resend:'补寄',direct:'实寄，参与人直收',delivered:'参与人已签收',received:'已收到',batched:'待寄批次',sent:'已寄回'};
  function field(label,value,type,change,max=128){
@@ -36,10 +43,10 @@ window.PostmarkPool=(()=>{
   $('poolReceiptStatus').textContent=missing?`缺失 ${missing} 件，待补收`:`套寄 ${data.managed_count} 件，实寄 ${data.direct_count} 件（不计入核收）；已收到 ${data.managed_count-data.waiting_count} 件，待核对 ${data.waiting_count} 件`;
   $('poolReceiptStatus').classList.toggle('pm-missing',missing>0);
   $('poolFinish').hidden=data.plan.inventory_closed||!data.units.length;$('poolFinish').disabled=!data.letter.sent_date;
-  $('poolPrintUnits').href='shipments.html?units='+data.letter.id;$('poolPrintUnits').hidden=!data.units.length;
+  $('poolPrintUnits').href='shipments?units='+data.letter.id;$('poolPrintUnits').hidden=!data.units.length;
   for(const unit of data.units){
    const row=node('div','','pm-unit'+(unit.state==='missing'?' pm-missing':''));const owner=data.members.find(m=>m.id===unit.member_id);
-   if(packageMode){const check=document.createElement('input');check.type='checkbox';check.checked=selectedUnits.has(unit.id);check.disabled=unit.mailing_mode==='direct'||unit.origin_status==='received';check.setAttribute('aria-label','核收 '+unit.code);check.onchange=()=>{if(check.checked)selectedUnits.add(unit.id);else selectedUnits.delete(unit.id);$('poolSelectionCount').textContent='已选 '+selectedUnits.size+' 件';};row.append(check);}row.append(node('strong',unit.code),node('span',(owner?.display_name||'自留')+' · '+unitLabels[unit.state]));const history=node('button','状态／历史','text-button');history.type='button';history.onclick=()=>UnitEventsUI.open(unit.id,data.letter.tenant_id||'root','origin',async()=>accept(await api(path())));row.append(history);if(!data.letter.sent_date){const remove=node('button','删除实物码','text-button');remove.type='button';remove.onclick=()=>act(async()=>{if(!confirm('删除此件？未打印时会重排，已打印则保留其他编号。'))return;accept(await api('unit-delete.php',{method:'DELETE',body:JSON.stringify({unit_id:unit.id,revision:data.letter.revision})}));});row.append(remove);}
+   if(packageMode){const check=document.createElement('input');check.type='checkbox';check.checked=selectedUnits.has(unit.id);check.disabled=unit.mailing_mode==='direct'||unit.origin_status==='received';check.setAttribute('aria-label','核收 '+unit.code);check.onchange=()=>{if(check.checked)selectedUnits.add(unit.id);else selectedUnits.delete(unit.id);$('poolSelectionCount').textContent='已选 '+selectedUnits.size+' 件';};row.append(check);}row.append(node('strong',unit.code),node('span',(owner?.display_name||'自留')+' · '+unitLabels[unit.state]));const history=node('button','状态／历史','text-button');history.type='button';history.onclick=()=>UnitEventsUI.open(unit.id,data.letter.tenant_id||'root','origin',async()=>accept(await api(path())));row.append(history);if(!data.letter.sent_date){const remove=node('button','删除实物码','text-button');remove.type='button';remove.onclick=()=>act(async()=>{if(!confirm('删除此件？未打印时会重排，已打印则保留其他编号。'))return;accept(await api('unit-delete',{method:'DELETE',body:JSON.stringify({unit_id:unit.id,revision:data.letter.revision})}));});row.append(remove);}
    const qr=node('button','二维码','text-button');qr.type='button';qr.onclick=()=>{
     const existing=row.querySelector('.pm-unit-qr');if(existing){existing.remove();return;}
     const details=node('div','','pm-unit-qr'),url=QslQr.url({...data.letter,public_token:unit.public_token,unit:true}),link=node('a','打开公开信息页');link.href=url;link.target='_blank';link.rel='noopener';details.append(QslQr.create(url).svg,link);row.append(details);
@@ -56,16 +63,21 @@ window.PostmarkPool=(()=>{
    $('poolNotices').append(row);
   }
  }
- const path=()=> 'letter-pool.php?letter_id='+data.letter.id;
- function accept(value){data=value;items=value.items.map(i=>({...i}));members=value.members.map(m=>({...m,quantities:items.map(item=>m.allocations.find(a=>a.item_id===item.id)?.quantity||0)}));dirty=false;render();document.dispatchEvent(new CustomEvent('pool-saved',{detail:{...value.letter,has_units:value.units.length>0}}));}
+ const path=()=> 'letter-pool?letter_id='+data.letter.id;
+ function accept(value){data=value;items=value.items.map(i=>({...i}));members=value.members.map(m=>({...m,quantities:items.map(item=>m.allocations.find(a=>a.item_id===item.id)?.quantity||0)}));dirty=false;render();
+  if(failedReceipts.size){
+   for(const unit of value.units)if(unit.origin_status==='received')failedReceipts.delete(unit.id);
+   showFailedReceipts();
+  }
+  document.dispatchEvent(new CustomEvent('pool-saved',{detail:{...value.letter,has_units:value.units.length>0}}));}
  async function act(work){
-  if(busy||!data)return;if(window.PostmarkLetterDirty?.()){$('poolStatus').textContent='请先保存上方信件资料，再操作明细。';return;}
+  if(busy||pendingScans||!data)return;
   busy=true;$('poolBody').inert=true;try{await work();}catch(e){$('poolStatus').textContent=e.message;}finally{busy=false;$('poolBody').inert=false;renderNotices();}
  }
  async function open(letter){
-  if(!$('poolEditor'))return;const request=++version;data=null;dirty=false;packageMode=false;selectedUnits.clear();scannedUnits.clear();$('poolEditor').hidden=!letter;if(!letter)return;
+  if(!$('poolEditor'))return;PostmarkScanner.stop();const request=++version;data=null;dirty=false;packageMode=false;selectedUnits.clear();scannedUnits.clear();failedReceipts.clear();showFailedReceipts();$('poolEditor').hidden=!letter;if(!letter)return;
   $('poolBody').inert=true;$('poolStatus').textContent='正在读取明细…';
-  try{const value=await api('letter-pool.php?letter_id='+letter.id);if(request!==version)return;accept(value);$('poolStatus').textContent='';$('poolBody').inert=false;if(pendingPackageToken===letter.public_token){pendingPackageToken=null;$('poolOpenPackage').click();}}catch(e){if(request===version)$('poolStatus').textContent=e.message+' 请关闭后重新打开记录。';}
+  try{const value=await api('letter-pool?letter_id='+letter.id);if(request!==version)return;accept(value);$('poolStatus').textContent='';$('poolBody').inert=false;if(pendingPackageToken===letter.public_token){pendingPackageToken=null;$('poolOpenPackage').click();}}catch(e){if(request===version)$('poolStatus').textContent=e.message+' 请关闭后重新打开记录。';}
  }
  function mount(){
   if(!$('poolEditor'))return;dates($('poolEditor'));
@@ -79,13 +91,53 @@ window.PostmarkPool=(()=>{
    const input={revision:data.letter.revision,plan};if(!data.locked){input.items=items.map(({id=0,name,stamp_name,stamp_number,mailing_mode='enclosed',quantity})=>({id,name,stamp_name,stamp_number,mailing_mode,quantity}));input.members=members.map(({display_name,email,return_address,quantities})=>({display_name,email,return_address,quantities}));}
    accept(await api(path(),{method:'PUT',body:JSON.stringify(input)}));$('poolStatus').textContent='已保存明细和公开设置，未发送邮件。';
   });
-  $('poolReload').onclick=()=>{if(busy||dirty&&!confirm('放弃未保存的明细并重新读取？'))return;open(data?.letter);};
-  $('poolScanForm').onsubmit=e=>{e.preventDefault();act(async()=>{
-   if(dirty)throw Error('请先保存明细。');const scan=PostmarkScanner.parse($('poolScanCode').value);if(scan.package)throw Error('这是总包二维码；请扫描单件码，全部核对后点击结束整封核收。');
-   const result=await api('unit-receive.php',{method:'POST',body:JSON.stringify({...scan,confirmed:true})});if(result.letter.id!==data.letter.id){$('poolStatus').textContent='该件已核收，属于其他求戳信：'+result.letter.letter_no;return;}accept(result);$('poolScanCode').value='';$('poolStatus').textContent='已核收并归入预先分配的参与人。';$('poolScanCode').focus();
-  });};
-  $('poolCamera').onclick=()=>PostmarkScanner.camera($('poolVideo'),value=>{if(busy)return;PostmarkScanner.stop();$('poolScanCode').value=value;$('poolScanForm').requestSubmit();},message=>$('poolStatus').textContent=message);
-  $('poolFinish').onclick=()=>act(async()=>{if(dirty)throw Error('请先保存明细。');if(!confirm(`结束本封核收？尚未收到的 ${data.waiting_count} 件将标记缺失；此操作不发邮件。`))return;await api('letter-receive.php?token='+data.letter.public_token,{method:'POST',body:JSON.stringify({revision:data.letter.revision,returned_date:today()})});accept(await api(path()));$('poolStatus').textContent='已结束整封核收，未收到的件已标记缺失。';});
+  $('poolReload').onclick=()=>{if(busy||pendingScans||dirty&&!confirm('放弃未保存的明细并重新读取？'))return;open(data?.letter);};
+  async function processScan(scan,session){
+    if(session!==version)return;
+    if(dirty||window.PostmarkLetterDirty?.())throw Error('请先保存修改，再继续核收。');
+    if(scan.batch)throw Error('这是寄回参与人的总包，请使用参与人签收工具。');
+    if(scan.package){if(scan.token!==data.letter.public_token){$('poolStatus').textContent='已停止扫描：这是其他总包，正在打开对应信息。';await window.PostmarkOpenPackage(scan.token);return;}
+     const result=await api('unit-receive',{method:'POST',body:JSON.stringify({...scan,confirmed:true})});if(session!==version)return;packageMode=true;selectedUnits.clear();scannedUnits.clear();accept(result);$('poolStatus').textContent='总包已妥收。明细默认全不选，可勾选或连续扫码选择后统一确认。';return;
+    }
+    const unit=data.units.find(u=>scan.token?u.public_token===scan.token:u.code===scan.code);
+    if(!unit){$('poolStatus').textContent='总包不匹配，未加入，继续扫描。';return;}
+    if(scannedUnits.has(unit.id)||selectedUnits.has(unit.id)){ $('poolStatus').textContent='已扫描，未重复计数，继续扫描。';return; }
+    if(unit.mailing_mode==='direct'){ $('poolStatus').textContent='实寄件由参与人直接签收，不计入总包核收。';return; }
+    if(packageMode){scannedUnits.add(unit.id);if(unit.origin_status!=='received')selectedUnits.add(unit.id);renderUnits();$('poolStatus').textContent=unit.origin_status==='received'?'此件已签收，继续扫描。':'已选 '+selectedUnits.size+' 件，继续扫描；完成后统一确认。';return;}
+    let result;
+    try{
+     result=await api('unit-receive',{method:'POST',body:JSON.stringify({...scan,confirmed:true})});
+    }catch(error){
+     if(session===version){failedReceipts.set(unit.id,unit.code);showFailedReceipts();}
+     throw error;
+    }
+    if(session!==version)return;
+    scannedUnits.add(unit.id);accept(result);$('poolStatus').textContent=unit.code+' 已签收，继续扫描。';
+  }
+  function scanValue(value){
+   let scan;
+   try{scan=PostmarkScanner.parse(value);}catch(error){$('poolStatus').textContent=error.message;return;}
+   if(scan.package)PostmarkScanner.stop();
+   if(!data||busy||packageBarrier===version){$('poolStatus').textContent='正在读取或核对总包，请稍后再扫。';return;}
+   const session=version;
+   if(scan.package)packageBarrier=session;
+   pendingScans++;
+   $('poolContents').inert=true;
+   scanQueue=scanQueue.then(()=>processScan(scan,session)).catch(error=>{
+    if(session===version)$('poolStatus').textContent=error.message;
+   }).finally(()=>{
+    pendingScans--;
+    if(scan.package&&packageBarrier===session)packageBarrier=null;
+    if(!pendingScans){$('poolContents').inert=false;if(session===version)$('poolScanCode').focus();}
+   });
+   return scanQueue;
+  }
+  $('poolScanForm').onsubmit=e=>{e.preventDefault();const input=$('poolScanCode'),value=input.value;input.value='';void scanValue(value);};
+  $('poolCamera').onclick=()=>PostmarkScanner.camera($('poolVideo'),scanValue,message=>$('poolStatus').textContent=message);
+  $('poolStopScan').onclick=()=>{PostmarkScanner.stop();$('poolStatus').textContent='已停止摄像头扫描。';};
+  $('poolOpenPackage').onclick=()=>{void scanValue(QslQr.url(data.letter));};
+  $('poolConfirmSelection').onclick=()=>act(async()=>{if(!selectedUnits.size)throw Error('请先勾选或扫描选择本包单件。');const result=await api('unit-receive',{method:'POST',body:JSON.stringify({token:data.letter.public_token,package:true,unit_ids:[...selectedUnits],confirmed:true})});selectedUnits.clear();accept(result);$('poolStatus').textContent='所选件已统一签收。';});
+  $('poolFinish').onclick=()=>act(async()=>{if(dirty)throw Error('请先保存明细。');if(!confirm(`结束本封核收？尚未收到的 ${data.waiting_count} 件将标记缺失；此操作不发邮件。`))return;await api('letter-receive?token='+data.letter.public_token,{method:'POST',body:JSON.stringify({revision:data.letter.revision,returned_date:today()})});accept(await api(path()));$('poolStatus').textContent='已结束整封核收，未收到的件已标记缺失。';});
   $('poolPreviewButton').onclick=()=>act(async()=>{
    if(dirty)throw Error('请先保存明细。');preview=await api(path()+'&preview=1');$('poolPreview').replaceChildren();
    for(const notice of preview.notices){const details=node('details','');details.append(node('summary',notice.email+' · '+notice.subject),node('pre',notice.body,'pm-pre'));$('poolPreview').append(details);}
@@ -99,5 +151,5 @@ window.PostmarkPool=(()=>{
   });
  }
  document.addEventListener('DOMContentLoaded',mount);
- return {open,queuePackage(token){pendingPackageToken=token;},get dirty(){return dirty;},get busy(){return busy||scanBusy;},close(){version++;dirty=false;window.PostmarkScanner?.stop();}};
+ return {open,queuePackage(token){pendingPackageToken=token;},get dirty(){return dirty;},get busy(){return busy||pendingScans>0;},close(){version++;dirty=false;window.PostmarkScanner?.stop();}};
 })();

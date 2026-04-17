@@ -43,6 +43,7 @@ check(call_api('unit-receive.php',['token'=>$unit['public_token'],'confirmed'=>t
 check(call_api('unit-receive.php',['token'=>$unit['public_token'],'confirmed'=>true],$token,'POST')[0]===422,'cannot receive before dispatch');
 $aliceToken=fixture_verified_member('alicefixture','alice@example.test');
 $mine=fixture_data('my-pool.php',null,$aliceToken);check(count($mine['rows'])===1&&$mine['user_id']===$identity,'verified email auto links preexisting participant');
+$mine=fixture_data('my-pool.php?view=detail&owner=root&letter_id='.$sourceId,null,$aliceToken);
 check(count($mine['rows'][0]['units'])===4&&!str_contains(json_encode($mine),'bob-private'),'participant sees only their own units and address');
 $own=$mine['rows'][0];$edit=['owner'=>'root','letter_id'=>$sourceId,'revision'=>$own['revision'],'return_address'=>'alice-new-address','quantities'=>[['item_id'=>$pool['items'][0]['id'],'quantity'=>3]]];
 $mine=fixture_data('my-pool.php',$edit,$aliceToken,'PUT');check(count($mine['rows'][0]['units'])===5,'participant may increase before initial dispatch using retained stock');
@@ -63,6 +64,7 @@ $duplicate=fixture_data('unit-receive.php',['token'=>$lastUnit['public_token'],'
 check($pool['missing_count']===0&&$pool['waiting_count']===1,'before closing package remainder is waiting not missing');
 fixture_data('letter-receive.php?token='.$source['public_token'],['revision'=>$pool['letter']['revision'],'returned_date'=>date('Y-m-d')],$token,'POST');
 $pool=fixture_data($poolPath,null,$token);check($pool['missing_count']===1,'closing package marks unreceived unit missing inside');
+$publicPackage=fixture_data($packagePublic,null,'');check($publicPackage['letter']['participant_mode']===true&&!isset($publicPackage['letter']['address'])&&!isset($publicPackage['contact']['address']),'returned original package switches to participant mode and hides addresses');
 $list=fixture_data('letters.php',null,$token);$listed=array_values(array_filter($list,fn($r)=>$r['id']===$sourceId))[0];check($listed['missing_count']===1,'missing count shown outside package');
 check(count(file($root.'/mail-submissions'))===$mailCount,'origin dispatch, scanning and closing send no email');
 check(call_api($poolPath.'&preview=1',null,$token)[0]===422,'notification requires expected return date');

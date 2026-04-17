@@ -25,8 +25,31 @@ function dispatch_query(PDO $pdo,array $query): array {
     $participant=dispatch_query_text($query,'participant',32);
     if($participant!==''&&!preg_match('/^[a-f0-9]{32}$/D',$participant))throw new InvalidArgumentException('参与人编号无效。');
     if($view==='users'){
-        // One compact identity per participant; no unit metadata or private return addresses.
-        return $pdo->query('SELECT m.participant_id,MIN(m.display_name) AS display_name,MIN(m.email) AS email FROM postmark_pool_members m WHERE EXISTS(SELECT 1 FROM postmark_units u WHERE u.member_id=m.id) GROUP BY m.participant_id ORDER BY email,m.participant_id')->fetchAll();
+        $numbers=dispatch_page_numbers($query,25,25);
+        $search=dispatch_query_text($query,'q',200);
+        $from=' FROM postmark_pool_members m WHERE EXISTS(SELECT 1 FROM postmark_units u WHERE u.member_id=m.id)';
+        $params=[];
+        if($search!==''){
+            $pattern='%'.strtr($search,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
+            $from.=" AND (m.display_name LIKE ? ESCAPE '!' OR m.email LIKE ? ESCAPE '!' OR CONCAT('P-',m.participant_id) LIKE ? ESCAPE '!')";
+            $params=[$pattern,$pattern,$pattern];
+        }
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->beginTransaction();
+        try{
+            $count=$pdo->prepare('SELECT COUNT(DISTINCT m.participant_id)'.$from);
+            $count->execute($params);
+            $meta=dispatch_page_meta($numbers,(int)$count->fetchColumn());
+            $offset=($meta['page']-1)*$meta['page_size'];
+            $list=$pdo->prepare('SELECT m.participant_id,MIN(m.display_name) AS display_name,MIN(m.email) AS email'.$from.' GROUP BY m.participant_id ORDER BY email,m.participant_id LIMIT '.$meta['page_size'].' OFFSET '.$offset);
+            $list->execute($params);
+            $rows=$list->fetchAll();
+            $pdo->commit();
+            return $meta+['rows'=>$rows];
+        }catch(Throwable $e){
+            if($pdo->inTransaction())$pdo->rollBack();
+            throw $e;
+        }
     }
     if($view==='unit'){
         $token=dispatch_query_text($query,'token',32);$code=dispatch_query_text($query,'code',200);

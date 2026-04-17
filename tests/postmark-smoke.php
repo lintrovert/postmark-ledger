@@ -145,6 +145,8 @@ PHP);
     require __DIR__.'/postmark-list-cases.php';
     require __DIR__.'/postmark-gallery-cases.php';
     require __DIR__.'/postmark-dispatch-cases.php';
+    require __DIR__.'/postmark-print-cases.php';
+    require __DIR__.'/postmark-participant-cases.php';
     echo "PASS: $checks local installation / workflow / security checks\n";
 } catch(Throwable $e) {
     $failure=true;fwrite(STDERR,$e->getMessage()."\n");if(is_file($root.'/server.log'))fwrite(STDERR,substr(file_get_contents($root.'/server.log'),-6000));

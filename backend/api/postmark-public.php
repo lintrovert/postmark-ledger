@@ -6,8 +6,8 @@ try{
     if(!postmark_permissions()['cards'])json_response(['error'=>'此入口暂不可用。'],404);
     $pdo=db();$token=$_GET['token']??'';$unitMode=($_GET['unit']??'')==='1';
     if(!is_string($token)||!preg_match('/^[a-f0-9]{32}$/D',$token))json_response(['error'=>'二维码无效。'],404);
-    if($unitMode){$s=$pdo->prepare('SELECT id,letter_id,code,item_id FROM postmark_units WHERE public_token=?');$s->execute([$token]);$unit=$s->fetch();if(!$unit)json_response(['error'=>'二维码无效。'],404);$s=$pdo->prepare("SELECT id,letter_no,requested_postmark,address,institution_name,sent_date FROM postmark_letters WHERE id=? AND record_kind='postmark'");$s->execute([$unit['letter_id']]);}
-    else{$s=$pdo->prepare("SELECT id,letter_no,requested_postmark,address,institution_name,sent_date FROM postmark_letters WHERE public_token=? AND record_kind='postmark'");$s->execute([$token]);}
+    if($unitMode){$s=$pdo->prepare('SELECT id,letter_id,code,item_id FROM postmark_units WHERE public_token=?');$s->execute([$token]);$unit=$s->fetch();if(!$unit)json_response(['error'=>'二维码无效。'],404);$s=$pdo->prepare("SELECT id,letter_no,requested_postmark,address,institution_name,sent_date,returned_date FROM postmark_letters WHERE id=? AND record_kind='postmark'");$s->execute([$unit['letter_id']]);}
+    else{$s=$pdo->prepare("SELECT id,letter_no,requested_postmark,address,institution_name,sent_date,returned_date FROM postmark_letters WHERE public_token=? AND record_kind='postmark'");$s->execute([$token]);}
     $letter=$s->fetch();if(!$letter)json_response(['error'=>'二维码无效。'],404);
     if($_SERVER['REQUEST_METHOD']==='POST'){
         postmark_rate_limit($pdo,'postmark-message','POST');$input=read_json();$message=$input['message']??null;

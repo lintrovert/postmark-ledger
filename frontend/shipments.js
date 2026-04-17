@@ -1,8 +1,10 @@
 (() => {
-  const base = (window.QSL_CONFIG?.apiBase || '../backend/api').replace(/\/$/, '');
+  const base = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
   let token = window.QSL_CONFIG?.adminToken || sessionStorage.getItem('qsl_admin_token') || '';
   const byId = id => document.getElementById(id);
   const state = {cards: [], status: '', page: 1, selected: new Set(), labels: [], labelIndex: 0, labelCount: 0, labelGeneration: 0, generation: 0, printing: false, test: false, mode: 'qr', ownerStatus: 'idle', ownerAddress: '', ownerError: ''};
+  const routeQuery=new URLSearchParams(location.search),special=routeQuery.has("units")||routeQuery.has("batch");
+  let listMeta={total:0,pages:1,counts:{all:0,pending:0,sent:0,returned:0,delivered:0}},listController,filterTimer,bulkBusy=false;
   let ownerController;
   let loading = false, loadError = '';
   let mailEnabled=true,mailTimer,mailController,mailWatchVersion=0,mailReadVersion=0,mailPolls=0,mailPanelUsed=false;
@@ -21,23 +23,25 @@
   const fromDate = QslDates.create('shipmentFrom', 'shipmentFromDate', false);
   const toDate = QslDates.create('shipmentTo', 'shipmentToDate', false);
   function node(tag, value, className = '') { const el = document.createElement(tag); el.textContent = value; el.className = className; return el; }
-  function icon(name) { const img = document.createElement('img'); img.src = `vendor/lucide/${name}.svg`; img.width = img.height = 18; img.alt = ''; return img; }
+  function icon(name) { const img = document.createElement('img'); img.src = `/assets/vendor/lucide/${name}.svg`; img.width = img.height = 18; img.alt = ''; return img; }
   async function request(path, retried = false, options = {}) {
     {
-      if(path.startsWith('shipments.php'))path='letters.php?view=print';
-      if(path.startsWith('notifications.php')){path=path.replace('notifications.php','letter-mail.php').replace('card_ids=','letter_ids=');if(options.body){const body=JSON.parse(options.body);if(body.card_id!==undefined){body.letter_id=body.card_id;delete body.card_id;}if(body.card_ids){body.letter_ids=body.card_ids;delete body.card_ids;}options={...options,body:JSON.stringify(body)};}}
+      if(path.startsWith('shipments.php')){const query=new URLSearchParams(location.search),units=query.get('units'),batch=query.get('batch');path=batch?'return-print?batch_id='+encodeURIComponent(batch):units?'letter-units-print?letter_id='+encodeURIComponent(units):'letters?view=print';}
+      if(path.startsWith('notifications.php')){path=path.replace('notifications.php','letter-mail').replace('card_ids=','letter_ids=');if(options.body){const body=JSON.parse(options.body);if(body.card_id!==undefined){body.letter_id=body.card_id;delete body.card_id;}if(body.card_ids){body.letter_ids=body.card_ids;delete body.card_ids;}options={...options,body:JSON.stringify(body)};}}
     }
-    const response = await fetch(`${base}/${path}`, {...options, headers: {'Content-Type': 'application/json', 'X-Admin-Token': token}, cache: 'no-store'});
+    const {download=false,...fetchOptions}=options;
+    const response = await fetch(`${base}/${path}`, {...fetchOptions, headers: {'Content-Type': 'application/json', 'X-Admin-Token': token}, cache: 'no-store'});
     if (response.status === 401 && !retried) {
-      const site = await fetch(`${base}/site.php`).then(res => res.json());
+      const site = await fetch(`${base}/site`).then(res => res.json());
       if (site.data?.account_login) {
-        sessionStorage.setItem('qsl_login_return', 'shipments.html');
+        sessionStorage.setItem('qsl_login_return', 'shipments');
         if (new URLSearchParams(location.search).has('card')) sessionStorage.setItem('qsl_print_card', new URLSearchParams(location.search).get('card'));
-        location.assign('login.html'); throw new Error(QslI18n.t('请先登录'));
+        location.assign('login'); throw new Error(QslI18n.t('请先登录'));
       }
       const input = prompt(QslI18n.t('请输入管理员 Token'));
       if (input) { token = input.trim(); sessionStorage.setItem('qsl_admin_token', token); return request(path, true, options); }
     }
+    if(download&&response.ok)return {blob:await response.blob(),count:Number(response.headers.get("X-Export-Count"))};
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || QslI18n.t('寄送记录读取失败'));
     return result.data;
@@ -78,7 +82,7 @@
     finally{render();renderMailDetails();byId('shipmentStatus').textContent=feedback;}
   }
   function renderMailDetails(){
-    const panel=byId('labelMailPanel');panel.hidden=state.test||!printsQr()||!state.labels.length;
+    const panel=byId('labelMailPanel');panel.hidden=state.test||!printsQr()||!state.labels.some(card=>card.record_kind==='postcard');
     if(panel.hidden){clearTimeout(mailTimer);mailController?.abort();return;}
     const host=byId('labelMailRows');host.replaceChildren();const counts={};
     for(const card of state.labels){
@@ -102,7 +106,7 @@
   function stopMailWatch(){clearTimeout(mailTimer);mailWatchVersion++;mailReadVersion++;mailController?.abort();mailPolls=0;}
   async function refreshMailStatus(){
     clearTimeout(mailTimer);const watch=mailWatchVersion,read=++mailReadVersion;
-    const ids=state.labels.filter(card=>card.id>0).map(card=>card.id);if(!dialog.open||state.test||!printsQr()||!ids.length)return;
+    const ids=state.labels.filter(card=>card.id>0&&card.record_kind==='postcard').map(card=>card.id);if(!dialog.open||state.test||!printsQr()||!ids.length)return;
     mailController?.abort();mailController=new AbortController();byId('labelMailRefresh').disabled=true;
     const controller=mailController;let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;controller.abort();},15000);
     try{
@@ -120,7 +124,9 @@
   byId('labelMailRefresh').onclick=()=>{mailPanelUsed=true;mailPolls=0;void refreshMailStatus();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(mailTimer);mailController?.abort();}else if(dialog.open&&mailPanelUsed&&mailPolls<5&&state.labels.some(card=>['pending','sending'].includes(card.notification_status)))void refreshMailStatus();});
   window.addEventListener('pagehide',stopMailWatch);
+  function listQuery(extra={}) {return new URLSearchParams({view:"print",page:String(state.page),page_size:String(pageSize()),q:byId("shipmentSearch").value.trim(),status:state.status,from:byId("shipmentFromDate").value,to:byId("shipmentToDate").value,incoming:byId("shipmentIncoming").value,sort:byId("shipmentSort").value,...extra});}
   function filtered() {
+    if(!special)return filterError()?[]:state.cards;
     const query = byId('shipmentSearch').value.trim().toUpperCase();
     if (filterError()) return [];
     const from = byId('shipmentFromDate').value, to = byId('shipmentToDate').value, incoming = byId('shipmentIncoming').value;
@@ -149,36 +155,33 @@
   }
   function selection() {
     const matching = filtered(), printableMatching=matching.filter(printable), overLimit = state.selected.size > 100;
-    byId('selectedCount').textContent = state.selected.size; byId('printSelected').disabled = loading || !state.selected.size || overLimit;
-    byId('selectFiltered').disabled = loading || !printableMatching.length || printableMatching.every(card => state.selected.has(card.id));
-    byId('selectFiltered').title = QslI18n.t('选择全部筛选结果（{0} 张）', [matching.length]);
+    byId('selectedCount').textContent = state.selected.size; byId('printSelected').disabled = loading || bulkBusy || !!loadError || !!filterError() || !state.selected.size || overLimit;
+    byId('selectFiltered').disabled = loading || bulkBusy || !!loadError || !!filterError() || !(special?matching.length:listMeta.total) || (special?printableMatching.every(card => state.selected.has(card.id)):state.selected.size===listMeta.total);
+    byId('selectFiltered').title = QslI18n.t('选择全部筛选结果（{0} 张）', [special?matching.length:listMeta.total]);
     byId('selectFiltered').setAttribute('aria-label', byId('selectFiltered').title);
     byId('shipmentBatchLimit').hidden = !overLimit;
     byId('shipmentBatchLimit').textContent = overLimit ? QslI18n.t('已选 {0} 张，每批最多打印 100 张。请减少选择后打印；仍可导出全部所选记录。', [state.selected.size]) : '';
-    byId('clearSelected').disabled = loading || !state.selected.size;
+    byId('clearSelected').disabled = loading || bulkBusy || !state.selected.size;
     const boxes = [...byId('shipmentRows').querySelectorAll('input[type=checkbox]:not(:disabled)')];
-    byId('selectAll').disabled = loading || !boxes.length;
+    byId('selectAll').disabled = loading || bulkBusy || !boxes.length;
     byId('selectAll').checked = !!boxes.length && boxes.every(el => el.checked);
     byId('selectAll').indeterminate = boxes.some(el => el.checked) && !byId('selectAll').checked;
     const visibleSelected = boxes.filter(el => el.checked).length;
     byId('shipmentSelection').textContent = QslI18n.t('已选 {0} 张', [state.selected.size]) + (state.selected.size > visibleSelected ? QslI18n.t('（其他页 {0} 张）', [state.selected.size - visibleSelected]) : '');
     boxes.forEach(box => box.closest('tr').classList.toggle('is-selected', box.checked));
-    byId('shipmentExport').disabled = loading || !!filterError() || (byId('shipmentExportScope').value === 'selected' ? !state.selected.size : !matching.length);
+    byId('shipmentExport').disabled = loading || bulkBusy || !!loadError || !!filterError() || (byId('shipmentExportScope').value === 'selected' ? !state.selected.size : !(special?matching.length:listMeta.total));
   }
   function render() {
-    const cards = filtered(), pages = Math.max(1, Math.ceil(cards.length / pageSize()));
+    const cards = filtered(), pages = special?Math.max(1, Math.ceil(cards.length / pageSize())):listMeta.pages;
     state.page = Math.min(state.page, pages);
-    byId('countAll').textContent = state.cards.length;
-    byId('countSent').textContent = state.cards.filter(card => flow(card) === 'sent').length;
-    byId('countReceived').textContent = state.cards.filter(card => flow(card) === 'returned').length;
-    byId('countDelivered').textContent=state.cards.filter(card=>flow(card)==='delivered').length;
-    byId('countPending').textContent=state.cards.filter(card=>flow(card)==='pending').length;
+    const counts=special?{all:state.cards.length,...Object.fromEntries(['pending','sent','returned','delivered'].map(status=>[status,state.cards.filter(card=>flow(card)===status).length]))}:listMeta.counts;
+    for(const [id,key] of [['countAll','all'],['countPending','pending'],['countSent','sent'],['countReceived','returned'],['countDelivered','delivered']])byId(id).textContent=loading?'…':loadError||filterError()?'—':counts[key];
     const rows = byId('shipmentRows'); rows.replaceChildren();
-    for (const card of cards.slice((state.page - 1) * pageSize(), state.page * pageSize())) {
+    for (const card of special?cards.slice((state.page - 1) * pageSize(), state.page * pageSize()):cards) {
       const row = document.createElement('tr'); row.dataset.cardId = card.id;
       const choice = document.createElement('input'); choice.type = 'checkbox'; choice.setAttribute('aria-label', QslI18n.t("选择 {0}", [card.record_no])); choice.checked = state.selected.has(card.id);
-      choice.disabled = loading || !printable(card);
-      choice.onchange = () => { choice.checked ? state.selected.add(card.id) : state.selected.delete(card.id); selection(); };
+      choice.disabled = loading || bulkBusy || !printable(card);
+      choice.onchange = () => { if(choice.checked&&state.selected.size>=100){choice.checked=false;byId("shipmentStatus").textContent="每批最多选择 100 条记录，请分批打印；全部筛选结果可直接导出。";}else choice.checked ? state.selected.add(card.id) : state.selected.delete(card.id); selection(); };
       const check = document.createElement('td'); check.append(choice); row.append(check);
       const identity=document.createElement('td');identity.append(node('strong',card.institution_name),node('small',card.letter_no),node('small',card.record_kind==='postcard'?'明信片':'求戳信'));row.append(identity);
       const status=document.createElement('td');status.append(node('span',flowName(card),'badge'));row.append(status);
@@ -186,9 +189,9 @@
       row.append(node('td',card.returned_date||'-'),node('td',card.created_at||'-'));
       if(card.notification_email){const mail=node('small','寄信邮件：'+QslShipmentMail.describe(card));mail.title=card.notification_email;identity.append(mail);if(card.notification_error)identity.append(node('small',card.notification_error,'shipment-mail-error'));if(card.notification_sent_at)identity.append(node('small',card.notification_sent_at+' UTC'));}
       const actions = document.createElement('td'), group = document.createElement('div'); group.className = 'shipment-row-actions';
-      const edit=node('a','编辑');edit.href=(card.record_kind==='postcard'?'postcards':'index')+'.html?letter='+encodeURIComponent(card.id);
+      const edit=node('a','编辑');edit.href=(card.record_kind==='postcard'?'postcards':'letters')+'?letter='+encodeURIComponent(card.id);
       const print = document.createElement('button'); print.type = 'button'; print.className = 'icon-button'; print.title = QslI18n.t('打印标签或信封'); print.disabled = loading; print.setAttribute('aria-label', QslI18n.t("打印 {0}", [card.record_no])); print.append(icon('printer'));
-      print.onclick = () => openLabels([card]);print.disabled=loading||!printable(card);group.append(edit, print);
+      print.onclick = () => special?openLabels([card]):previewIds([card.id]);print.disabled=loading||bulkBusy||!printable(card);group.append(edit, print);
       const mailAction=QslShipmentMail.action(card,mailEnabled);
       if(card.id>0&&mailAction){const send=node('button',mailAction.label);send.type='button';send.disabled=mailBusy.size>0||notificationBusy;send.onclick=()=>sendNotice(card);group.append(send);}
       if(card.id>0&&card.notification_email&&(['pending','sending','failed','unknown'].includes(card.notification_status)||card.notification_unavailable)){const refresh=node('button','','icon-button');refresh.type='button';refresh.title='刷新邮件状态';refresh.setAttribute('aria-label','刷新邮件状态');refresh.append(icon('refresh-cw'));refresh.onclick=()=>refreshCardMail(card,refresh);group.append(refresh);}
@@ -197,7 +200,7 @@
         const caption = node('span', QslI18n.t(label), 'shipment-cell-caption'); caption.setAttribute('aria-hidden','true'); row.children[index].prepend(caption);
       });
     }
-    byId('shipmentPage').textContent = QslI18n.t("{0} / {1} · {2} 张", [state.page, pages, cards.length]);
+    byId('shipmentPage').textContent = QslI18n.t("{0} / {1} · {2} 张", [state.page, pages, special?cards.length:listMeta.total]);
     byId('shipmentPrev').disabled = loading || state.page <= 1; byId('shipmentNext').disabled = loading || state.page >= pages;
     const activeFilters = ['shipmentFromDate','shipmentToDate','shipmentIncoming'].filter(id => byId(id).value).length + (byId('shipmentSort').value !== 'created_desc' ? 1 : 0);
     byId('shipmentFilterCount').textContent = activeFilters ? `(${activeFilters})` : '';
@@ -206,20 +209,27 @@
     byId('shipmentRows').closest('table').setAttribute('aria-busy', String(loading)); selection();
   }
   async function load(force = false) {
-    const generation = ++state.generation;
-    loading = true; loadError = '';
-    byId('shipmentRefresh').disabled = true; byId('shipmentTestLabel').disabled = true; render();
-    try {
-      const data = await request('shipments.php'+(force===true?'?refresh=1':''));
-      const cards=Array.isArray(data)?data:data.cards;if(!Array.isArray(cards))throw new Error('寄送列表响应无效，请刷新。');
-      if (generation !== state.generation) return;
-      state.cards = cards;if(typeof data.mail_enabled==='boolean')mailEnabled=data.mail_enabled;byId('shipmentSyncStatus').textContent=data.sync_error||(data.import?.has_more?'还有更多申请，点击刷新继续载入。':(!Array.isArray(data)&&!data.mail_enabled?'寄信通知未启用，请检查邮件模板开关和邮件配置。':''));
-      const visible = new Set(filtered().filter(printable).map(card => card.id));
-      state.selected = new Set([...state.selected].filter(id => visible.has(id)));
-      byId('shipmentTestLabel').disabled = false;
-      return true;
-    } catch (error) { if (generation !== state.generation) return false; state.cards = []; state.selected.clear(); loadError = QslI18n.t(error.message); return false; }
-    finally { if (generation === state.generation) { loading = false; byId('shipmentRefresh').disabled = false; render();if(dialog.open&&mailPanelUsed&&!notificationBusy&&!mailBusy.size)void refreshMailStatus(); } }
+    clearTimeout(filterTimer);listController?.abort();listController=new AbortController();const generation=++state.generation;
+    if(force===true)state.selected.clear();
+    state.cards=[];loadError='';
+    if(filterError()){loading=false;byId('shipmentRefresh').disabled=false;render();return false;}
+    loading=true;byId('shipmentRefresh').disabled=true;byId('shipmentTestLabel').disabled=true;render();
+    try{
+      const data=await request(special?'shipments.php':'letters?'+listQuery(),false,{signal:listController.signal});
+      if(generation!==state.generation)return false;
+      if(!Array.isArray(data.cards)||(!special&&(!data.counts||!Number.isInteger(data.total))))throw Error('寄送列表响应无效，请刷新。');
+      state.cards=data.cards;if(!special){listMeta=data;state.page=data.page;}
+      if(typeof data.mail_enabled==='boolean')mailEnabled=data.mail_enabled;
+      byId('shipmentSyncStatus').textContent=data.sync_error||(!mailEnabled?'寄信通知未启用，请检查邮件模板开关和邮件配置。':'');
+      byId('shipmentTestLabel').disabled=false;return true;
+    }catch(error){if(generation!==state.generation||error.name==='AbortError')return false;state.cards=[];loadError=error.message;return false;}
+    finally{if(generation===state.generation){loading=false;byId('shipmentRefresh').disabled=false;render();if(dialog.open&&mailPanelUsed&&!notificationBusy&&!mailBusy.size)void refreshMailStatus();}}
+  }
+  async function previewIds(ids){
+    if(bulkBusy||loading)return;bulkBusy=true;const generation=state.generation;render();let error='';
+    try{const data=await request('letters?'+new URLSearchParams({view:'print',ids:ids.join(',')}));if(generation===state.generation)await openLabels(data.cards);}
+    catch(e){error=e.message;}
+    finally{bulkBusy=false;render();if(error)byId('shipmentStatus').textContent=error;}
   }
   function preview() {
     const labels = root.querySelectorAll('.qsl-print-label'), copies = Number(byId('labelCopies').value);
@@ -246,7 +256,7 @@
     const generation = state.labelGeneration;
     ownerController?.abort(); ownerController = new AbortController(); state.ownerStatus = 'loading';
     byId('labelReturnRetry').disabled = true;
-    request('settings.php', false, {signal: ownerController.signal}).then(data => {
+    request('settings', false, {signal: ownerController.signal}).then(data => {
       if (generation !== state.labelGeneration) return;
       if (typeof data?.return_address !== 'string') throw new Error('默认回邮地址响应无效。');
       state.ownerAddress = data.return_address; state.ownerStatus = 'loaded'; state.ownerError = '';
@@ -336,41 +346,57 @@
   }
   for (const button of document.querySelectorAll('[data-status]')) button.onclick = () => {
     state.status = button.dataset.status; state.page = 1; state.selected.clear();
-    for (const tab of document.querySelectorAll('[data-status]')) tab.setAttribute('aria-pressed', String(tab === button)); render();
+    for (const tab of document.querySelectorAll('[data-status]')) tab.setAttribute('aria-pressed', String(tab === button)); void load();
   };
-  function changeFilter() { state.page = 1; state.selected.clear(); byId('shipmentExportStatus').textContent = ''; render(); }
-  byId('shipmentSearch').oninput = changeFilter;
-  for (const event of ['input', 'paste', 'focusout']) byId('shipmentFilters').addEventListener(event, e => { if (e.target.tagName === 'INPUT') changeFilter(); });
-  byId('shipmentIncoming').onchange = changeFilter;
-  byId('shipmentSort').onchange = () => { state.page = 1; render(); };
-  byId('shipmentPageSize').onchange = () => { state.page = 1; render(); };
-  byId('clearSelected').onclick = () => { state.selected.clear(); render(); };
-  byId('selectFiltered').onclick = () => { if (loading) return; state.selected = new Set(filtered().filter(printable).map(card => card.id)); render(); };
+  function changeFilter(delay=0) {
+    clearTimeout(filterTimer);listController?.abort();state.generation++;state.page=1;state.selected.clear();state.cards=[];loading=true;loadError='';byId('shipmentExportStatus').textContent='';render();filterTimer=setTimeout(()=>void load(),delay);
+  }
+  byId('shipmentSearch').oninput=e=>{if(!e.isComposing)changeFilter(250);};
+  byId('shipmentSearch').oncompositionend=()=>changeFilter(250);
+  for(const event of ['input','paste','focusout'])byId('shipmentFilters').addEventListener(event,e=>{if(e.target.tagName==='INPUT')changeFilter(200);});
+  byId('shipmentIncoming').onchange=()=>changeFilter();
+  byId('shipmentSort').onchange=()=>{state.page=1;void load();};
+  byId('shipmentPageSize').onchange=()=>{state.page=1;void load();};
+  byId('clearSelected').onclick=()=>{state.selected.clear();render();};
+  byId('selectFiltered').onclick=async()=>{
+    if(loading||bulkBusy)return;
+    if((special?filtered().length:listMeta.total)>100){byId('shipmentStatus').textContent='筛选结果超过 100 条，请缩小范围或跨页分批勾选；导出全部筛选结果不受此限制。';return;}
+    bulkBusy=true;const generation=state.generation;render();let error='';
+    try{const data=special?{cards:filtered()}:await request('letters?'+listQuery({page:'1',page_size:'100'}));
+      if(generation!==state.generation)return;if(data.total>100)throw Error('筛选结果已超过 100 条，请刷新后分批选择。');state.selected=new Set(data.cards.filter(printable).map(card=>card.id));
+    }catch(e){error=e.message;}finally{bulkBusy=false;render();if(error)byId('shipmentStatus').textContent=error;}
+  };
   byId('shipmentReset').onclick = () => {
     fromDate.set(''); toDate.set(''); byId('shipmentSearch').value = ''; byId('shipmentIncoming').value = ''; byId('shipmentSort').value = 'created_desc'; state.status = '';
     for (const tab of document.querySelectorAll('[data-status]')) tab.setAttribute('aria-pressed', String(tab.dataset.status === ''));
     changeFilter();
   };
   byId('shipmentExportScope').onchange = () => { byId('shipmentExportStatus').textContent = ''; selection(); };
-  byId('shipmentExport').onclick = () => {
-    if (byId('shipmentExport').disabled) return;
-    const cards = filtered().filter(card => byId('shipmentExportScope').value !== 'selected' || state.selected.has(card.id));
-    try { QslShipmentExport.download(cards); byId('shipmentExportStatus').textContent = QslI18n.t("已生成 {0} 条记录的 CSV", [cards.length]); }
-    catch (error) { byId('shipmentExportStatus').textContent = QslI18n.t(error.message); }
+  byId('shipmentExport').onclick=async()=>{
+    if(byId('shipmentExport').disabled)return;
+    const selected=byId('shipmentExportScope').value==='selected';bulkBusy=true;render();
+    try{
+      if(special){const cards=filtered().filter(card=>!selected||state.selected.has(card.id));QslShipmentExport.download(cards);byId('shipmentExportStatus').textContent='已生成 '+cards.length+' 条记录的 CSV';}
+      else{const params=selected?new URLSearchParams({view:'export',ids:[...state.selected].join(',')}):listQuery({view:'export'});
+        const result=await request('letters?'+params,false,{download:true});QslShipmentExport.downloadBlob(result.blob,result.count);byId('shipmentExportStatus').textContent='已生成 '+result.count+' 条记录的 CSV';}
+    }catch(e){byId('shipmentExportStatus').textContent=e.message;}
+    finally{bulkBusy=false;render();}
   };
   byId('shipmentTestLabel').onclick = () => {
     const now = new Date(), pad = n => String(n).padStart(2, '0');
     const created = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
     openLabels([{id: 'test', call_sign: QslI18n.t('打印测试'), record_no: 'TEST-PRINT-0001', created_at: created}], true);
   };
-  byId('shipmentPrev').onclick = () => { state.page--; render(); };
-  byId('shipmentNext').onclick = () => { state.page++; render(); };
+  byId('shipmentPrev').onclick = () => { state.page--; special?render():void load(); };
+  byId('shipmentNext').onclick = () => { state.page++; special?render():void load(); };
   byId('shipmentRefresh').onclick = () => load(true);
   byId('selectAll').onchange = event => {
-    for (const card of filtered().slice((state.page - 1) * pageSize(), state.page * pageSize()).filter(printable)) event.target.checked ? state.selected.add(card.id) : state.selected.delete(card.id);
+    const cards=(special?filtered().slice((state.page-1)*pageSize(),state.page*pageSize()):filtered()).filter(printable);
+    if(event.target.checked&&new Set([...state.selected,...cards.map(c=>c.id)]).size>100){event.target.checked=false;byId('shipmentStatus').textContent='每批最多选择 100 条记录，请分批打印。';return;}
+    for(const card of cards)event.target.checked?state.selected.add(card.id):state.selected.delete(card.id);
     render();
   };
-  byId('printSelected').onclick = () => { if (!byId('printSelected').disabled) openLabels(filtered().filter(card => state.selected.has(card.id))); };
+  byId('printSelected').onclick = () => { if (!byId('printSelected').disabled) special?openLabels(filtered().filter(card => state.selected.has(card.id))):previewIds([...state.selected]); };
   window.addEventListener('qsl-language-change', render);
   byId('labelClose').onclick = () => { invalidate(); dialog.close(); };
   dialog.addEventListener('close', () => { stopMailWatch();state.labelGeneration++; ownerController?.abort(); invalidate(); envelope.clear(); envelopePages = []; state.labels = []; state.test = false; state.ownerAddress = ''; state.ownerStatus = 'idle'; });
@@ -425,7 +451,7 @@
     const locked=[...dialog.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);locked.forEach(([el])=>el.disabled=true);
     byId('labelClose').disabled=true;byId('labelPrint').disabled=true;
     try {
-      if(!state.test&&printsQr()){const ids=[...new Set(state.labels.filter(c=>c.record_kind==='postmark').map(c=>c.letter_id||c.id))];if(ids.length)await request('letter-print-mark.php',false,{method:'POST',body:JSON.stringify({letter_ids:ids,units:state.labels.filter(c=>c.unit).map(c=>({token:c.public_token,code:c.record_no}))})});}
+      if(!state.test&&printsQr()){const ids=[...new Set(state.labels.filter(c=>c.record_kind==='postmark').map(c=>c.letter_id||c.id))];if(ids.length)await request('letter-print-mark',false,{method:'POST',body:JSON.stringify({letter_ids:ids,units:state.labels.filter(c=>c.unit).map(c=>({token:c.public_token,code:c.record_no}))})});}
       const notices = state.test || !printsQr() || !mailEnabled ? [] : state.labels.filter(card => card.notification_email && card.notification_can_send!==false && ['draft', 'pending'].includes(card.notification_status));
       if(!state.test&&printsQr()){mailPanelUsed=true;mailPolls=0;renderMailDetails();if(notices.length)void notifyPrint(notices);else void refreshMailStatus();}window.print();
     } catch(error){byId('labelError').textContent=error.message;}
@@ -448,9 +474,9 @@
   } catch {}
   load().then(loaded => {
     if (!loaded) return;
+    if(new URLSearchParams(location.search).has('units')||new URLSearchParams(location.search).has('batch')){if(state.cards.length)openLabels(state.cards);return;}
     const id = new URLSearchParams(location.search).get('card') || sessionStorage.getItem('qsl_print_card'); sessionStorage.removeItem('qsl_print_card');
     if (!id) return;
-    const card = state.cards.find(card => String(card.id) === id);
-    if (card) openLabels([card]); else byId('shipmentStatus').textContent = QslI18n.t('该记录不存在或无法读取。');
+    void previewIds([id]);
   });
 })();

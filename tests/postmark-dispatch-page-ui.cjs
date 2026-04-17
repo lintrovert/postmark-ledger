@@ -40,6 +40,12 @@ try{for(const width of [1440,320]){
  assert.equal(await page.locator('#dispatchRows input').count(),25);assert.match(await page.locator('#dispatchCounts').textContent(),/63 件/);checks++;
  await page.locator('#dispatchUser').selectOption('alice');await loaded();assert.match(await page.locator('#dispatchCounts').textContent(),/2 封来源信件 · 62 件/);checks++;
  await page.locator('#dispatchRows input').first().check();await page.locator('#dispatchAddress').fill('明确填写的地址');
+ await page.locator('#directorySearch').fill('bob');
+ await page.locator('#directoryForm button[type=submit]').click();
+ await page.waitForFunction(()=>document.querySelector('#directoryStatus').textContent.includes('共 1 人'));
+ assert.equal(await page.locator('#dispatchUser').inputValue(),'alice');
+ assert.equal(await page.locator('#dispatchRows input:checked').count(),1);
+ assert.equal(await page.locator('#dispatchAddress').inputValue(),'明确填写的地址');checks++;
  await page.locator('#dispatchPagination').getByRole('button',{name:'下一页'}).click();await loaded();
  assert.match(await page.locator('#dispatchAddressHint').textContent(),/已选 1 件/);assert.equal(await page.locator('#dispatchAddress').inputValue(),'明确填写的地址');checks++;
  await page.locator('#dispatchRows input').first().check();assert.match(await page.locator('#dispatchAddressHint').textContent(),/已选 2 件/);checks++;
@@ -62,6 +68,9 @@ try{for(const width of [1440,320]){
  await page.locator('#dispatchSearch').fill('');await page.waitForRequest(r=>new URL(r.url()).searchParams.get('view')==='list'&&new URL(r.url()).searchParams.get('q')==='');await loaded();
  fail=true;await page.locator('#dispatchRefresh').click();await loaded();assert.match(await page.locator('#dispatchStatus').textContent(),/查询失败/);assert.equal(await page.locator('#dispatchRows input').count(),0);checks++;
  fail=false;await page.locator('#dispatchRefresh').click();await loaded();assert.equal(await page.locator('#dispatchRows input').count(),25);checks++;
+ await page.locator('#dispatchUser').selectOption('');await loaded();
+ rows.push({...rows[0],id:64,code:'20261118-纪念-戳卡-64',public_token:token(64),participant_id:'charlie',display_name:'Charlie',email:'charlie@example.test',state:'ready',can_batch:true,batch_id:null});
+ await scanUnit(64);await loaded();assert.equal(await page.locator('#dispatchUser').inputValue(),'charlie');assert.match(await page.locator('#dispatchAddressHint').textContent(),/已选 1 件/);checks++;
  await page.screenshot({path:path.join(os.tmpdir(),'postmark-dispatch-page-'+width+'.png')});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));checks++;
  assert.deepEqual(errors,[]);checks++;await page.close();
 }console.log('PASS: '+checks+' dispatch pagination UI checks; off-page scans, deduplication, selection, full batches, quick packing, race cancellation, error recovery. No real mail.');}
