@@ -1,152 +1,170 @@
-const qslPublicPage = /\/(confirm|parcel|return-parcel|login|register|password-reset)\.html$/.test(location.pathname);
-const qslDefaultSiteName = '求戳信管理系统';
-const postmarkMode=window.QSL_CONFIG?.product==='postmark';
-const qslPageTitle = location.pathname.endsWith('/index.html') ? '求戳信记录' : document.title;
-function qslBrandMark() {
-  const mark=document.createElement('img');mark.src='vendor/lucide/navigation/Mail.svg';mark.className='qsl-logo';mark.alt='';mark.width=mark.height=36;return mark;
-}
-function updateSiteTitle() {
-  document.title = `${window.QSL_FEATURES?.site_name || qslDefaultSiteName} · ${QslI18n.t(qslPageTitle)}`;
-}
-window.addEventListener('qsl-language-change',updateSiteTitle);
-function mountSiteNavigation(authenticated = !qslPublicPage) {
-  const page = location.pathname.split('/').pop() || 'index.html';
-  let header = document.querySelector('.app-header');
-  if (!header) {
-    header = document.createElement('header');
-    header.className = 'app-header public-header';
-    document.body.prepend(header);
-  }
-  if (!header.querySelector('[data-site-name]')) {
-    const title=header.querySelector('h1');
-    const group=title?.parentElement===header?document.createElement('div'):title?.parentElement||header;
-    if(title&&group.parentElement!==header&&group!==header){header.insertBefore(group,title);group.append(title);}
-    const name=document.createElement('p');name.className='eyebrow';name.dataset.siteName='';
-    group.prepend(name);
-  }
-  header.querySelectorAll('[data-site-name]').forEach(el=>el.textContent=window.QSL_FEATURES?.site_name||qslDefaultSiteName);
-  header.querySelectorAll('.login-brand-mark').forEach(el=>el.remove());
-  header.querySelectorAll('[data-site-name]').forEach(el=>{
-    if(el.closest('.site-home-link'))return;
-    const link=document.createElement('a');link.className='site-home-link';link.href='index.html';link.title='返回主页';
-    const text=document.createElement('span');text.dataset.siteName='';text.textContent=el.textContent;
-    link.append(qslBrandMark(),text);el.replaceWith(link);
-  });
-  let actions = header.querySelector('.header-actions');
-  if (!actions) {
-    actions = document.createElement('div');
-    actions.className = 'header-actions';
-    header.append(actions);
-  }
-  if (authenticated && !document.getElementById('siteNavigation')) {
-    actions.querySelectorAll('a').forEach(link => link.remove());
+(() => {
+  const { createApp, ref, nextTick, watchEffect, onMounted, onUnmounted } = Vue;
+  const page = location.pathname.split('/').pop() || 'letters';
+  const standalone = ['parcel','return-parcel','install'].includes(page);
+  const publicPage = standalone || ['confirm','login','register','password-reset'].includes(page);
+  const header = document.querySelector('.app-header');
+  const pageTitle = document.title;
+  const base = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
+  const token = () => sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || '';
+  const groups = [
+    [['letters','求戳信记录','LayoutList'], ['postcards','明信片','Mail'], ['shipments','寄送与打印','Send']],
+    [['received','图片图库','Image'], ['account','账号与回邮地址','Settings'], ['notifications','邮件模板','Mail']],
+    [['platform','账号平台','Users'], ['dispatch','分类与寄出','Send'], ['my-pool','我的参与','Users']]
+  ];
+  const languages = [['zh','中文'], ['en','English'], ['ja','日本語'], ['fr','Français'], ['ru','Русский']];
+  if (!publicPage) {
     const nav = document.createElement('nav');
-    nav.id = 'siteNavigation'; nav.className = 'site-navigation'; nav.setAttribute('aria-label', '主导航');
-    document.body.classList.add('admin-shell');
-    const brand = document.createElement('a'); brand.className = 'navigation-brand';brand.href='index.html';brand.title='返回主页';
-    const mark = qslBrandMark();
-    const brandText = document.createElement('span'); brandText.textContent = window.QSL_FEATURES?.site_name||qslDefaultSiteName; brandText.dataset.siteName = '';
-    brand.append(mark, brandText); nav.append(brand);
-    const entries=[['index.html','求戳信记录'],['postcards.html','明信片'],['shipments.html','寄送与打印'],['received.html','图片图库'],['account.html','账号与回邮地址'],['notifications.html','邮件模板'],['platform.html','账号平台']];
-    const icons=['LayoutList','Mail','Send','Image','Settings','Mail','Users'];
-    let group;
-    for (const [index, [href, label, feature]] of entries.entries()) {
-      if ([0,3,6].includes(index)) {
-        group = document.createElement('div'); group.className = 'navigation-group'; nav.append(group);
-      }
-      const link = document.createElement('a'); link.href = href;
-      const icon = document.createElement('img'); icon.src = 'vendor/lucide/navigation/' + icons[index] + '.svg'; icon.alt = ''; icon.width = icon.height = 18;
-      const text = document.createElement('span'); text.textContent = label; link.append(icon, text);
-      if (feature) { link.dataset.navFeature = feature; if (!qslPublicPage) link.dataset.requires = feature; }
-      if (href === page || (page === 'recover.html' && href === 'index.html')) link.setAttribute('aria-current', 'page');
-      group.append(link);
-    }
+    nav.id = 'siteNavigation';
+    nav.className = 'site-navigation';
+    nav.setAttribute('aria-label', QslI18n.t('主导航'));
+    nav.dataset.i18nSkip = '';
     header.after(nav);
-    const toggle = document.createElement('button'); toggle.id = 'navigationToggle'; toggle.className = 'icon-button navigation-toggle'; toggle.type = 'button';
-    toggle.setAttribute('aria-controls', 'siteNavigation'); toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', '主导航'); toggle.title = '主导航';
-    const menuIcon = document.createElement('img'); menuIcon.src = 'vendor/lucide/navigation/Menu.svg'; menuIcon.alt = ''; menuIcon.width = menuIcon.height = 20; toggle.append(menuIcon); header.prepend(toggle);
-    const close = () => { document.body.classList.remove('navigation-open'); toggle.setAttribute('aria-expanded','false'); menuIcon.src='vendor/lucide/navigation/Menu.svg'; };
-    toggle.addEventListener('click', () => {
-      const open = document.body.classList.toggle('navigation-open'); toggle.setAttribute('aria-expanded',String(open)); menuIcon.src='vendor/lucide/navigation/'+(open?'X':'Menu')+'.svg';
-    });
-    document.addEventListener('keydown', event => { if(event.key==='Escape' && document.body.classList.contains('navigation-open')) { close(); toggle.focus(); } });
-    const desktop = matchMedia('(min-width: 1101px)');
-    desktop.addEventListener('change', () => { const focusInNav=nav.contains(document.activeElement); close(); if(!desktop.matches && focusInNav)toggle.focus(); });
-    QslI18n.translate(nav);
+    document.body.classList.add('admin-shell');
   }
-  if (!document.getElementById('languageToggle')) {
-    document.body.classList.add('has-language-menu');
-    const picker = document.createElement('div'); picker.className = 'language-menu'; picker.dataset.i18nSkip = '';
-    const toggle = document.createElement('button'); toggle.id = 'languageToggle'; toggle.type = 'button'; toggle.className = 'icon-button';
-    toggle.title = 'Language'; toggle.setAttribute('aria-label', 'Language'); toggle.setAttribute('aria-haspopup', 'menu');
-    toggle.setAttribute('aria-controls', 'languageOptions'); toggle.setAttribute('aria-expanded', 'false');
-    const icon = document.createElement('img'); icon.src = 'vendor/lucide/globe.svg'; icon.alt = ''; icon.width = icon.height = 22; toggle.append(icon);
-    const menu = document.createElement('div'); menu.id = 'languageOptions'; menu.className = 'language-options'; menu.hidden = true;
-    menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Language');
-    const close = (focus = false) => { menu.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (focus) toggle.focus(); };
-    const sync = () => menu.querySelectorAll('button').forEach(button => button.setAttribute('aria-checked', String(button.dataset.language === QslI18n.language)));
-    for (const [value, text] of [['zh','中文'],['en','English'],['ja','日本語'],['fr','Français'],['ru','Русский']]) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = text; button.lang = value;
-      button.dataset.language = value; button.setAttribute('role', 'menuitemradio'); button.tabIndex = -1;
-      button.addEventListener('click', () => { QslI18n.setLanguage(value); close(true); }); menu.append(button);
-    }
-    const open = () => { menu.hidden = false; toggle.setAttribute('aria-expanded', 'true'); menu.querySelector('[aria-checked="true"]').focus(); };
-    toggle.addEventListener('click', () => menu.hidden ? open() : close());
-    toggle.addEventListener('keydown', event => { if (['ArrowDown','ArrowUp'].includes(event.key)) { event.preventDefault(); open(); } });
-    picker.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
-      if (menu.hidden || !['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
-      event.preventDefault();
-      const buttons = [...menu.querySelectorAll('button')], index = buttons.indexOf(document.activeElement);
-      buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus();
-    });
-    document.addEventListener('click', event => { if (!picker.contains(event.target)) close(); });
-    picker.addEventListener('focusout', event => { if (!picker.contains(event.relatedTarget)) close(); });
-    window.addEventListener('qsl-language-change', sync);
-    picker.append(toggle, menu); header.append(picker); sync();
-  }
-}
-mountSiteNavigation();
-updateSiteTitle();
-async function loadSiteSettings() {
-  const base = (window.QSL_CONFIG?.apiBase || '../backend/api').replace(/\/$/, '');
-  const tenant = new URLSearchParams(location.search).get('tenant');
-  const token = sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || '';
-  const owner = qslPublicPage ? tenant || 'public' : /^[a-f0-9]{32}\./.test(token) ? token.slice(0,32) : 'root';
-  const brandKey = `qsl-brand-v1:${base}:${owner}`;
-  try {
-    const cached = JSON.parse(sessionStorage.getItem(brandKey) || 'null');
-    if (cached && Date.now() - cached.at < 86400000 && typeof cached.site_name === 'string') {
-      document.querySelectorAll('[data-site-name]').forEach(el => { el.textContent = cached.site_name; });
-      document.title = `${cached.site_name} · ${QslI18n.t(qslPageTitle)}`;
-      window.QslAppearance?.render(cached.footer);
-    }
-  } catch (_) {}
-  const response = await fetch(`${base}/site.php${tenant ? '?tenant='+encodeURIComponent(tenant) : ''}`, {headers: qslPublicPage ? {} : {'X-Admin-Token':sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || ''}});
-  if (!response.ok) return;
-  const {data} = await response.json();
-  try { sessionStorage.setItem(brandKey, JSON.stringify({at:Date.now(),site_name:data.site_name,footer:data.footer})); } catch (_) {}
-  window.QSL_FEATURES=data;
-  window.QslAppearance?.render(data.footer);
-  document.querySelectorAll('[data-site-name]').forEach(el => { el.textContent = data.site_name; });
-  updateSiteTitle();
-  if (!qslPublicPage) mountSiteActions(base, data);
-}
-function mountSiteActions(base, data, authenticated = !qslPublicPage) {
-  const nav = authenticated ? document.querySelector('.header-actions') : null;
-  if (data.account_login && nav) {
-    const button = document.createElement('button');
-    button.className = 'text-button'; button.textContent = '退出登录'; button.type = 'button';
-    button.addEventListener('click', async () => {
-      button.disabled = true;
-      try {
-        const result = await fetch(`${base}/auth.php?action=logout`, {method:'POST',headers:{'X-Admin-Token':sessionStorage.getItem('qsl_admin_token') || ''}});
-        if (!result.ok && result.status !== 401) throw new Error(QslI18n.t('退出失败，请重试'));
-        sessionStorage.removeItem('qsl_admin_token'); window.location.replace('login.html');
-      } catch (error) { button.textContent = QslI18n.t(error.message); button.disabled = false; }
-    });
-    nav.append(button);
-  }
-  if (nav) QslI18n.translate(nav);
-}
-loadSiteSettings().catch(() => {});
+  document.body.classList.add('has-language-menu');
+  header.dataset.i18nSkip = '';
+
+  const Brand = {
+    props: ['name', 'titleText'],
+    template: `<a href="letters" :title="titleText">
+      <img src="/assets/vendor/lucide/navigation/Mail.svg" alt="" width="36" height="36" class="qsl-logo">
+      <span data-site-name>{{name}}</span></a>`
+  };
+  const LanguageMenu = {
+    props: ['language'],
+    setup() {
+      const expanded = ref(false), picker = ref(null), toggle = ref(null), menu = ref(null);
+      function close(focus = false) {
+        expanded.value = false;
+        if (focus) toggle.value.focus();
+      }
+      async function open() {
+        expanded.value = true;
+        await nextTick();
+        menu.value.querySelector('[aria-checked="true"]')?.focus();
+      }
+      function move(event) {
+        if (event.key === 'Escape' && expanded.value) {
+          event.stopPropagation();
+          event.preventDefault();
+          close(true);
+          return;
+        }
+        if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+        if (!expanded.value) {
+          if (event.key.startsWith('Arrow')) { event.preventDefault(); open(); }
+          return;
+        }
+        event.preventDefault();
+        const buttons = Array.from(menu.value.querySelectorAll('button'));
+        const next = buttons.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1);
+        buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (next + buttons.length) % buttons.length].focus();
+      }
+      const outside = event => { if (!picker.value.contains(event.target)) close(); };
+      onMounted(() => document.addEventListener('click', outside));
+      onUnmounted(() => document.removeEventListener('click', outside));
+      function choose(code) { QslI18n.setLanguage(code); close(true); }
+      return {languages, expanded, picker, toggle, menu, open, close, choose, move};
+    },
+    template: `<div ref="picker" class="language-menu" data-i18n-skip @keydown="move" @focusout="!picker.contains($event.relatedTarget) && close()">
+      <button ref="toggle" id="languageToggle" type="button" class="icon-button" title="Language" aria-label="Language" aria-haspopup="menu" aria-controls="languageOptions" :aria-expanded="expanded" @click="expanded ? close() : open()">
+        <img src="/assets/vendor/lucide/globe.svg" alt="" width="22" height="22"></button>
+      <div ref="menu" id="languageOptions" class="language-options" role="menu" aria-label="Language" :hidden="!expanded">
+        <button v-for="[code,label] in languages" :key="code" type="button" :lang="code" :data-language="code" role="menuitemradio" tabindex="-1" :aria-checked="code === language" @click="choose(code)">{{label}}</button>
+      </div></div>`
+  };
+
+  createApp({
+    components: {Brand, LanguageMenu},
+    setup() {
+      const name = ref('求戳信管理系统'), language = ref(QslI18n.language);
+      const theme = ref(document.documentElement.dataset.theme);
+      const syncTheme = event => { theme.value = event.detail; };
+      const accountLogin = ref(false), loggingOut = ref(false), logoutError = ref('');
+      const expanded = ref(false), navToggle = ref(null);
+      const desktop = matchMedia('(min-width: 1101px)');
+      const translate = source => { return QslI18n.t(source); };
+      watchEffect(() => {
+        // The catalog reads its language outside Vue.
+        void language.value;
+        document.title = name.value + ' · ' + translate(pageTitle);
+        document.getElementById('siteNavigation')?.setAttribute('aria-label', translate('主导航'));
+      });
+      watchEffect(() => document.body.classList.toggle('navigation-open', expanded.value));
+      const onLanguage = () => { language.value = QslI18n.language; };
+      function escape(event) {
+        if (event.key === 'Escape' && expanded.value) { expanded.value = false; navToggle.value.focus(); }
+      }
+      function resize() {
+        const focused = document.getElementById('siteNavigation')?.contains(document.activeElement);
+        expanded.value = false;
+        if (!desktop.matches && focused) navToggle.value.focus();
+      }
+      async function settings() {
+        const tenant = new URLSearchParams(location.search).get('tenant');
+        const owner = publicPage ? tenant || 'public' : /^[a-f0-9]{32}\./.test(token()) ? token().slice(0,32) : 'root';
+        const key = 'qsl-brand-v1:' + base + ':' + owner;
+        try {
+          const cached = JSON.parse(sessionStorage.getItem(key));
+          if (cached && Date.now()-cached.at < 86400000 && typeof cached.site_name === 'string') {
+            name.value = cached.site_name;
+            window.QslAppearance?.render(cached.footer);
+          }
+        } catch {}
+        const response = await fetch(base + '/site' + (tenant ? '?tenant='+encodeURIComponent(tenant) : ''),
+          {headers: publicPage ? {} : {'X-Admin-Token':token()}});
+        if (!response.ok) return;
+        const {data} = await response.json();
+        window.QSL_FEATURES = data;
+        name.value = data.site_name || name.value;
+        accountLogin.value = !!data.account_login;
+        window.QslAppearance?.render(data.footer);
+        try { sessionStorage.setItem(key, JSON.stringify({at:Date.now(),site_name:name.value,footer:data.footer})); } catch {}
+      }
+      async function logout() {
+        if (loggingOut.value) return;
+        loggingOut.value = true;
+        try {
+          const result = await fetch(base+'/auth?action=logout', {method:'POST', headers:{'X-Admin-Token':token()}});
+          if (!result.ok && result.status !== 401) throw Error(translate('退出失败，请重试'));
+          sessionStorage.removeItem('qsl_admin_token');
+          location.replace('login');
+        } catch (error) { logoutError.value = error.message; }
+        finally { loggingOut.value = false; }
+      }
+      onMounted(() => {
+        window.addEventListener('qsl-language-change', onLanguage);
+        window.addEventListener('qsl-theme-change', syncTheme);
+        document.addEventListener('keydown', escape);
+        desktop.addEventListener('change', resize);
+        if (!standalone) settings().catch(() => {});
+      });
+      onUnmounted(() => {
+        window.removeEventListener('qsl-language-change', onLanguage);
+        window.removeEventListener('qsl-theme-change', syncTheme);
+        document.removeEventListener('keydown', escape);
+        desktop.removeEventListener('change', resize);
+      });
+      return {name, language, theme, toggleTheme:QslAppearance.toggle, accountLogin, loggingOut, logoutError, logout, expanded, navToggle, publicPage, page,
+        ledger: document.body.classList.contains('records-page'), heading: header.dataset.heading, groups, translate, activePage: page === 'recover' ? 'letters' : page};
+    },
+    template: `
+      <button v-if="!publicPage" ref="navToggle" type="button" id="navigationToggle" class="icon-button navigation-toggle" aria-controls="siteNavigation" :aria-expanded="expanded" :aria-label="translate('主导航')" :title="translate('主导航')" @click="expanded = !expanded">
+        <img :src="'/assets/vendor/lucide/navigation/'+(expanded?'X':'Menu')+'.svg'" alt="" width="20" height="20"></button>
+      <div :class="{'login-brand': !heading}"><Brand class="site-home-link" :name="name" :title-text="translate('返回主页')" /><h1 v-if="heading && !ledger">{{translate(heading)}}</h1></div>
+      <nav class="header-actions"><a v-if="page === 'register'" href="login">{{translate('登录')}}</a>
+        <button v-if="!publicPage && accountLogin" type="button" class="text-button logout-button" :title="logoutError || translate('退出登录')" :disabled="loggingOut" @click="logout"><img class="logout-icon" src="/assets/vendor/lucide/navigation/LogOut.svg" width="18" height="18" alt=""><span class="logout-label">{{logoutError || translate('退出登录')}}</span></button></nav>
+      <div class="site-tools">
+        <div class="theme-picker"><button id="themeToggle" class="icon-button theme-choice" type="button" :data-current-theme="theme"
+          :title="translate(theme === 'dark' ? '切换到浅色' : '切换到深色')" :aria-label="translate(theme === 'dark' ? '切换到浅色' : '切换到深色')" @click="toggleTheme">
+          <img :src="'/assets/vendor/lucide/'+(theme === 'dark' ? 'moon' : 'sun')+'.svg'" alt="" width="21" height="21"></button></div>
+        <LanguageMenu :language="language" /></div>
+      <Teleport v-if="!publicPage" to="#siteNavigation">
+        <Brand class="navigation-brand" :name="name" :title-text="translate('返回主页')" />
+        <div class="navigation-group" v-for="group in groups" :key="group[0][0]">
+          <a v-for="[href,label,icon] in group" :key="href" :href="href" :aria-current="href === activePage ? 'page' : null">
+            <img :src="'/assets/vendor/lucide/navigation/'+icon+'.svg'" alt="" width="18" height="18"><span>{{translate(label)}}</span>
+          </a></div></Teleport>`
+  }).mount(header);
+})();

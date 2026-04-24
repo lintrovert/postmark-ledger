@@ -1,50 +1,61 @@
 <!doctype html>
 <html lang="zh-Hans">
-<head><script src="appearance.js"></script>
+<head><script src="/assets/appearance.js"></script>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
   <title>寄送与打印</title>
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="shipments.css?v=20261116-mail-status">
-  <script src="config.example.js"></script><script src="config.js"></script><script src="site.js?v=20261113-reply" defer></script>
-  <script src="vendor/qrcode-generator/qrcode.js" defer></script><script src="qr.js" defer></script><script src="label.js" defer></script><script src="address-label.js" defer></script><script src="date-input.js" defer></script><script src="shipment-export.js?v=20261118-pagination" defer></script><script src="envelope.js" defer></script><script src="shipment-mail.js?v=20261116-mail-status" defer></script><script src="shipments.js?v=20261118-pagination" defer></script>
+  <link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/shipments.css?v=20261116-mail-status">
+  <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script>
+  <script src="/assets/vendor/qrcode-generator/qrcode.js" defer></script><script src="/assets/qr.js" defer></script><script src="/assets/label.js" defer></script><script src="/assets/address-label.js" defer></script><script src="/assets/date-input.js" defer></script><script src="/assets/shipment-export.js?v=20261118-pagination" defer></script><script src="/assets/envelope.js" defer></script><script src="/assets/shipment-mail.js?v=20261116-mail-status" defer></script><script src="/assets/shipment-list.js" defer></script><script src="/assets/shipments.js?v=20261118-pagination" defer></script>
   <style id="labelPageStyle">@page { size: 50mm 30mm; margin: 0; }</style>
-  <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
-<link rel="stylesheet" href="modern.css"></head>
+  <script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
+<link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
 <body>
-  <header class="app-header"><div><p class="eyebrow" data-site-name>求戳信管理系统</p><h1>寄送与打印</h1></div><nav class="header-actions"><a href="index.html">寄送记录</a><a href="received.html">图片图库</a></nav></header>
-  <main class="layout shipment-layout">
-    <div class="shipment-toolbar">
-      <div class="shipment-tabs" role="group" aria-label="寄送状态"><button type="button" data-status="" aria-pressed="true">全部 <span id="countAll">0</span></button><button type="button" data-status="pending" aria-pressed="false">待寄出 <span id="countPending">0</span></button><button type="button" data-status="sent" aria-pressed="false">旅途中 <span id="countSent">0</span></button><button type="button" data-status="delivered" aria-pressed="false">已签收 <span id="countDelivered">0</span></button><button type="button" data-status="returned" aria-pressed="false">已回收 <span id="countReceived">0</span></button></div>
-      <label>编号 / 收件人 / 邮戳或主题<input id="shipmentSearch" type="search" maxlength="200"></label>
-      <button id="shipmentRefresh" class="icon-button" type="button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
-      <button id="shipmentTestLabel" class="icon-button" type="button" title="打印校准标签" aria-label="打印校准标签" disabled><img src="vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
+  <header class="app-header" data-heading="寄送与打印"></header>
+  <main id="shipmentApp" class="layout shipment-layout workflow-layout" v-cloak>
+    <section class="work-panel"><div class="shipment-toolbar">
+      <div class="shipment-tabs" role="group" aria-label="寄送状态"><button v-for="tab in tabs" :key="tab.status" type="button" :data-status="tab.status" :aria-pressed="tab.status===status" @click="setStatus(tab.status)">{{tr(tab.label)}} <span :id="tab.id">{{loading ? '…' : error || dateError ? '—' : counts[tab.status || 'all']}}</span></button></div>
+      <label>编号 / 收件人 / 邮戳或主题<input id="shipmentSearch" v-model="search" @input="searchChanged" @compositionend="searchChanged" type="search" maxlength="200"></label>
+      <button id="shipmentRefresh" :disabled="loading || busy" @click="reload(true)" class="icon-button" type="button" title="刷新" aria-label="刷新"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
+      <button id="shipmentTestLabel" :disabled="!calibrationReady || loading" @click="calibrate" class="icon-button" type="button" title="打印校准标签" aria-label="打印校准标签"><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
     </div>
-    <details class="shipment-filter-panel" id="shipmentFilterPanel"><summary>筛选与排序 <span id="shipmentFilterCount"></span></summary>
-    <div id="shipmentFilters" class="shipment-filters">
+    <details class="shipment-filter-panel" id="shipmentFilterPanel"><summary>筛选与排序 <span id="shipmentFilterCount">{{filterCount ? '('+filterCount+')' : ''}}</span></summary>
+    <div id="shipmentFilters" @input="dateChanged" @paste="dateChanged" @focusout="dateChanged" class="shipment-filters">
       <div class="date-field"><span id="shipmentFromLabel">寄出日期起</span><div class="date-parts" role="group" aria-labelledby="shipmentFromLabel"><input id="shipmentFromYear" aria-label="起始年份" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off"><span>年</span><input id="shipmentFromMonth" aria-label="起始月份" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{2}" autocomplete="off"><span>月</span><input id="shipmentFromDay" aria-label="起始日" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{2}" autocomplete="off"><span>日</span></div><input id="shipmentFromDate" type="hidden"></div>
       <div class="date-field"><span id="shipmentToLabel">寄出日期止</span><div class="date-parts" role="group" aria-labelledby="shipmentToLabel"><input id="shipmentToYear" aria-label="截止年份" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off"><span>年</span><input id="shipmentToMonth" aria-label="截止月份" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{2}" autocomplete="off"><span>月</span><input id="shipmentToDay" aria-label="截止日" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{2}" autocomplete="off"><span>日</span></div><input id="shipmentToDate" type="hidden"></div>
-      <label>回收状态<select id="shipmentIncoming"><option value="">全部</option><option value="1">已回收</option><option value="0">未回收</option></select></label>
-      <label>排序<select id="shipmentSort"><option value="created_desc">生成时间：新到旧</option><option value="sent_desc">寄出日期：新到旧</option><option value="sent_asc">寄出日期：旧到新</option><option value="call_asc">收件人：A–Z</option></select></label>
-      <button id="shipmentReset" class="icon-button" type="button" title="清除筛选" aria-label="清除筛选"><img src="vendor/lucide/x.svg" width="18" height="18" alt=""></button>
+      <label>回收状态<select id="shipmentIncoming" v-model="incoming" @change="changeFilter()"><option value="">全部</option><option value="1">已回收</option><option value="0">未回收</option></select></label>
+      <label>排序<select id="shipmentSort" v-model="sort" @change="changeFilter()"><option value="created_desc">生成时间：新到旧</option><option value="sent_desc">寄出日期：新到旧</option><option value="sent_asc">寄出日期：旧到新</option><option value="call_asc">收件人：A–Z</option></select></label>
+      <button id="shipmentReset" @click="resetFilters" class="icon-button" type="button" title="清除筛选" aria-label="清除筛选"><img src="/assets/vendor/lucide/x.svg" width="18" height="18" alt=""></button>
     </div>
-    </details>
+    </details></section>
     <p>翻页保留勾选，修改筛选或刷新会清空。每批最多选择 100 条打印；CSV 可导出全部筛选结果。</p>
-    <div class="shipment-batch-bar">
-      <label class="checkbox-label"><input id="selectAll" type="checkbox" aria-label="选择当前页全部记录">本页全选</label>
-      <button id="selectFiltered" class="icon-button" type="button" title="选择全部筛选结果" aria-label="选择全部筛选结果" disabled><img src="vendor/lucide/navigation/LayoutList.svg" width="18" height="18" alt=""></button>
-      <span id="shipmentSelection" role="status" aria-live="polite">已选 0 张</span>
-      <button id="clearSelected" class="icon-button" type="button" title="清空所有选择" aria-label="清空所有选择" disabled><img src="vendor/lucide/x.svg" width="18" height="18" alt=""></button>
-      <button id="printSelected" class="primary-button icon-text" type="button" aria-describedby="shipmentBatchLimit" disabled><img src="vendor/lucide/printer.svg" width="18" height="18" alt="">打印所选 <span id="selectedCount">0</span></button>
-      <div class="shipment-export"><label><span class="shipment-export-caption">导出范围</span><select id="shipmentExportScope" aria-label="导出范围"><option value="filtered">当前筛选结果</option><option value="selected">勾选的记录</option></select></label><button id="shipmentExport" class="icon-button" type="button" title="导出 CSV" aria-label="导出 CSV" disabled><img src="vendor/lucide/download.svg" width="18" height="18" alt=""></button></div>
+    <div class="shipment-batch-bar work-panel">
+      <label class="checkbox-label"><input id="selectAll" :checked="allChecked" :indeterminate="someChecked && !allChecked" :disabled="locked || !selectable.length" @change="togglePage($event.target)" type="checkbox" aria-label="选择当前页全部记录">本页全选</label>
+      <button id="selectFiltered" :disabled="locked || !total || allFiltered" :title="selectTitle" :aria-label="selectTitle" @click="selectFiltered" class="icon-button" type="button"><img src="/assets/vendor/lucide/navigation/LayoutList.svg" width="18" height="18" alt=""></button>
+      <span id="shipmentSelection" role="status" aria-live="polite">{{selectionText}}</span>
+      <button id="clearSelected" :disabled="loading || busy || !selected.size" @click="selected.clear()" class="icon-button" type="button" title="清空所有选择" aria-label="清空所有选择"><img src="/assets/vendor/lucide/x.svg" width="18" height="18" alt=""></button>
+      <button id="printSelected" :disabled="locked || !selected.size" @click="previewSelected" class="primary-button icon-text" type="button" aria-describedby="shipmentBatchLimit"><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt="">打印所选 <span id="selectedCount">{{selected.size}}</span></button>
+      <div class="shipment-export"><label><span class="shipment-export-caption">导出范围</span><select id="shipmentExportScope" v-model="exportScope" @change="exportMessage=''" aria-label="导出范围"><option value="filtered">当前筛选结果</option><option value="selected">勾选的记录</option></select></label><button id="shipmentExport" :disabled="locked || !(exportScope==='selected' ? selected.size : total)" @click="exportCsv" class="icon-button" type="button" title="导出 CSV" aria-label="导出 CSV"><img src="/assets/vendor/lucide/download.svg" width="18" height="18" alt=""></button></div>
     </div>
     <p id="shipmentBatchLimit" class="shipment-batch-limit" role="status" hidden></p>
-    <span id="shipmentExportStatus" role="status" aria-live="polite"></span>
-    <p id="shipmentStatus" role="status" aria-live="polite"></p>
-    <p id="shipmentSyncStatus" class="shipment-sync-error" role="status"></p>
-    <div class="table-scroll shipment-results"><table class="wl-table shipment-table"><thead><tr><th aria-label="选择"></th><th>收件人 / 编号</th><th>状态</th><th>寄出日期</th><th>签收日期</th><th>回收日期</th><th>生成时间</th><th>操作</th></tr></thead><tbody id="shipmentRows"></tbody></table></div>
-    <div class="wl-pagination shipment-pagination"><label>每页<select id="shipmentPageSize" aria-label="每页记录数"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label><button id="shipmentPrev" class="icon-button" title="上一页" aria-label="上一页" type="button"><img src="vendor/lucide/arrow-left.svg" width="18" height="18" alt=""></button><span id="shipmentPage"></span><button id="shipmentNext" class="icon-button" title="下一页" aria-label="下一页" type="button"><img src="vendor/lucide/arrow-right.svg" width="18" height="18" alt=""></button></div>
+    <span id="shipmentExportStatus" role="status" aria-live="polite">{{exportMessage}}</span>
+    <p id="shipmentStatus" role="status" aria-live="polite" :data-error="!!(error || dateError)">{{feedback || statusText}}</p>
+    <p id="shipmentSyncStatus" class="shipment-sync-error" role="status">{{syncMessage}}</p>
+    <div class="table-scroll shipment-results"><table class="wl-table shipment-table" :aria-busy="loading"><thead><tr><th aria-label="选择"></th><th>收件人 / 编号</th><th>状态</th><th>寄出日期</th><th>签收日期</th><th>回收日期</th><th>生成时间</th><th>操作</th></tr></thead><tbody id="shipmentRows"><tr v-for="card in visible" :key="card.id" :data-card-id="card.id" :class="{'is-selected':selected.has(card.id)}">
+      <td><span class="shipment-cell-caption" aria-hidden="true">{{tr('选择')}}</span><input type="checkbox" :aria-label="tr('选择 {0}',[card.record_no])" :disabled="locked || !card.id" :checked="selected.has(card.id)" @change="toggleOne(card,$event.target)"></td>
+      <td><span class="shipment-cell-caption" aria-hidden="true">{{tr('收件人 / 编号')}}</span><strong>{{card.institution_name}}</strong><small>{{card.letter_no}}</small><small>{{tr(card.record_kind==='postcard'?'明信片':'求戳信')}}</small>
+        <template v-if="card.notification_email"><small :title="card.notification_email">寄信邮件：{{describe(card)}}</small><small v-if="card.notification_error" class="shipment-mail-error">{{card.notification_error}}</small><small v-if="card.notification_sent_at">{{card.notification_sent_at}} UTC</small></template></td>
+      <td><span class="shipment-cell-caption" aria-hidden="true">{{tr('状态')}}</span><span class="badge record-status" :data-state="flow(card)">{{tr(flowName(card))}}</span></td>
+      <td v-for="[field,label] in dateColumns" :key="field"><span class="shipment-cell-caption" aria-hidden="true">{{tr(label)}}</span>{{card[field] || '-'}}</td>
+      <td><span class="shipment-cell-caption" aria-hidden="true">{{tr('操作')}}</span><div class="shipment-row-actions"><a :href="(card.record_kind==='postcard'?'postcards':'letters')+'?letter='+encodeURIComponent(card.id)">{{tr('编辑')}}</a>
+        <button type="button" class="icon-button" :disabled="locked || !card.id" :title="tr('打印标签或信封')" :aria-label="tr('打印 {0}',[card.record_no])" @click="previewOne(card)"><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
+        <button v-if="card.id>0 && mailAction(card)" type="button" :disabled="mail.busy.size>0 || mail.notifying" @click="sendNotice(card)">{{mailAction(card).label}}</button>
+        <button v-if="canRefreshMail(card)" type="button" class="icon-button" :disabled="refreshing.has(card.id)" title="刷新邮件状态" aria-label="刷新邮件状态" @click="refreshMail(card)"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div></td>
+    </tr></tbody></table></div>
+    <div class="wl-pagination shipment-pagination"><label>每页<select id="shipmentPageSize" v-model.number="size" @change="turn(1)" aria-label="每页记录数"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label><button id="shipmentPrev" :disabled="loading || busy || page<=1" @click="turn(page-1)" class="icon-button" title="上一页" aria-label="上一页" type="button"><img src="/assets/vendor/lucide/arrow-left.svg" width="18" height="18" alt=""></button><span id="shipmentPage">{{tr("{0} / {1} · {2} 张",[page,pages,total])}}</span><button id="shipmentNext" :disabled="loading || busy || page>=pages" @click="turn(page+1)" class="icon-button" title="下一页" aria-label="下一页" type="button"><img src="/assets/vendor/lucide/arrow-right.svg" width="18" height="18" alt=""></button></div>
   </main>
   <dialog id="labelDialog" aria-labelledby="labelTitle">
-    <div class="label-dialog-heading"><h2 id="labelTitle">二维码标签</h2><button id="labelClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><img src="vendor/lucide/x.svg" width="18" height="18" alt=""></button></div>
+    <div class="label-dialog-heading"><h2 id="labelTitle">二维码标签</h2><button id="labelClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><img src="/assets/vendor/lucide/x.svg" width="18" height="18" alt=""></button></div>
     <div id="printMedia" class="shipment-tabs" role="group" aria-label="打印介质"><button type="button" data-print-media="label" aria-pressed="true">标签</button><button type="button" data-print-media="envelope" aria-pressed="false">信封</button></div>
     <div id="labelControls" class="label-controls">
       <label>标签类型<select id="labelType"><option value="qr">二维码</option><option value="address">地址</option></select></label>
@@ -55,17 +66,17 @@
       <label>每张份数<input id="labelCopies" type="number" min="1" max="20" step="1" value="1" required></label>
       <label>水平偏移（mm）<input id="labelOffsetX" type="number" min="-20" max="20" step="0.1" value="0" required></label>
       <label>垂直偏移（mm）<input id="labelOffsetY" type="number" min="-20" max="20" step="0.1" value="0" required></label>
-      <button id="labelResetOffset" class="icon-button" type="button" title="偏移归零" aria-label="偏移归零"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
+      <button id="labelResetOffset" class="icon-button" type="button" title="偏移归零" aria-label="偏移归零"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
     </div>
-    <div id="labelAddressOptions" class="label-address-options" hidden><label class="checkbox-label"><input id="labelIncludeReturn" type="checkbox">同时打印独立回邮地址标签</label><button id="labelReturnRetry" class="icon-button" type="button" title="重新读取默认回邮地址" aria-label="重新读取默认回邮地址" hidden><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div>
+    <div id="labelAddressOptions" class="label-address-options" hidden><label class="checkbox-label"><input id="labelIncludeReturn" type="checkbox">同时打印独立回邮地址标签</label><button id="labelReturnRetry" class="icon-button" type="button" title="重新读取默认回邮地址" aria-label="重新读取默认回邮地址" hidden><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div>
     <div id="envelopeControls" hidden></div>
     <p id="labelWarning" class="label-warning" role="status"></p>
     <div id="labelPreview" class="label-preview"></div>
-    <div class="label-preview-nav"><button id="labelPrev" class="icon-button" type="button" title="上一张" aria-label="上一张"><img src="vendor/lucide/arrow-left.svg" width="18" height="18" alt=""></button><span id="labelCounter"></span><button id="labelNext" class="icon-button" type="button" title="下一张" aria-label="下一张"><img src="vendor/lucide/arrow-right.svg" width="18" height="18" alt=""></button></div>
+    <div class="label-preview-nav"><button id="labelPrev" class="icon-button" type="button" title="上一张" aria-label="上一张"><img src="/assets/vendor/lucide/arrow-left.svg" width="18" height="18" alt=""></button><span id="labelCounter"></span><button id="labelNext" class="icon-button" type="button" title="下一张" aria-label="下一张"><img src="/assets/vendor/lucide/arrow-right.svg" width="18" height="18" alt=""></button></div>
     <p id="labelError" class="label-error" role="alert"></p>
     <p id="labelNotificationStatus" role="status" aria-live="polite"></p>
-    <section id="labelMailPanel" hidden aria-labelledby="labelMailTitle"><div class="shipment-mail-heading"><h3 id="labelMailTitle">寄信通知</h3><button id="labelMailRefresh" type="button" class="icon-button" title="刷新邮件状态" aria-label="刷新邮件状态"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div><p id="labelMailError" class="shipment-mail-error" role="status"></p><div id="labelMailRows"></div></section>
-    <div class="label-dialog-footer"><span id="labelSheets"></span><button id="labelPrint" class="primary-button icon-text" type="button" disabled><img src="vendor/lucide/printer.svg" width="18" height="18" alt="">打印标签</button></div>
+    <section id="labelMailPanel" hidden aria-labelledby="labelMailTitle"><div class="shipment-mail-heading"><h3 id="labelMailTitle">寄信通知</h3><button id="labelMailRefresh" type="button" class="icon-button" title="刷新邮件状态" aria-label="刷新邮件状态"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div><p id="labelMailError" class="shipment-mail-error" role="status"></p><div id="labelMailRows"></div></section>
+    <div class="label-dialog-footer"><span id="labelSheets"></span><button id="labelPrint" class="primary-button icon-text" type="button" disabled><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt="">打印标签</button></div>
   </dialog>
   <div id="labelMeasure" aria-hidden="true"></div>
   <div id="labelPrintRoot"></div>

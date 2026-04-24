@@ -1,4 +1,22 @@
-(()=>{const {api,node}=PostmarkUI,params=new URLSearchParams(location.search),query=new URLSearchParams({token:params.get('token')||''});if(params.get('tenant'))query.set('tenant',params.get('tenant'));api('return-public.php?'+query,{publicRequest:true}).then(data=>{
- const info=document.getElementById('returnParcelInfo');for(const [label,value] of [['总包',data.batch.batch_no],['装入件数',data.count],['分发寄出',data.batch.sent_date||'尚未寄出'],['参与人签收',data.batch.delivered_date||'尚未全部签收'],['发起人 ID',data.sender_id]])info.append(node('dt',label),node('dd',String(value)));
- for(const item of data.items){const row=node('div','','pm-unit');row.append(node('strong',item.display_code),node('span',item.stamp_name+' / '+item.carrier));document.getElementById('returnParcelItems').append(row);}
-}).catch(e=>document.getElementById('returnParcelStatus').textContent=e.message);})();
+(() => {
+  const {ref, computed, onMounted} = Vue;
+  Vue.createApp({
+    setup() {
+      const parcel = ref(null), error = ref('');
+      const info = computed(() => {
+        if (!parcel.value) return [];
+        const {batch, count, sender_id} = parcel.value;
+        return [['总包',batch.batch_no], ['装入件数',count], ['分发寄出',batch.sent_date || '尚未寄出'],
+          ['参与人签收',batch.delivered_date || '尚未全部签收'], ['发起人 ID',sender_id]];
+      });
+      onMounted(async () => {
+        const params = new URLSearchParams(location.search);
+        const query = new URLSearchParams({token:params.get('token') || ''});
+        if (params.get('tenant')) query.set('tenant', params.get('tenant'));
+        try { parcel.value = await PostmarkUI.api('return-public?'+query, {publicRequest:true}); }
+        catch (err) { error.value = err.message; }
+      });
+      return {parcel, error, info};
+    }
+  }).mount('.pm-public');
+})();

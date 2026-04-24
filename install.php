@@ -37,7 +37,7 @@ function field(string $key, string $default = ''): string {
 }
 ?>
 <!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>系统安装</title><link rel="stylesheet" href="frontend/styles.css"></head>
-<body><header class="app-header"><h1>系统安装</h1></header><main class="layout" style="max-width:800px">
+<body><header class="app-header" data-heading="系统安装"></header><main class="layout" style="max-width:800px">
 <?php if ($locked): ?>
 <h2><?= $success ? '安装完成' : '安装入口已锁定' ?></h2>
 <p>重新安装请手动删除 <code>backend/install.lock</code>。重装保留已有业务数据，并重设管理员账号和配置。</p>

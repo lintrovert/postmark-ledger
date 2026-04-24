@@ -84,7 +84,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .empty { background: var(--surface-soft); }
 .admin-shell { padding-left: 232px; }
 .admin-shell > .app-header { min-height: 88px; padding: 16px 28px; align-items: center; }
-.admin-shell > .app-header > div:not(.header-actions) { flex: 1 1 180px; }
+.admin-shell > .app-header > div:not(.header-actions,.site-tools) { flex: 1 1 180px; }
 .admin-shell > .app-header h1 { margin: 0; font-size: 20px; }
 .admin-shell > .app-header .site-home-link [data-site-name] { display: none; }
 .admin-shell > .app-header .site-home-link { font-size: 12px; font-weight: 500; gap: 7px; }
@@ -98,7 +98,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .navigation-brand img { flex: 0 0 24px; }
 .navigation-brand [data-site-name] { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
 .app-header .eyebrow[data-site-name] { text-transform: none; overflow-wrap: anywhere; }
-.app-header > div:not(.header-actions) { min-width: 0; }
+.app-header > div:not(.header-actions,.site-tools) { min-width: 0; }
 .site-home-link { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0; color: var(--brand-strong); text-decoration: none; font-size: 14px; font-weight: 600; line-height: 1.5; }
 .site-home-link [data-site-name] { min-width: 0; overflow-wrap: anywhere; }
 .site-home-link .qsl-logo { flex: 0 0 36px; }
@@ -123,7 +123,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .footer-details:empty { display: none; }
 .footer-details a { color: var(--muted); text-decoration: none; }
 .footer-details a:hover { text-decoration: underline; }
-.footer-credit { white-space: nowrap; }
+.footer-credit { margin-inline-start: auto; text-align: end; white-space: nowrap; }
 .footer-credit a { color: inherit; text-decoration: none; }
 .footer-credit a:hover { color: var(--brand-strong); text-decoration: underline; }
 .theme-picker { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; font-weight: 400; }
@@ -155,7 +155,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 @media (max-width: 1100px) {
   .admin-shell { padding-left: 0; }
   .admin-shell > .app-header { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 18px 24px; min-height: 74px; }
-  .admin-shell > .app-header > div:not(.header-actions) { flex: 1 1 0; display: flex; align-items: center; min-height: 40px; gap: 8px; }
+  .admin-shell > .app-header > div:not(.header-actions,.site-tools) { flex: 1 1 0; display: flex; align-items: center; min-height: 40px; gap: 8px; }
   .admin-shell > .app-header h1 { display: flex; align-items: center; min-height: 40px; margin: 0; padding: 0; font-size: 20px; line-height: 24px; }
   .admin-shell > .app-header .site-home-link { flex: 0 0 40px; width: 40px; height: 40px; justify-content: center; }
   .admin-shell > .app-header .site-home-link .qsl-logo { display: block; width: 32px; height: 32px; flex-basis: 32px; }
@@ -196,8 +196,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .audit-rows li { border-bottom: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere; }
 .audit-rows time { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .audit-rows p { margin: 8px 0 0; font-size: 14px; }
-.has-language-menu > .app-header { position: relative; padding-right: 76px; }
-.app-header > .language-menu { position: absolute; top: 16px; right: 18px; z-index: 1200; min-height: 0; }
+.has-language-menu > .app-header { position: relative; }
+.site-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.language-menu { position: relative; z-index: 1200; }
 .language-menu > .icon-button, .theme-choice { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; flex: 0 0 40px; }
 .language-menu img, .theme-choice img { display: block; }
 .language-options { position: absolute; top: 48px; right: 0; width: 170px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 24px #0002; }
@@ -209,4 +210,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .theme-choice { border-color: transparent; background: var(--surface); }
 .theme-choice[data-current-theme="light"] > img { filter: none !important; }
 .theme-choice[data-current-theme="dark"] > img { filter: none !important; }
-@media print { .language-menu { display: none !important; } }
+@media print { .site-tools { display: none !important; } }
+
+[v-cloak] { display: none !important; }
