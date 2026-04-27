@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/postmark-postcodes.php';
+
 function postmark_amap_results(array $data): array {
     if (($data['status'] ?? '') !== '1' || !is_array($data['pois'] ?? null)) {
         $code = (string)($data['infocode'] ?? '');
@@ -19,17 +21,17 @@ function postmark_amap_results(array $data): array {
         if ($name === '') continue;
         $parts = array_unique(array_filter([$text('pname'), $text('cityname'), $text('adname')]));
         $street = $text('address');
-        $address = $street;
-        // Work outwards so partly qualified addresses don't repeat city or district names.
-        foreach (array_reverse($parts) as $part) {
-            if ($street !== '' && !str_contains($address, $part)) $address = $part.$address;
+        $remainder = $street;
+        foreach ($parts as $part) {
+            if (str_starts_with($remainder, $part)) $remainder = ltrim(substr($remainder, strlen($part)));
         }
+        $address = $street === '' ? '' : implode('', $parts).$remainder;
         $location = $text('location');
         if (!preg_match('/^(-?\d{1,3}(?:\.\d+)?),(-?\d{1,2}(?:\.\d+)?)$/D', $location, $m)
             || abs((float)$m[1]) > 180 || abs((float)$m[2]) > 90) $location = '';
-        $postal = $text('postcode');
+        $postal = postmark_office_postcode($text('postcode'), $text('adcode'), $text('pname'), $text('cityname'), $text('adname'));
         $rows[] = ['id'=>$text('id'), 'name'=>$name, 'region'=>implode('', $parts), 'address'=>$address,
-            'postal_code'=>preg_match('/^[0-9]{6}$/D',$postal) ? $postal : '', 'location'=>$location];
+            'location'=>$location] + $postal;
     }
     return $rows;
 }
