@@ -17,7 +17,7 @@
       <div class="shipment-tabs" role="group" aria-label="寄送状态"><button v-for="tab in tabs" :key="tab.status" type="button" :data-status="tab.status" :aria-pressed="tab.status===status" @click="setStatus(tab.status)">{{tr(tab.label)}} <span :id="tab.id">{{loading ? '…' : error || dateError ? '—' : counts[tab.status || 'all']}}</span></button></div>
       <label>编号 / 收件人 / 邮戳或主题<input id="shipmentSearch" v-model="search" @input="searchChanged" @compositionend="searchChanged" type="search" maxlength="200"></label>
       <button id="shipmentRefresh" :disabled="loading || busy" @click="reload(true)" class="icon-button" type="button" title="刷新" aria-label="刷新"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button>
-      <button id="shipmentTestLabel" :disabled="!calibrationReady || loading" @click="calibrate" class="icon-button" type="button" title="打印校准标签" aria-label="打印校准标签"><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
+      <button id="shipmentTestLabel" :disabled="!calibrationReady || loading" @click="calibrate" class="icon-button" type="button" title="标签与信封打印校准" aria-label="标签与信封打印校准"><img src="/assets/vendor/lucide/printer.svg" width="18" height="18" alt=""></button>
     </div>
     <details class="shipment-filter-panel" id="shipmentFilterPanel"><summary>筛选与排序 <span id="shipmentFilterCount">{{filterCount ? '('+filterCount+')' : ''}}</span></summary>
     <div id="shipmentFilters" @input="dateChanged" @paste="dateChanged" @focusout="dateChanged" class="shipment-filters">

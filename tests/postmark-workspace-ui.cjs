@@ -3,7 +3,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {chromium} = require(path.join(process.env.QSL_NODE_MODULES, 'playwright'));
 const base = 'http://127.0.0.1:8090';
-const routes = ['letters','postcards','shipments','received','dispatch','my-pool','account','notifications',
+const routes = ['letters','postcards','shipments','received','dispatch','my-pool','address-book','account','notifications',
   'platform','login','register','password-reset','parcel','return-parcel','confirm','recover','install'];
 
 (async () => {
@@ -15,6 +15,8 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/api/**', async route => {
         const name = new URL(route.request().url()).pathname;
+        if (name==='/api/post-offices' && route.request().postDataJSON()?.action==='spb-search') return route.fulfill({json:{data:{rows:[],has_more:false,count:0,complete:false}}});
+        if (name==='/api/office-directory' && route.request().method()==='GET') return route.fulfill({json:{data:{can_manage:false}}});
         if (route.request().method() !== 'GET') writes.push(name);
         if (name === '/api/site') return route.fulfill({json:{data:{site_name:'求戳信管理系统',account_login:true}}});
         if (name === '/api/register') return route.fulfill({json:{data:{registration_open:true}}});
@@ -46,6 +48,10 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
         for (const key of ['adjacent','right','top','creditRight','bottom']) assert(layout[key], name+' '+width+' '+key);
       }
       await page.goto(base+'/letters');
+      if (width===1440) {
+        assert.equal(await page.locator('.app-header .site-home-link').isVisible(),false);
+        assert.equal(await page.locator('.navigation-brand').isVisible(),true);
+      }
       const oldTheme = await page.locator('html').getAttribute('data-theme');
       await page.locator('#themeToggle').click();
       assert.notEqual(await page.locator('html').getAttribute('data-theme'), oldTheme);
@@ -72,6 +78,6 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
       assert.deepEqual(writes, []);
       await page.close();
     }
-    console.log('PASS: 17 routes at 1440/320px; header controls and footer alignment, persistence, language keyboard access, date feedback and read-only opening.');
+    console.log('PASS: '+routes.length+' routes at 1440/320px; header controls and footer alignment, persistence, language keyboard access, date feedback and read-only opening.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

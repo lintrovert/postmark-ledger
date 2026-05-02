@@ -13,7 +13,7 @@ window.QslLabel = (() => {
   }
   function create(card, options, host) {
     const {width, height, dpi, offsetX, offsetY} = settings(options.width, options.height, options.dpi, options.offsetX, options.offsetY);
-    const link = options.test ? 'https://example.com/qsl-print-test?token=' + '0'.repeat(32) : QslQr.url(card), {svg, modules} = QslQr.create(link);
+    const link = options.test ? QslQr.calibrationValue : QslQr.url(card), {svg, modules} = QslQr.create(link);
     const label = document.createElement('section'); label.className = 'qsl-print-label';
     label.style.width = `${width}mm`; label.style.height = `${height}mm`;
     label.dataset.cardId = String(card.id); label.dataset.url = link;

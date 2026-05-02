@@ -1,7 +1,7 @@
 window.QslQr = (() => {
   const ns = 'http://www.w3.org/2000/svg';
   function url(card) {
-    const value = new URL(card.return_batch?'return-parcel.html':card.record_kind==='postmark'?'parcel.html':(window.QSL_CONFIG?.publicPage || 'confirm.html'), location.href);
+    const value = new URL(card.return_batch?'return-parcel':card.record_kind==='postmark'?'parcel':(window.QSL_CONFIG?.publicPage || 'confirm'), location.href);
     if (!['http:', 'https:'].includes(value.protocol) || value.username || value.password) throw new Error(QslI18n.t('签收地址必须是有效的 HTTP(S) 地址。'));
     if (!/^[a-f0-9]{32}$/i.test(card.public_token || '')) throw new Error(QslI18n.t('信件缺少有效的签收凭据。'));
     value.hash = ''; value.searchParams.set('token', card.public_token);
@@ -26,5 +26,5 @@ window.QslQr = (() => {
     return {svg, modules};
   }
   function imageUrl(card) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(create(url(card)).svg)); }
-  return {url, create, imageUrl};
+  return {url, create, imageUrl, calibrationValue:'https://example.com/qsl-print-test?token=' + '0'.repeat(32)};
 })();

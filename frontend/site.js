@@ -9,7 +9,7 @@
   const token = () => sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || '';
   const groups = [
     [['letters','求戳信记录','LayoutList'], ['postcards','明信片','Mail'], ['shipments','寄送与打印','Send']],
-    [['received','图片图库','Image'], ['account','账号与回邮地址','Settings'], ['notifications','邮件模板','Mail']],
+    [['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['account','账号与回邮地址','Settings'], ['notifications','邮件模板','Mail']],
     [['platform','账号平台','Users'], ['dispatch','分类与寄出','Send'], ['my-pool','我的参与','Users']]
   ];
   const languages = [['zh','中文'], ['en','English'], ['ja','日本語'], ['fr','Français'], ['ru','Русский']];

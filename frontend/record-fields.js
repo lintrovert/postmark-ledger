@@ -26,11 +26,19 @@ window.PostmarkRecordFields = {
     return Vue.createApp({
       setup() {
         const draft = Vue.reactive({}), returnLocked = Vue.ref(false), invalid = Vue.reactive({});
+        const scope = Vue.ref('domestic'), editing = Vue.ref(false), postalNote = Vue.ref('');
+        let nameEdited = false, postalRequest = 0;
         function reset(row) {
+          postalRequest++;
+          editing.value = !!row;
+          scope.value = row ? 'existing' : 'domestic';
+          nameEdited = !!row;
+          postalNote.value = '';
           for (const group of groups) for (const field of group.fields) {
             draft[field.name] = row?.[field.name] || '';
             invalid[field.name] = false;
           }
+          if (!row && !postcard) draft.recipient_name = '工作人员';
           returnLocked.value = !postcard && !!row;
           document.querySelectorAll('#editorFields [data-date]').forEach(el => el.setCustomValidity(''));
         }
@@ -43,18 +51,22 @@ window.PostmarkRecordFields = {
           invalid[field.name] = bad && (blur || invalid[field.name]);
           if (blur && parsed) draft[field.name] = parsed.date;
         }
-        return {groups, draft, fromLookup, returnLocked, invalid, reset, checkDate};
+        return {groups, draft, postcard, editing, scope, postalNote, changeScope, fieldEdited, lookupAddress, returnLocked, invalid, reset, checkDate};
       },
       template: `<fieldset v-for="group in groups" :key="group.title" class="editor-group">
         <legend>{{group.title}}</legend><div class="pm-fields">
-          <label v-for="field in group.fields" :key="field.name" :class="{'pm-wide':field.lines}">
+          <label v-if="!postcard && group === groups[0]"><span>寄递范围</span>
+            <select name="destination_scope" :value="scope" @change="changeScope($event.target.value)">
+              <option v-if="editing" value="existing">沿用原资料</option><option value="domestic">国内</option><option value="international">国际</option>
+            </select></label><label v-for="field in group.fields" :key="field.name" :class="{'pm-wide':field.lines}">
             <span>{{field.label}}<span v-if="field.required" class="field-required" aria-hidden="true"> *</span></span>
-            <textarea @input="fromLookup.delete(field.name)" v-if="field.lines" v-model="draft[field.name]" :name="field.name" :rows="field.lines" :maxlength="field.max"></textarea>
+            <textarea @input="fieldEdited(field.name)" @blur="field.name === 'address' && lookupAddress()" v-if="field.lines" v-model="draft[field.name]" :name="field.name" :rows="field.lines" :maxlength="field.max"></textarea>
             <input v-else v-model="draft[field.name]" :name="field.name" :type="field.type || 'text'" :maxlength="field.max"
               :required="field.required" :readonly="field.name === 'returned_date' && returnLocked"
               :inputmode="field.date ? 'numeric' : null" :data-date="field.date ? '' : null" :placeholder="field.date ? 'YYYYMMDD' : null"
               :aria-invalid="invalid[field.name] || null" :aria-describedby="invalid[field.name] ? field.name+'-error' : null"
-              @input="fromLookup.delete(field.name); checkDate($event, field)" @blur="checkDate($event, field, true)">
+              @input="fieldEdited(field.name); checkDate($event, field)" @blur="checkDate($event, field, true)">
+            <small v-if="field.name === 'postal_code' && postalNote" role="status">{{postalNote}}</small>
             <small v-if="invalid[field.name]" :id="field.name+'-error'" class="field-error">请填写有效日期，例如 20261117。</small>
           </label></div></fieldset>`
     }).mount('#editorFields');

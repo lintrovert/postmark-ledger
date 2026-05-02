@@ -194,7 +194,7 @@
       if (state.ownerStatus === 'failed') errors.push(state.ownerError);
     }
     for (const card of state.labels) {
-      const result = envelope.create(card, measure); envelopePages.push(result.page.cloneNode(true));
+      const result = envelope.create(card, measure, state.test); envelopePages.push(result.page.cloneNode(true));
       if (result.error) errors.push(result.error);
       for (let i = 0; i < options.copies; i++) pages.push(result.page.cloneNode(true));
     }
@@ -206,7 +206,7 @@
     if (!errors.length && !waitingForOwner) { root.replaceChildren(...pages); ready = true; byId('labelPrint').disabled = false; }
     else if (!waitingForOwner) byId('labelError').textContent = errors.slice(0, 3).join('\n');
     preview();
-    if(envelope.hasQr()&&!errors.length&&state.labels.some(card=>['127.0.0.1','localhost','[::1]'].includes(new URL(QslQr.url(card)).hostname)))byId('labelWarning').textContent=QslI18n.t('当前签收地址为本机地址，外部收件人无法访问。');
+    if(!state.test&&envelope.hasQr()&&!errors.length&&state.labels.some(card=>['127.0.0.1','localhost','[::1]'].includes(new URL(QslQr.url(card)).hostname)))byId('labelWarning').textContent=QslI18n.t('当前签收地址为本机地址，外部收件人无法访问。');
     try { envelope.save(); } catch {}
   }
   async function openLabels(cards, test = false) {
@@ -215,7 +215,7 @@
     stopMailWatch();mailPanelUsed=false;byId('labelNotificationStatus').textContent='';byId('labelMailError').textContent='';
     state.labels = cards; state.labelIndex = 0; state.test = test;
     media = 'label'; envelope.clear(); envelopePages = [];
-    for (const button of document.querySelectorAll('[data-print-media]')) { button.disabled = test; button.setAttribute('aria-pressed', String(button.dataset.printMedia === media)); }
+    for (const button of document.querySelectorAll('[data-print-media]')) { button.setAttribute('aria-pressed', String(button.dataset.printMedia === media)); }
     byId('labelPrint').lastChild.textContent = '打印标签';
     state.labelGeneration++; ownerController?.abort(); state.ownerStatus = 'idle'; state.ownerAddress = ''; state.ownerError = ''; state.mode = 'qr';
     byId('labelType').value = 'qr'; byId('labelType').disabled = test; byId('labelIncludeReturn').checked = false;
@@ -229,14 +229,14 @@
   function calibrate() {
     const now = new Date(), pad = n => String(n).padStart(2, '0');
     const created = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    openLabels([{id: 'test', call_sign: QslI18n.t('打印测试'), record_no: 'TEST-PRINT-0001', created_at: created}], true);
+    openLabels([{id: 'test', call_sign: QslI18n.t('打印测试'), record_no: 'TEST-PRINT-0001', address: '示例路 1 号（信封校准）', postal_code: '330000', return_address: '校准寄件人 · 示例路 2 号', created_at: created}], true);
   };
   byId('labelClose').onclick = () => { invalidate(); dialog.close(); };
   dialog.addEventListener('close', () => { stopMailWatch();state.labelGeneration++; ownerController?.abort(); invalidate(); envelope.clear(); envelopePages = []; state.labels = []; state.test = false; state.ownerAddress = ''; state.ownerStatus = 'idle'; });
   for (const button of document.querySelectorAll('[data-print-media]')) button.onclick = () => {
     media = button.dataset.printMedia; state.labelIndex = 0;
     for (const tab of document.querySelectorAll('[data-print-media]')) tab.setAttribute('aria-pressed', String(tab === button));
-    byId('labelTitle').textContent = media === 'envelope' ? '信封打印' : state.mode === 'address' ? '地址标签' : '二维码标签';
+    byId('labelTitle').textContent = state.test ? (media === 'envelope' ? '打印校准信封' : QslI18n.t('打印校准标签')) : media === 'envelope' ? '信封打印' : state.mode === 'address' ? '地址标签' : '二维码标签';
     byId('labelPrint').lastChild.textContent = media === 'envelope' ? '打印信封' : '打印标签'; build();
   };
   byId('labelType').onchange = () => {

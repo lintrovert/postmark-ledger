@@ -1,17 +1,28 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/postmark-mode.php';
+require_once __DIR__.'/postmark-postcodes.php';
 class PostmarkConflict extends RuntimeException {}
 function postmark_date($value): ?string {
     if($value===null||$value==='')return null;
     if(!is_string($value)||!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D',$value))throw new InvalidArgumentException('日期须为 YYYY-MM-DD。');
     $date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);if(!$date||$date->format('Y-m-d')!==$value||$value<'1900-01-01')throw new InvalidArgumentException('日期无效。');return $value;
 }
-function postmark_input(array $input): array {
+function postmark_input(array $input, ?array $previous = null): array {
     $kind=$input['record_kind']??'postmark';if(!in_array($kind,['postmark','postcard'],true))throw new InvalidArgumentException('记录类型无效。');$out=['record_kind'=>$kind];
     foreach(['institution_name'=>160,'recipient_name'=>128,'postal_code'=>20,'address'=>2000,'requested_postmark'=>255,'postcard_subject'=>255,'tracking_number'=>128,'return_tracking_number'=>128,'return_address'=>2000,'notification_email'=>254,'notes'=>4000] as $key=>$max){$value=$input[$key]??'';if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('字段无效或过长：'.$key);$out[$key]=trim($value);}
     if($out['institution_name']==='')throw new InvalidArgumentException($kind==='postmark'?'请填写邮局或机构名称。':'请填写明信片收件人或收件机构。');
-    if($kind==='postmark')$out['notification_email']='';
+    if ($kind === 'postmark') {
+        $out['notification_email'] = '';
+        $scope = $input['destination_scope'] ?? '';
+        if (!array_key_exists('recipient_name', $input)) {
+            $out['recipient_name'] = $previous['recipient_name'] ?? ($scope === 'domestic' ? '工作人员' : '');
+        }
+        $addressEdited = $previous && $scope === 'existing' && $previous['address'] !== $out['address'];
+        if ($out['postal_code'] === '' && ($scope === 'domestic' || $addressEdited)) {
+            $out['postal_code'] = postmark_address_postcode($out['address'])['postal_code'];
+        }
+    }
     if($out['notification_email']!==''&&!filter_var($out['notification_email'],FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('通知邮箱格式无效。');
     foreach(['postmark_date','sent_date','delivered_date','returned_date'] as $key)$out[$key]=postmark_date($input[$key]??null);
     if($kind==='postmark'&&$out['delivered_date']!==null)throw new InvalidArgumentException('求戳信不使用对方扫码签收，请登记自己的回收日期。');

@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邮局地址簿</title>
+<script src="/assets/appearance.js"></script><script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen">
+<script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js?v=20261202-live-locale"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script defer src="/assets/site.js"></script><script src="/assets/postmark-ui.js"></script><script defer src="/assets/downloaded-areas.js?v=20261202-live-locale"></script><script defer src="/assets/address-book.js?v=20261202-live-locale"></script></head>
+<body><header class="app-header" data-heading="邮局地址簿"></header><main id="directoryApp" data-i18n-skip class="pm-layout workflow-layout" v-cloak>
+  <page-cover></page-cover>
+
+<section class="work-panel directory-panel">
+<div class="catalog-heading"><h2>{{t('查找网点')}}</h2><span>{{t('已收录 {0} 个',[count])}}</span></div>
+<downloaded-areas :scope="scope" :revision="coverageRevision" @choose="chooseScope">
+</downloaded-areas>
+<form class="catalog-search" @submit.prevent="search(1)"><label><span class="catalog-sr">{{t('查找网点')}}</span><input type="search" v-model="term" maxlength="200" :placeholder="t('输入地区、网点名称、路名或邮编')"></label><button type="submit">搜索</button></form>
+<p role="status" class="catalog-feedback">{{t(searchNote) || (matched ? t('找到 {0} 个网点',[matched]) : '')}}</p>
+<ul v-if="rows.length" class="catalog-list"><li v-for="row in rows" :key="row.id">
+<div class="office-entry"><strong>{{row.name}}</strong><small v-if="row.edited">{{t('已人工修订')}}</small><p>{{row.address || row.region}}</p></div>
+<span class="office-postal"><small>{{t('邮编')}}</small> {{row.postal_code || t('待补充')}}</span>
+<div class="office-actions"><template v-if="!demo"><a :href="'stamp-atlas?office='+encodeURIComponent(row.id)">录入邮戳</a><a :href="'workdesk?view=presets&office='+encodeURIComponent(row.id)">{{t('收藏')}}</a><a :href="'workdesk?view=history&office='+encodeURIComponent(row.id)">{{t('寄送记录')}}</a></template><button v-if="info.can_manage" type="button" @click="edit(row)" :disabled="!!draft">{{t('修改地址')}}</button></div></li></ul>
+<p v-else-if="!loading && !searchNote">{{t(count ? '未找到符合条件的网点。' : '名录尚未收录网点。')}}</p>
+<catalog-pager :page="page" :total="matched" :busy="loading" @turn="search"></catalog-pager>
+<form v-if="draft" class="editor-group" @submit.prevent="saveEdit('edit')"><h2>{{t('修订网点')}}</h2><div class="pm-fields"><label>{{t('网点名称')}}<input ref="editName" required maxlength="160" v-model="draft.name"></label><label>{{t('邮编')}}<input inputmode="numeric" pattern="[0-9]{6}" maxlength="6" v-model="draft.postal_code"></label><label class="pm-wide">{{t('收件地址')}}<textarea required maxlength="2000" v-model="draft.address"></textarea></label></div>
+<div class="pm-toolbar"><button :disabled="busy">{{t('保存修订')}}</button><button type="button" @click="draft=null" :disabled="busy">{{t('取消')}}</button><button type="button" v-if="draft.edited" @click="saveEdit('restore')" :disabled="busy">{{t('恢复导入资料')}}</button></div></form><p v-if="message && noticeArea==='catalog'" class="inline-feedback" :data-error="noticeError" role="status">{{t(message,noticeArgs)}}</p></section>
+</main></body></html>

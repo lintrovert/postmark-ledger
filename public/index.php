@@ -15,6 +15,7 @@ if($path==='/'){
     header('Location: '.(is_file($project.'/backend/config.php')?'/letters':'/install'),true,302);exit;
 }
 $pages=['letters'=>'index','postcards'=>'postcards','shipments'=>'shipments','received'=>'received','account'=>'account','notifications'=>'notifications','platform'=>'platform','dispatch'=>'dispatch','my-pool'=>'my-pool','parcel'=>'parcel','return-parcel'=>'return-parcel','confirm'=>'confirm','recover'=>'recover','login'=>'login','register'=>'register','password-reset'=>'password-reset'];
+$pages['address-book']='address-book';
 if(isset($pages[substr($path,1)])){
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD'],true)){http_response_code(405);header('Allow: GET, HEAD');exit;}
     header('Content-Type: text/html; charset=utf-8');if($_SERVER['REQUEST_METHOD']!=='HEAD')readfile($project.'/frontend/'.$pages[substr($path,1)].'.html');exit;

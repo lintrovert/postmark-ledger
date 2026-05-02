@@ -50,7 +50,7 @@ window.QslEnvelope = (() => {
     }
     controls.Font.min='6'; controls.Font.max='48'; controls.Line.min='1'; controls.Line.max='3';
     const reset = document.createElement('button'); reset.type='button'; reset.className='icon-button'; reset.id='envelopeReset'; reset.title='重置当前尺寸布局'; reset.setAttribute('aria-label',reset.title);
-    const img=document.createElement('img'); img.src='vendor/lucide/refresh-cw.svg'; img.width=img.height=18; img.alt=''; reset.append(img); host.append(reset);
+    const img=document.createElement('img'); img.src='/assets/vendor/lucide/refresh-cw.svg'; img.width=img.height=18; img.alt=''; reset.append(img); host.append(reset);
     reset.onclick=()=>{const {width,height}=layout; layout=defaults(); layout.width=width;layout.height=height; arrange(); sync(); changed();};
     controls.Preset.onchange=()=>{if(controls.Preset.value!=='custom'){[layout.width,layout.height]=controls.Preset.value.split('x').map(Number);arrange();sync();}else controls.Width.disabled=controls.Height.disabled=false;changed();};
     function arrange() {
@@ -85,7 +85,7 @@ window.QslEnvelope = (() => {
       controls.Sender.checked=layout.sender;controls.Postal.checked=layout.postal;controls.PostalMode.value=layout.postalMode;controls.Pitch.value=layout.pitch; syncEditor();
     }
     function settings() { validate(layout); const copies=Number(controls.Copies.value); if(!Number.isInteger(copies)||copies<1||copies>20)throw Error('每封份数须为 1–20。');return {...layout,copies}; }
-    function create(item, container) {
+    function create(item, container, test = false) {
       const page=document.createElement('section'); page.className='qsl-print-label qsl-envelope';page.dataset.i18nSkip='';page.dataset.cardId=item.id;
       page.style.width=`${layout.width}mm`;page.style.height=`${layout.height}mm`;container.append(page);
       const problems=[];
@@ -111,11 +111,11 @@ window.QslEnvelope = (() => {
         const b=layout.blocks.qr, el=document.createElement('div');el.className='envelope-block envelope-qr';el.dataset.block='qr';
         el.style.cssText=`left:${b.x+layout.offsetX}mm;top:${b.y+layout.offsetY}mm;width:${b.width}mm;font-size:${b.font}pt;line-height:${b.line}`;
         try {
-          const url=QslQr.url(item), {svg,modules}=QslQr.create(url);
+          const url=test ? QslQr.calibrationValue : QslQr.url(item), {svg,modules}=QslQr.create(url);
           if(b.width<20||b.width>80||b.width/modules<.4)problems.push('二维码过小或尺寸无效，请使用 20–80 mm 边长并保证每模块至少 0.4 mm');
           svg.style.width=svg.style.height=`${b.width}mm`;svg.style.display='block';el.append(svg);page.dataset.url=url;
         } catch(error) { problems.push(error.message); }
-        const caption=document.createElement('div');caption.className='envelope-qr-caption';caption.textContent=`${item.record_no || ''}\n${item.created_at || ''}\n${item.record_kind==='postcard'?'收到请扫码签收':'本人回收后扫码登记'}`;
+        const caption=document.createElement('div');caption.className='envelope-qr-caption';caption.textContent=`${item.record_no || ''}\n${item.created_at || ''}\n${test?'仅供打印校准':item.record_kind==='postcard'?'收到请扫码签收':'本人回收后扫码登记'}`;
         el.append(caption);page.append(el);
       }
       const bounds=page.getBoundingClientRect();

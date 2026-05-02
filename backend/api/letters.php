@@ -32,7 +32,7 @@ try{
         $s=$pdo->prepare("SELECT COUNT(*) FROM postmark_pool_notices n JOIN postmark_pool_members m ON m.id=n.member_id WHERE m.letter_id=? AND n.status='sending'");$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('拼车通知仍在发送，请核查状态后再删除。');
         pool_forget_shares($pdo,(int)$id);$pdo->prepare('DELETE FROM postmark_letters WHERE id=?')->execute([$id]);$pdo->commit();json_response(['data'=>['deleted'=>true]]);
     }
-    $data=postmark_input($input);
+    $data=postmark_input($input, $old ?? null);
     if($method==='PUT'&&$data['record_kind']!==$old['record_kind'])throw new InvalidArgumentException('已有记录类型不可改变，以免二维码用途变化。');
     if($method==='PUT'&&$old['record_kind']==='postmark'&&pool_read($pdo,(int)$id)['locked']&&$data['returned_date']!==$old['returned_date'])throw new PostmarkConflict('已安排拼车通知，不能更改通知中的回收日期。');
     if($method==='POST'){
