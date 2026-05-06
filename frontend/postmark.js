@@ -1,11 +1,27 @@
 (() => {
  const {api,node,image}=PostmarkUI,$=id=>document.getElementById(id),kind=document.querySelector('[data-kind]').dataset.kind;
  const form=$('letterForm'),dialog=$('editor');let current=null,dirty=false,busy=false,urls=[],imageVersion=0;
+ let opener=null;
+ const scrollArea=dialog.querySelector('.editor-scroll');
+ function editorMessage(text,state='error'){
+  $('editorStatus').dataset.state=state;
+  $('editorStatus').textContent=text;
+ }
+ function fitViewport(){
+  const viewport=window.visualViewport;
+  if(!viewport || !dialog.open)return;
+  dialog.style.setProperty('--editor-height',viewport.height+'px');
+  dialog.style.setProperty('--editor-top',viewport.offsetTop+'px');
+ }
  const list = PostmarkRecordList.mount(kind, open);
- const fields = PostmarkRecordFields.mount(kind, () => { dirty=true; });
+ function markEdited(){
+  dirty=true;
+  if(['validation','success'].includes($('editorStatus').dataset.state))editorMessage('');
+ }
+ const fields = PostmarkRecordFields.mount(kind,markEdited);
  window.PostmarkLetterDirty=()=>dirty;window.PostmarkOpenPackage=async token=>{
-  if(dirty||window.PostmarkPool?.dirty){$('editorStatus').textContent='请先保存修改，再打开扫描到的总包。';return;}
-  try{const row=await api('letters?token='+encodeURIComponent(token));if(row.record_kind!==kind)throw Error('此总包不属于当前记录类型。');if(dirty||window.PostmarkPool?.dirty)throw Error('请先保存修改，再打开总包。');window.PostmarkPool?.queuePackage(token);open(row);}catch(error){$('editorStatus').textContent=error.message;}
+  if(dirty||window.PostmarkPool?.dirty){editorMessage('请先保存修改，再打开扫描到的总包。');return;}
+  try{const row=await api('letters?token='+encodeURIComponent(token));if(row.record_kind!==kind)throw Error('此总包不属于当前记录类型。');if(dirty||window.PostmarkPool?.dirty)throw Error('请先保存修改，再打开总包。');window.PostmarkPool?.queuePackage(token);open(row);}catch(error){editorMessage(error.message);}
  };
  document.addEventListener('pool-package-scan',event=>window.PostmarkOpenPackage(event.detail));
  document.addEventListener('pool-saved',e=>{if(current?.id!==e.detail.id)return;current={...current,...e.detail};fields.returnLocked=!!e.detail.has_units;if(!dirty)for(const name of ['returned_date','sent_date'])if(form.elements[name])fields.draft[name]=current[name]||'';void load();});
@@ -35,21 +51,43 @@
    $('qrLink').href=QslQr.url(row);$('qrLink').textContent=kind==='postcard'?'打开签收页面':'打开总包信息';$('visitorMessage').textContent=row.visitor_message?'收件人留言：'+row.visitor_message:'';loadImages();
   }
   if(kind==='postmark')window.PostmarkPool?.open(row);
-  if(!dialog.open)dialog.showModal();
+  if(!dialog.open){
+   opener=document.activeElement;
+   dialog.showModal();scrollArea.scrollTop=0;fitViewport();
+   window.visualViewport?.addEventListener('resize',fitViewport);
+   window.visualViewport?.addEventListener('scroll',fitViewport);
+  }
  }
- function close(){if(busy||window.PostmarkPool?.busy)return;if((dirty||window.PostmarkPool?.dirty)&&!confirm('放弃尚未保存的修改？'))return;dialog.close();clearImages();window.PostmarkPool?.close();}
- $('closeEditor').onclick=close;dialog.addEventListener('cancel',e=>{e.preventDefault();close();});form.addEventListener('input',()=>{dirty=true;});
+ function dismiss(){
+  dirty=false;fields.reset(null);clearImages();window.PostmarkPool?.close();
+  window.visualViewport?.removeEventListener('resize',fitViewport);
+  window.visualViewport?.removeEventListener('scroll',fitViewport);
+  dialog.close();
+  const target=opener?.isConnected && opener!==document.body ? opener :
+   [...document.querySelectorAll('#records [data-edit-record]')].find(button=>button.dataset.editRecord===String(current?.id)) || $('newLetter');
+  target.focus({preventScroll:true});
+ }
+ function close(){if(busy||window.PostmarkPool?.busy)return;if((dirty||window.PostmarkPool?.dirty)&&!confirm('放弃尚未保存的修改？'))return;dismiss();}
+ $('closeEditor').onclick=close;dialog.addEventListener('cancel',e=>{e.preventDefault();close();});form.addEventListener('input',markEdited);
  window.addEventListener('beforeunload',e=>{if(dirty||window.PostmarkPool?.dirty){e.preventDefault();e.returnValue='';}});
  form.onsubmit=async e=>{
-  e.preventDefault();if(busy||window.PostmarkPool?.busy)return;if(window.PostmarkPool?.dirty){$('editorStatus').textContent='请先保存下方明细，再保存信件资料。';return;}const data=Object.fromEntries(new FormData(form));data.record_kind=kind;
+  e.preventDefault();if(busy||window.PostmarkPool?.busy)return;if(window.PostmarkPool?.dirty){editorMessage('请先保存明细，再保存信件资料。');return;}
+  const first=fields.firstInvalid();
+  if(first){
+   editorMessage('请检查标出的字段。','validation');
+   await Vue.nextTick();
+   const input=form.elements[first];input.focus({preventScroll:true});
+   input.closest('label').scrollIntoView({block:'center'});return;
+  }
+  const data=Object.fromEntries(new FormData(form));data.record_kind=kind;
   form.querySelectorAll('[data-date]').forEach(el=>{data[el.name]=el.value?PostmarkDateTime.parse(el.value,true)?.date:null;});if(current)data.revision=current.revision;
-  busy=true;$('editorFields').disabled=true;$('saveLetter').disabled=true;$('editorStatus').textContent='正在保存…';
-  try{const saved=await api('letters'+(current?'?id='+current.id:''),{method:current?'PUT':'POST',body:JSON.stringify(data)});dirty=false;open(saved);$('editorStatus').textContent='已保存';await load();}
-  catch(error){$('editorStatus').textContent=error.message;}finally{busy=false;$('editorFields').disabled=false;$('saveLetter').disabled=false;}
+  busy=true;$('editorFields').disabled=true;$('saveLetter').disabled=true;editorMessage('正在保存…','pending');
+  try{const saved=await api('letters'+(current?'?id='+current.id:''),{method:current?'PUT':'POST',body:JSON.stringify(data)});dirty=false;open(saved);editorMessage('已保存','success');await load();}
+  catch(error){editorMessage(error.message);}finally{busy=false;$('editorFields').disabled=false;$('saveLetter').disabled=false;}
  };
  $('deleteLetter').onclick=async()=>{
   if(busy||window.PostmarkPool?.busy||!current||!confirm('删除此记录及关联图片？此操作不可撤销。'))return;busy=true;
-  try{await api('letters?id='+current.id,{method:'DELETE',body:JSON.stringify({revision:current.revision})});dirty=false;dialog.close();clearImages();await load();}catch(e){$('editorStatus').textContent=e.message;}finally{busy=false;}
+  try{await api('letters?id='+current.id,{method:'DELETE',body:JSON.stringify({revision:current.revision})});await load();dismiss();}catch(e){editorMessage(e.message);}finally{busy=false;}
  };
  $('imageForm').onsubmit=async e=>{
   e.preventDefault();if(!current||busy)return;const file=$('imageFile').files[0];if(!file)return;if(file.size>8*1024*1024){$('imageStatus').textContent='图片不得超过 8MB。';return;}

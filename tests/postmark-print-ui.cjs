@@ -8,7 +8,10 @@ try{for(const width of [1440,320]){
  let fail=false,missing=false;
  await page.route('**/api/**',async route=>{const req=route.request(),url=new URL(req.url()),name=url.pathname.split('/').pop();let data={};
   if(name==='site')data={product:'postmark',account_login:true,permissions:{cards:true,notifications:true,address:true}};
-  else if(name==='letters'){
+  else if(name==='return-print'){
+   assert.equal(req.method(),'GET');assert.equal(url.searchParams.get('batch_id'),'73');
+   data={cards:[{...rows[0],id:73,record_kind:'return',return_batch:true,record_no:'RT-20261119-82AB07D1',address:'测试路 73 号',call_sign:'甲',public_token:'c'.repeat(32)}],mail_enabled:false};
+  }else if(name==='letters'){
    assert.equal(req.method(),'GET','printing must not update sent dates');reads.push(url.search);
    const ids=url.searchParams.get('ids')?.split(',').map(Number),q=url.searchParams.get('q')||'',status=url.searchParams.get('status'),from=url.searchParams.get('from'),to=url.searchParams.get('to'),incoming=url.searchParams.get('incoming');
    if(fail||(ids&&missing)){await route.fulfill({status:ids?409:503,json:{error:ids?'部分记录已删除，请刷新。':'打印列表读取失败。'}});return;}
@@ -59,6 +62,14 @@ try{for(const width of [1440,320]){
  // A deep link targets an old record outside the default first page.
  await page.goto('http://127.0.0.1:8090/shipments?card=1');await labelsReady();assert.equal(await page.locator('#labelPrintRoot .qsl-print-label').count(),1);assert.match(await page.locator('#labelPrintRoot').textContent(),/PRINT-1\b/);checks++;
  await page.locator('#labelClose').click();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(os.tmpdir(),'postmark-print-page-'+width+'.png')});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));checks++;
+ const beforeParcel=writes.length;
+ await page.goto('http://127.0.0.1:8090/shipments?batch=73');await labelsReady();
+ assert.equal(await page.locator('#labelType').inputValue(),'parcel');
+ assert.equal(await page.locator('#labelPrintRoot .qsl-print-label').count(),2);
+ assert.match(await page.locator('#labelPrintRoot [data-url]').getAttribute('data-url'),/return-parcel\?token=c{32}/);
+ await page.locator('#labelNext').click();assert.match(await page.locator('#labelPreview').innerText(),/测试路 73 号/);
+ await page.locator('#labelPrint').click();await page.waitForFunction(()=>window.printCalls===1);
+ assert.equal(writes.length,beforeParcel);checks+=5;
  assert.deepEqual(errors,[]);checks++;await page.close();
 }console.log('PASS: '+checks+' print pagination UI checks; cross-page selection, fresh previews, full CSV, freeze/mail boundaries, deep links, stale searches, failures and mobile. No real mail or printing.');}
 finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

@@ -8,7 +8,14 @@ try{
     $identity=pool_claim();if(!$identity)json_response(['error'=>'请先验证参与邮箱。'],403);
     $result=unit_actor_context($input,function(PDO $pdo,string $actor,string $owner)use($input,$identity){
         $token=$input['token']??'';if(!is_string($token)||!preg_match('/^[a-f0-9]{32}$/D',$token))throw new InvalidArgumentException('二维码无效。');$batch=($input['batch']??false)===true;
-        if($batch){$s=$pdo->prepare("SELECT id FROM postmark_dispatch_batches WHERE public_token=? AND participant_id=? AND status='sent'");$s->execute([$token,$identity]);$batchId=$s->fetchColumn();if(!$batchId)throw new InvalidArgumentException('此总包不属于您或尚未寄出。');$s=$pdo->prepare('SELECT u.id,u.letter_id FROM postmark_units u JOIN postmark_dispatch_entries e ON e.unit_id=u.id WHERE e.batch_id=? ORDER BY u.letter_id,u.id');$s->execute([$batchId]);}
+        if($batch){
+            $s=$pdo->prepare("SELECT id,batch_no FROM postmark_dispatch_batches WHERE public_token=? AND participant_id=? AND status='sent'");
+            $s->execute([$token,$identity]);$parcel=$s->fetch();
+            if(!$parcel)throw new InvalidArgumentException('此总包不属于您或尚未寄出。');
+            if(array_key_exists('expected_batch_no',$input) && $input['expected_batch_no']!==$parcel['batch_no'])throw new InvalidArgumentException('总包不匹配，请扫描所选批次的二维码。');
+            $batchId=(int)$parcel['id'];
+            $s=$pdo->prepare('SELECT u.id,u.letter_id FROM postmark_units u JOIN postmark_dispatch_entries e ON e.unit_id=u.id WHERE e.batch_id=? ORDER BY u.letter_id,u.id');$s->execute([$batchId]);
+        }
         else{$s=$pdo->prepare('SELECT u.id,u.letter_id FROM postmark_units u JOIN postmark_pool_members m ON m.id=u.member_id WHERE u.public_token=? AND m.participant_id=?');$s->execute([$token,$identity]);}
         $units=$s->fetchAll();if(!$units)throw new InvalidArgumentException('此件不属于您。');$pdo->beginTransaction();try{
             foreach(array_unique(array_column($units,'letter_id')) as $letterId)pool_letter($pdo,(int)$letterId,true);

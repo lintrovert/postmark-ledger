@@ -1,22 +1,77 @@
 <!doctype html>
 <html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>求戳信记录</title><script src="appearance.js"></script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="modern.css"><link rel="stylesheet" href="postmark.css">
-<script src="config.example.js"></script><script src="config.js"></script><script src="i18n-catalog.js"></script><script src="i18n.js"></script>
-<script src="site.js" defer></script><script src="date-time.js"></script><script src="postmark-ui.js"></script><script src="vendor/qrcode-generator/qrcode.js"></script><script src="qr.js"></script><script src="postmark.js" defer></script></head>
-<body><header class="app-header"><div><p data-site-name class="eyebrow">求戳信管理系统</p><h1>求戳信记录</h1></div><nav class="header-actions"></nav></header>
+<title>求戳信记录</title><script src="/assets/appearance.js"></script>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css">
+<script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
+<script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/vendor/qrcode-generator/qrcode.js"></script><script src="/assets/qr.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/unit-events-ui.js"></script><script src="/assets/pool-allocation.js" defer></script><script src="/assets/pool-editor.js" defer></script><script src="/assets/downloaded-areas.js" defer></script><script src="/assets/post-office-lookup.js" defer></script><script src="/assets/record-fields.js" defer></script><script src="/assets/record-list.js" defer></script><script src="/assets/postmark.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
+<body class="records-page"><header class="app-header" data-heading="求戳信记录"></header>
 <main class="pm-layout" data-kind="postmark">
-<div class="pm-toolbar"><label class="pm-search">搜索<input id="search" type="search"></label><label>状态<select id="statusFilter"><option value="">全部</option><option value="pending">待寄出</option><option value="sent">寄出在途</option><option value="returned">已回收</option></select></label>
-<button id="refresh" class="icon-button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button><button id="newLetter" class="primary-button">新增求戳信</button></div>
-<p id="pageStatus" role="status" aria-live="polite"></p><div class="pm-table-scroll"><table class="pm-table"><thead><tr><th>编号 / 邮局或机构</th><th>所求邮戳</th><th>状态</th><th>寄出日期</th><th>回收日期</th><th>操作</th></tr></thead><tbody id="records"></tbody></table></div><div id="pagination" class="pm-toolbar"></div>
-<dialog id="editor" class="pm-dialog"><form id="letterForm"><div class="pm-dialog-heading"><h2 id="editorTitle"></h2><button type="button" id="closeEditor" class="icon-button" aria-label="关闭" title="关闭"><img src="vendor/lucide/navigation/X.svg" width="20" height="20" alt=""></button></div>
-<fieldset id="editorFields" class="pm-fields">
-<label>邮局 / 集邮机构<input name="institution_name" type="text" maxlength="160" required></label>
-<label>所求邮戳<input name="requested_postmark" type="text" maxlength="255" ></label>
-<label>收件姓名<input name="recipient_name" type="text" maxlength="128" ></label><label>邮政编码<input name="postal_code" type="text" maxlength="20" ></label>
-<label class="pm-wide">收件地址<textarea name="address" rows="3" maxlength="2000"></textarea></label><label>所求邮戳日期<input name="postmark_date" type="text" inputmode="numeric" maxlength="10" data-date placeholder="YYYYMMDD" ></label><label>寄出日期<input name="sent_date" type="text" inputmode="numeric" maxlength="10" data-date placeholder="YYYYMMDD" ></label><label>回收日期<input name="returned_date" type="text" inputmode="numeric" maxlength="10" data-date placeholder="YYYYMMDD" ></label>
-<label>寄出邮件单号<input name="tracking_number" type="text" maxlength="128" ></label><label>回邮单号<input name="return_tracking_number" type="text" maxlength="128" ></label>
-<label>通知邮箱（选填）<input name="notification_email" type="email" maxlength="254" ></label><label class="pm-wide">单独回邮地址（留空使用账号默认地址）<textarea name="return_address" rows="3" maxlength="2000"></textarea></label><label class="pm-wide">备注<textarea name="notes" rows="3" maxlength="4000"></textarea></label>
-</fieldset><p id="editorStatus" role="status"></p><div class="pm-toolbar"><button id="saveLetter" class="primary-button" type="submit">保存</button><button id="deleteLetter" type="button" class="text-button">删除记录</button><a id="printLetter" href="shipments.html">寄送与打印</a></div></form>
-<section id="savedDetails" hidden><div class="pm-qr-row"><div id="recordQr"></div><div><strong id="qrPurpose"></strong><p><a id="qrLink"></a></p><p id="visitorMessage"></p></div></div><h3>回收信封 / 邮戳图片</h3><form id="imageForm" class="pm-toolbar"><label>图片<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp" required></label><button id="uploadImage" type="submit">上传图片</button></form><p id="imageStatus" role="status"></p><div id="recordImages" class="pm-images"></div></section></dialog>
+<section id="recordList"></section>
+<dialog id="editor" class="pm-dialog record-editor" aria-labelledby="editorTitle"><div class="pm-dialog-heading"><h2 id="editorTitle" tabindex="-1" autofocus></h2><button type="button" id="closeEditor" class="icon-button" aria-label="关闭" title="关闭"><img src="/assets/vendor/lucide/navigation/X.svg" width="20" height="20" alt=""></button></div>
+<div class="editor-scroll"><nav id="poolShortcuts" class="pool-shortcuts" aria-label="跳到求戳信明细" hidden>
+<button type="button" data-section="poolItemSection">逐件明细</button><button type="button" data-section="poolMemberSection">参与人分配</button><button type="button" data-section="poolScanSection">扫码核收</button></nav><form id="letterForm" novalidate><fieldset id="editorFields"></fieldset></form>
+
+<section id="poolEditor" hidden><h3>逐件明细与参与人</h3><p id="poolStatus" role="status" aria-live="polite"></p><div id="poolBody">
+<p id="poolLockHint"></p>
+<div id="poolContents" v-cloak>
+<details id="poolItemSection" class="pool-section"><summary>逐件明细 <small>{{items.length}} 种 · {{total}} 件</small></summary>
+<fieldset :disabled="locked" class="pool-section-content" @input="edited" @change="edited">
+  <div class="pool-add-row"><label>载体<select v-model="preset" @input.stop @change.stop><option>戳卡</option><option>明信片</option><option>信封</option><option>自定义</option></select></label>
+    <button id="poolAddItem" type="button" class="text-button" @click="addItem" :disabled="items.length>=50">添加明细</button></div>
+  <p v-if="!items.length" class="pool-empty">暂无载体明细</p>
+  <div id="poolItems"><article class="pool-draft-card" v-for="(item,i) in items" :key="item.key">
+    <header><h4>{{itemLabel(item)}}</h4><button type="button" class="text-button" @click="removeItem(i)" :aria-label="'删除明细 '+itemLabel(item)">删除</button></header>
+    <div class="pm-fields"><label>戳名<input v-model="item.stamp_name" maxlength="160" required :disabled="!!item.id"></label>
+    <label>戳号（单戳留空）<input v-model="item.stamp_number" maxlength="32" :disabled="!!item.id"></label>
+    <label>载体类型<input v-model="item.name" @input="checkMode(item,$event.target.value)" maxlength="32" required :disabled="!!item.id"></label>
+    <label>寄送方式<select v-model="item.mailing_mode" :disabled="!!item.id"><option value="enclosed">套寄</option><option value="direct" :disabled="!directCarrier(item.name)">实寄</option></select></label>
+    <label>总件数<input type="number" v-model.number="item.quantity" inputmode="numeric" min="1" max="1000" required></label></div>
+    <p :class="{'field-error':remaining[i]<0}">已分配 {{assigned[i]}} 件 · {{balance(i)}}</p>
+  </article></div>
+</fieldset></details>
+<details id="poolMemberSection" class="pool-section"><summary>参与人分配 <small>{{members.length}} 人</small></summary>
+<fieldset class="pool-section-content" :disabled="locked" @input="edited" @change="edited">
+  <button id="poolAddMember" type="button" class="text-button" @click="addMember" :disabled="members.length>=100">添加参与人</button>
+  <p v-if="!members.length" class="pool-empty">尚未分配，剩余件数归自留。</p>
+  <div id="poolMembers"><article class="pool-draft-card" v-for="(member,m) in members" :key="member.key">
+    <header><h4>{{member.display_name || '新参与人'}}</h4><button type="button" class="text-button" @click="removeMember(m)" :aria-label="'移除参与人 '+member.display_name">移除</button></header>
+    <div class="pm-fields"><label>参与人姓名<input v-model="member.display_name" maxlength="128" required></label>
+    <label>邮箱<input type="email" v-model="member.email" maxlength="254" required></label>
+    <label class="pm-wide">回信地址<textarea v-model="member.return_address" rows="2" maxlength="2000" required></textarea></label></div>
+    <small>{{member.user_id || '保存后按邮箱生成用户 ID'}}</small>
+    <p v-if="!items.length">先添加载体明细，再分配件数。</p>
+    <p v-if="checked && !member.quantities.some(n=>n>0)" class="field-error pool-member-error" role="alert" tabindex="-1">请至少为这位参与人分配一件。</p>
+    <div class="pool-quantity" v-for="(item,i) in items" :key="item.key">
+      <div><label :for="'allocation-'+member.key+'-'+item.key">{{itemLabel(item)}}</label><small :class="{'field-error':remaining[i]<0}" :id="'balance-'+member.key+'-'+item.key">{{balance(i)}}</small></div>
+      <div class="pool-stepper">
+        <button type="button" :aria-label="'减少 '+itemLabel(item)" :disabled="!(member.quantities[i]>0)" @click="adjust(member,i,-1)">−</button>
+        <input :id="'allocation-'+member.key+'-'+item.key" type="number" inputmode="numeric" v-model.number="member.quantities[i]" min="0" :max="Math.max(0,(Number(member.quantities[i])||0)+remaining[i])" :aria-describedby="'balance-'+member.key+'-'+item.key">
+        <button type="button" :aria-label="'增加 '+itemLabel(item)" :disabled="remaining[i]<1" @click="adjust(member,i,1)">＋</button>
+      </div>
+      <button type="button" class="text-button pool-fill" :disabled="remaining[i]<1" @click="adjust(member,i,remaining[i])">分配余量</button>
+    </div>
+  </article></div>
+</fieldset></details></div>
+<details id="poolSettingsSection" class="pool-section"><summary>编码、回寄与公开信息</summary><div class="pool-section-content"><div class="pm-fields"><label>编码日期<input id="poolCodeDate" data-date inputmode="numeric" maxlength="10" placeholder="YYYYMMDD"></label><label>邮戳类型<input id="poolStampType" maxlength="32" placeholder="纪念／风景／日戳"></label><label>预计寄回日期<input id="poolExpected" data-date inputmode="numeric" maxlength="10" placeholder="YYYYMMDD"></label></div>
+<h4>公开扫码信息</h4><p>扫码页展示求戳机构地址、邮戳资料与寄出日期。以下寄出者联系方式由您决定是否公开；留空的项目不展示。</p><label class="checkbox-label"><input id="poolContactEnabled" type="checkbox">公开下列已填写的联系方式</label><div class="pm-fields"><label>微信号<input id="poolWechat" maxlength="128"></label><label>手机号<input id="poolPhone" maxlength="64"></label><label class="pm-wide">联系地址<textarea id="poolContactAddress" maxlength="2000" rows="2"></textarea></label></div>
+</div></details>
+<div class="pm-toolbar"><button id="poolSave" type="button" class="primary-button">保存明细与设置</button><button id="poolReload" type="button">重新读取</button><a id="poolPrintUnits">打印逐件编码</a><a href="dispatch">分类与寄出</a></div>
+<details id="poolScanSection" class="pool-section"><summary>扫码核收 <span class="pool-camera-state">连续扫码中</span><small id="poolScanCount"></small></summary>
+<div class="pool-section-content">
+  <form id="poolScanForm" class="pool-scan-form"><label>完整编码或二维码链接<input id="poolScanCode" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" required></label>
+    <button type="submit" class="text-button">扫描并核收</button></form>
+  <div class="pm-toolbar pool-camera-controls"><button id="poolCamera" type="button">启动连续扫码</button><button id="poolStopScan" type="button">停止扫码</button></div>
+  <video id="poolVideo" data-scanner hidden playsinline muted></video>
+  <details class="pool-scan-help"><summary>核收说明</summary><p>直接扫单件会连续核收。扫总包会停止扫码、登记总包妥收并打开清单，初始全不选。勾选或连续扫码选件后统一确认。实寄件由参与人签收。</p></details>
+  <p id="poolFailedReceipts" role="status" class="pm-missing" hidden></p>
+  <p id="poolReceiptStatus" role="status"></p><button id="poolOpenPackage" type="button">打开本总包核收清单</button>
+  <p id="poolSelectionCount" role="status"></p><button id="poolConfirmSelection" type="button" class="primary-button" hidden>确认所选件已收到</button>
+  <div id="poolUnits"></div><button id="poolFinish" type="button">结束整封核收</button>
+</div></details>
+<details id="poolNoticeSection" class="pool-section"><summary>参与人通知与留言</summary><div class="pool-section-content"><p>仅发给参与人，不向求戳机构发信。先结束整封核收、保存预计寄回日期，再预览并确认。缺失件会在通知中列出。</p><button id="poolPreviewButton" type="button">预览参与人通知</button><div id="poolPreview"></div><button id="poolConfirm" type="button" class="primary-button" hidden>确认并通知参与人</button><div id="poolNotices"></div>
+<h4>扫码留言</h4><div id="poolMessages"></div></div></details></div></section>
+<section id="savedDetails" hidden><div class="pm-qr-row"><div id="recordQr"></div><div><strong id="qrPurpose"></strong><p><a id="qrLink"></a></p><p id="visitorMessage"></p></div></div><h3>回收信封 / 邮戳图片</h3><form id="imageForm" class="pm-toolbar"><label>图片<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp" required></label><button id="uploadImage" type="submit">上传图片</button></form><p id="imageStatus" role="status"></p><div id="recordImages" class="pm-images"></div></section></div>
+<footer class="editor-actions"><p id="editorStatus" role="status" aria-live="polite"></p>
+<div class="editor-buttons"><button id="deleteLetter" type="button" class="text-button" hidden>删除记录</button><a id="printLetter" class="text-button" href="shipments" hidden>寄送与打印</a><button id="poolDraftSave" class="primary-button" type="button" hidden>保存明细</button><button id="saveLetter" form="letterForm" class="primary-button" type="submit">保存资料</button></div></footer></dialog>
 </main></body></html>

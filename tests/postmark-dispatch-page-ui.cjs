@@ -18,7 +18,7 @@ try{for(const width of [1440,320]){
     batches.push(units);data={id};
    }else{
     const view=url.searchParams.get('view'),person=url.searchParams.get('participant'),q=url.searchParams.get('q')||'',state=url.searchParams.get('state'),n=Number(url.searchParams.get('page')||1);reads.push(url.search);
-    if(view==='users')data=[rows[0],rows.at(-1)];
+    if(view==='users'||view==='ready_users'){const people=[rows[0],rows.at(-1)];const q=url.searchParams.get('q')||'';const matches=people.filter(person=>(person.email+' '+person.display_name).toLowerCase().includes(q.toLowerCase()));data={rows:matches,total:matches.length,page:1,pages:1};}
     else if(view==='unit')data=rows.find(r=>r.public_token===url.searchParams.get('token')||r.code===url.searchParams.get('code'));
     else if(view==='ready')data=rows.filter(r=>r.participant_id===person&&r.can_batch);
     else if(view==='batches'){
@@ -36,7 +36,7 @@ try{for(const width of [1440,320]){
  const loaded=()=>page.waitForFunction(()=>!document.querySelector('#dispatchRefresh').disabled);
  async function scan(value){await page.evaluate(()=>document.querySelector('#dispatchStatus').textContent='');await page.locator('#dispatchScanCode').fill(value);await page.locator('#dispatchScanForm button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('#dispatchStatus').textContent!=='');}
  const scanUnit=id=>scan('http://127.0.0.1:8090/parcel?token='+token(id)+'&unit=1');
- await page.goto('http://127.0.0.1:8090/dispatch');await loaded();
+ await page.goto('http://127.0.0.1:8090/dispatch');if(width===320)await page.getByRole('button',{name:'全部实物',exact:true}).click();await loaded();
  assert.equal(await page.locator('#dispatchRows input').count(),25);assert.match(await page.locator('#dispatchCounts').textContent(),/63 件/);checks++;
  await page.locator('#dispatchUser').selectOption('alice');await loaded();assert.match(await page.locator('#dispatchCounts').textContent(),/2 封来源信件 · 62 件/);checks++;
  await page.locator('#dispatchRows input').first().check();await page.locator('#dispatchAddress').fill('明确填写的地址');

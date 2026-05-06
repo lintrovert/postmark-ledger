@@ -23,7 +23,7 @@
     if (response.status === 401 && !retried) {
       const site = await fetch(`${base}/site`).then(res => res.json());
       if (site.data?.account_login) {
-        sessionStorage.setItem('qsl_login_return', 'shipments');
+        sessionStorage.setItem('qsl_login_return', special ? 'shipments'+location.search : 'shipments');
         if (new URLSearchParams(location.search).has('card')) sessionStorage.setItem('qsl_print_card', new URLSearchParams(location.search).get('card'));
         location.assign('login'); throw new Error(QslI18n.t('请先登录'));
       }
@@ -132,7 +132,11 @@
     byId('labelPrev').disabled = byId('labelNext').disabled = true; byId('labelCounter').textContent = '';
   }
   function includeReturn() { return media === 'label' && state.mode === 'address' && byId('labelIncludeReturn').checked; }
-  function printsQr() { return media === 'envelope' ? envelope.hasQr() : state.mode === 'qr'; }
+  function printsQr() { return media === 'envelope' ? envelope.hasQr() : state.mode !== 'address'; }
+  function labelTitle() {
+    if(state.mode==='parcel')return '总包二维码和地址';
+    return state.mode==='address'?'地址标签':QslI18n.t('二维码标签');
+  }
   function needsOwnerAddress() { return media === 'envelope' ? envelope.needsOwner(state.labels) : includeReturn() && state.labels.some(card => !String(card.return_address || '').trim()); }
   function readOwnerAddress() {
     const generation = state.labelGeneration;
@@ -162,7 +166,7 @@
       if (controls.slice(1).some(id => !byId(id).value.trim())) throw new Error(QslI18n.t('请填写完整的打印设置。'));
       const options = QslLabel.settings(byId('labelWidth').value, byId('labelHeight').value, byId('labelDpi').value, byId('labelOffsetX').value, byId('labelOffsetY').value);
       const copies = Number(byId('labelCopies').value);
-      if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * state.labels.length * (includeReturn() ? 2 : 1) > 200) throw new Error(QslI18n.t('每张份数须为 1–20，本次最多打印 200 张标签。'));
+      if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * state.labels.length * (includeReturn() || state.mode==='parcel' ? 2 : 1) > 200) throw new Error(QslI18n.t('每张份数须为 1–20，本次最多打印 200 张标签。'));
       if (needsOwnerAddress()) {
         if (state.ownerStatus === 'idle') readOwnerAddress();
         if (state.ownerStatus === 'loading') { byId('labelWarning').textContent = '正在读取默认回邮地址'; return; }
@@ -171,13 +175,14 @@
       const pages = [];
       for (const card of state.labels) {
         const labels = state.mode === 'address' ? [QslAddressLabel.create(card, options, measure)] : [QslLabel.create(card, {...options, test: state.test}, measure)];
+        if(state.mode==='parcel')labels.push(QslAddressLabel.create(card, options, measure));
         if (includeReturn()) labels.push(QslAddressLabel.create(card, {...options, kind: 'return', returnAddress: String(card.return_address || '').trim() || state.ownerAddress}, measure));
         for (const label of labels) for (let i = 0; i < copies; i++) pages.push(label.cloneNode(true));
       }
       state.labelCount = pages.length / copies; state.labelIndex = Math.min(state.labelIndex, state.labelCount - 1);
       root.replaceChildren(...pages); measure.replaceChildren();
       byId('labelPageStyle').textContent = `@page { size: ${options.width}mm ${options.height}mm; margin: 0; }`;
-      if (state.mode === 'qr' && !state.test && state.labels.some(card => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(QslQr.url(card)).hostname))) byId('labelWarning').textContent = QslI18n.t('当前签收地址为本机地址，外部收件人无法访问。');
+      if (printsQr() && !state.test && state.labels.some(card => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(QslQr.url(card)).hostname))) byId('labelWarning').textContent = QslI18n.t('当前签收地址为本机地址，外部收件人无法访问。');
       byId('labelSheets').textContent = QslI18n.t("{0} × {1} mm · {2} 张", [options.width, options.height, pages.length]);
       ready = true; byId('labelPrint').disabled = false; preview();
       try { localStorage.setItem('qsl_label_settings', JSON.stringify({...options, preset: byId('labelPreset').value})); } catch {}
@@ -218,8 +223,12 @@
     for (const button of document.querySelectorAll('[data-print-media]')) { button.setAttribute('aria-pressed', String(button.dataset.printMedia === media)); }
     byId('labelPrint').lastChild.textContent = '打印标签';
     state.labelGeneration++; ownerController?.abort(); state.ownerStatus = 'idle'; state.ownerAddress = ''; state.ownerError = ''; state.mode = 'qr';
-    byId('labelType').value = 'qr'; byId('labelType').disabled = test; byId('labelIncludeReturn').checked = false;
-    byId('labelTitle').textContent = test ? QslI18n.t('打印校准标签') : QslI18n.t('二维码标签');
+    const parcel=cards.every(card=>card.return_batch===true);
+    const parcelOption=byId('labelType').querySelector('[value="parcel"]');
+    parcelOption.hidden=parcelOption.disabled=!parcel;
+    if(parcel)state.mode='parcel';
+    byId('labelType').value = state.mode; byId('labelType').disabled = test; byId('labelIncludeReturn').checked = false;
+    byId('labelTitle').textContent = test ? QslI18n.t('打印校准标签') : labelTitle();
     if (test) byId('labelCopies').value = '1';
     if (!dialog.open) dialog.showModal();
     invalidate(); byId('labelError').textContent = QslI18n.t('正在准备标签');
@@ -236,12 +245,12 @@
   for (const button of document.querySelectorAll('[data-print-media]')) button.onclick = () => {
     media = button.dataset.printMedia; state.labelIndex = 0;
     for (const tab of document.querySelectorAll('[data-print-media]')) tab.setAttribute('aria-pressed', String(tab === button));
-    byId('labelTitle').textContent = state.test ? (media === 'envelope' ? '打印校准信封' : QslI18n.t('打印校准标签')) : media === 'envelope' ? '信封打印' : state.mode === 'address' ? '地址标签' : '二维码标签';
+    byId('labelTitle').textContent = state.test ? (media === 'envelope' ? '打印校准信封' : QslI18n.t('打印校准标签')) : media === 'envelope' ? '信封打印' : labelTitle();
     byId('labelPrint').lastChild.textContent = media === 'envelope' ? '打印信封' : '打印标签'; build();
   };
   byId('labelType').onchange = () => {
     state.mode = byId('labelType').value; state.labelIndex = 0;
-    byId('labelTitle').textContent = state.mode === 'address' ? '地址标签' : QslI18n.t('二维码标签'); build();
+    byId('labelTitle').textContent = labelTitle(); build();
   };
   byId('labelIncludeReturn').onchange = build;
   byId('labelReturnRetry').onclick = () => { state.ownerStatus = 'idle'; state.ownerAddress = ''; state.ownerError = ''; build(); };

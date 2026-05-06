@@ -58,7 +58,7 @@
     <div class="label-dialog-heading"><h2 id="labelTitle">二维码标签</h2><button id="labelClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><img src="/assets/vendor/lucide/x.svg" width="18" height="18" alt=""></button></div>
     <div id="printMedia" class="shipment-tabs" role="group" aria-label="打印介质"><button type="button" data-print-media="label" aria-pressed="true">标签</button><button type="button" data-print-media="envelope" aria-pressed="false">信封</button></div>
     <div id="labelControls" class="label-controls">
-      <label>标签类型<select id="labelType"><option value="qr">二维码</option><option value="address">地址</option></select></label>
+      <label>标签类型<select id="labelType"><option value="qr">二维码</option><option value="address">地址</option><option value="parcel" hidden disabled>总包二维码和地址（两张）</option></select></label>
       <label>尺寸（mm）<select id="labelPreset"><option value="40x30">40 × 30</option><option value="50x30" selected>50 × 30</option><option value="60x40">60 × 40</option><option value="60x80">60 × 80</option><option value="custom">自定义</option></select></label>
       <label>宽（mm）<input id="labelWidth" type="number" min="20" max="150" step="0.1" value="50" required disabled></label>
       <label>高（mm）<input id="labelHeight" type="number" min="20" max="200" step="0.1" value="30" required disabled></label>

@@ -25,8 +25,22 @@ foreach(['%','_'] as $literal)check(fixture_data($dispatchPath.'&q='.urlencode($
 check(fixture_data($dispatchPath.'&q='.urlencode("%' OR 1=1 --"),null,$token)['total']===0,'dispatch SQL input cannot change query');
 check(fixture_data($dispatchPath.'&state=sent',null,$token)['rows']===[],'dispatch state filtering occurs before pagination');
 $ready=fixture_data('dispatch.php?view=ready&participant='.$dispatchPeople[0],null,$token);
+$grouped=fixture_data('dispatch.php?view=ready_users&q='.urlencode('dispatch-page-0@example.test'),null,$token);
+check($grouped['total']===1&&$grouped['rows'][0]['ready_count']===62&&$grouped['rows'][0]['source_letters']===2,'ready directory groups across letters before paging');
+check(fixture_data('dispatch.php?view=ready_users&q='.urlencode('dispatch-page-0@example.test'),null,$memberToken)['total']===0,'ready directory is tenant isolated');
 check(count($ready)===62,'quick packing reads all ready units across pages');
 check(call_api('dispatch.php?view=ready&participant='.$dispatchPeople[1],null,$token)[0]===422,'over 100 ready units are rejected instead of silently truncated');
+$bulkPlan=fixture_data('dispatch.php?view=ready&multi=1&participant='.$dispatchPeople[1],null,$token);
+check($bulkPlan['total']===101&&$bulkPlan['batches']===2&&$bulkPlan['addresses']===['分页回信地址'],'all-pack plan covers every ready unit across batches');
+$bulkInput=['action'=>'pack_all','participant'=>$dispatchPeople[1],'digest'=>$bulkPlan['digest'],'return_address'=>'分页回信地址'];
+check(call_api('dispatch.php',array_replace($bulkInput,['digest'=>str_repeat('0',64)]),$token,'POST')[0]===409,'changed pack plan rejected before writing batches');
+$multiResult=fixture_data('dispatch.php',$bulkInput,$token,'POST',201);
+check($multiResult['count']===101&&$multiResult['batch_count']===2,'bulk pack creates two drafts');
+check(call_api('dispatch.php',$bulkInput,$token,'POST')[0]===409,'bulk pack retry cannot duplicate entries');
+$multiRows=fixture_data('dispatch.php?view=batches&participant='.$dispatchPeople[1],null,$token)['rows'];
+$sizes=array_count_values(array_column($multiRows,'batch_id'));sort($sizes);
+check($sizes===[1,100]&&count(array_unique(array_column($multiRows,'id')))===101,'each unit packed once within per-batch capacity');
+foreach(array_unique(array_column($multiRows,'batch_id')) as $batchId)fixture_data('dispatch.php?id='.$batchId,['action'=>'cancel','revision'=>1],$token,'PUT');
 $off=end($dispatchUnits[1]);$lookup=fixture_data('dispatch.php?view=unit&token='.$off['token'],null,$token);
 check($lookup['id']===$off['id']&&$lookup['letter_revision']===1,'off-page token lookup returns current revision');
 check(fixture_data('dispatch.php?view=unit&code='.urlencode($off['code']),null,$token)['id']===$off['id'],'off-page printed code lookup');
@@ -48,6 +62,7 @@ foreach(['page=0','page[]=1','page=1000001','page_size=101','q[]=x','q='.str_rep
 $chosen=array_merge(array_slice($ready,0,15),array_slice($ready,32,15));
 $pack=['units'=>array_map(fn($r)=>['id'=>$r['id'],'revision'=>$r['letter_revision']],$chosen),'return_address'=>'跨页装包地址'];
 $packed=fixture_data('dispatch.php',$pack,$token,'POST',201);
+check(fixture_data('dispatch.php?view=ready_users&q='.urlencode('dispatch-page-0@example.test'),null,$token)['rows'][0]['ready_count']===32,'packed units disappear from ready directory count');
 check(call_api('dispatch.php',$pack,$token,'POST')[0]===409,'stale/repeated cross-page packing cannot duplicate entries');
 $batchPage=fixture_data('dispatch.php?view=batches&participant='.$dispatchPeople[0],null,$token);
 check($batchPage['total']===1&&count($batchPage['rows'])===30,'batch detail includes all 30 units despite 25-unit list page');
@@ -65,3 +80,18 @@ for($n=0;$n<6;$n++){
 $bp=fixture_data('dispatch.php?view=batches&participant='.$dispatchPeople[1],null,$token);$bp2=fixture_data('dispatch.php?view=batches&participant='.$dispatchPeople[1].'&page=2',null,$token);
 check($bp['total']===6&&$bp['pages']===2&&count($bp['rows'])===5&&count($bp2['rows'])===1,'batch pages are bounded independently of unit pages');
 check(count(array_unique(array_column(array_merge($bp['rows'],$bp2['rows']),'batch_id')))===6,'batch pagination has no duplicates');
+$directoryPath='dispatch.php?view=batch_users&q='.urlencode('dispatch-page-1@example.test');
+$directory=fixture_data($directoryPath,null,$token);
+check($directory['total']===1 && $directory['rows'][0]['batch_count']===6 && $directory['rows'][0]['draft_count']===6,'return directory counts batches once per participant across pages');
+$pdo->prepare("UPDATE postmark_dispatch_batches SET display_name='旧名样本' WHERE batch_no=?")->execute(['DISPATCH-BATCH-0']);
+check(fixture_data('dispatch.php?view=batch_users&q='.urlencode('旧名样本'),null,$token)['rows'][0]['batch_count']===6,'searching a historical batch name includes the complete participant history');
+check(fixture_data($directoryPath,null,$memberToken)['total']===0,'return participant directory is tenant isolated');
+$printPath='return-print.php?batch_id='.$packed['id'];
+foreach([1,2] as $copy){
+    $printData=fixture_data($printPath,null,$token);
+    $card=$printData['cards'][0];
+    check($card['return_batch'] && $card['public_token']===$batchCode && $card['address']==='跨页装包地址' && $card['sent_date']===null && !$printData['mail_enabled'],'repeated return print reads current recipient and leaves batch pending');
+}
+fixture_data('dispatch.php?id='.$packed['id'],['action'=>'send','revision'=>1,'sent_date'=>'2000-01-03','tracking_number'=>'RT-TEST'],$token,'PUT');
+$sentDirectory=fixture_data('dispatch.php?view=batch_users&q='.$dispatchPeople[0],null,$token);
+check($sentDirectory['total']===1 && $sentDirectory['rows'][0]['batch_count']===1 && $sentDirectory['rows'][0]['draft_count']===0,'participant with only sent batches remains searchable');

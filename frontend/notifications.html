@@ -1,39 +1,37 @@
 <!doctype html>
-<html lang="zh-Hans"><head><script src="appearance.js"></script>
+<html lang="zh-Hans"><head><script src="/assets/appearance.js"></script>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>邮件模板</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="notifications.css?v=20261113-mail-editor">
-  <script src="config.example.js"></script><script src="config.js"></script><script src="site.js?v=20261113-reply" defer></script><script src="notifications.js?v=20261114-template-footer" defer></script>
-  <script src="i18n-catalog.js"></script><script src="i18n.js"></script>
-<link rel="stylesheet" href="modern.css"></head><body>
-  <header class="app-header"><div><p class="eyebrow" data-site-name>求戳信管理系统</p><h1>邮件模板</h1></div><nav class="header-actions"><a href="index.html">寄送记录</a></nav></header>
-  <main class="layout request-layout">
-    <div class="mail-template-tabs" role="tablist" aria-label="邮件类型"><button id="postmarkTemplateTab" type="button" role="tab" data-mail-kind="postmark" aria-controls="notificationSettingsForm" aria-selected="true">求戳信模板</button><button id="postcardTemplateTab" type="button" role="tab" data-mail-kind="postcard" aria-controls="notificationSettingsForm" aria-selected="false" tabindex="-1">明信片模板</button></div>
-    <h2 id="notificationTemplateTitle">寄信通知邮件模板</h2>
-    <p id="notificationTemplateHint"></p>
-    <p>通知总开关和双语开关对两类记录共用，与 SMTP 总开关独立。创建、预览和仅地址打印不发信；首次正式打印包含二维码时安排通知，重印不重复发送。日语、法语和俄语模板暂用英文正文。</p>
-    <p id="notificationSettingsStatus" role="status" aria-live="polite"></p>
-    <button id="notificationSettingsReload" type="button" class="text-button" hidden>重新读取</button>
-    <form id="notificationSettingsForm" class="form" role="tabpanel" aria-labelledby="postmarkTemplateTab">
-      <fieldset id="notificationSettingsFields" class="mail-fields" disabled>
-        <label class="checkbox-label"><input id="notificationEnabled" type="checkbox" role="switch"><span>启用两类寄信通知</span></label>
-        <label class="checkbox-label"><input id="notificationBilingual" type="checkbox" role="switch"><span>附上双语</span></label>
-        <div class="form-actions"><button id="notificationSave" type="submit" class="primary-button">保存寄信通知模板</button><button id="notificationDefaults" type="button" class="text-button">恢复默认草稿</button></div>
-        <section class="account-settings-section"><h2>中文模板</h2>
-          <label>主题<input id="subject_zh" maxlength="200" required></label>
-          <label>正文<textarea id="body_zh" rows="13" maxlength="16000" required></textarea></label>
+  <title>邮件模板</title><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/notifications.css?v=20261113-mail-editor">
+  <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/notifications.js?v=20261114-template-footer" defer></script>
+  <script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
+<link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body>
+  <header class="app-header" data-heading="邮件模板"></header>
+  <main id="notificationApp" v-cloak class="layout request-layout">
+    <section class="settings-surface"><div class="mail-template-tabs" role="tablist" aria-label="邮件类型"><button v-for="tab in tabs" :key="tab.id" :id="tab.id+'TemplateTab'" :data-mail-kind="tab.id" type="button" role="tab" aria-controls="notificationSettingsForm" :aria-selected="kind===tab.id" :tabindex="kind===tab.id ? 0 : -1" :disabled="busy" @click="switchKind(tab.id)" @keydown="navigate($event,tab.id)">{{tab.label}}</button></div>
+    <h2 id="notificationTemplateTitle">{{ title }}通知模板</h2>
+    <p id="notificationTemplateHint" v-text="hint"></p>
+    <p>通知总开关和双语开关对两类记录共用，与 SMTP 总开关独立。求戳信创建、打印、扫码、核收均不自动发信。明信片首次正式打印含二维码时安排通知，重印不重复发送。日语、法语和俄语模板暂用英文正文。</p>
+    <p id="notificationSettingsStatus" v-text="status" role="status" aria-live="polite"></p>
+    <button id="notificationSettingsReload" type="button" class="text-button" :hidden="!retry" @click="load">重新读取</button>
+    </section>
+    <form :hidden="retry" id="notificationSettingsForm" class="form" role="tabpanel" :aria-labelledby="kind+'TemplateTab'" @submit.prevent="save" @input="dirty=true">
+      <fieldset id="notificationSettingsFields" class="mail-fields" :disabled="busy || retry">
+        <label class="checkbox-label"><input v-model="draft.enabled" id="notificationEnabled" type="checkbox" role="switch"><span>启用两类寄信通知</span></label>
+        <label class="checkbox-label"><input v-model="draft.bilingual" id="notificationBilingual" type="checkbox" role="switch"><span>附上双语</span></label>
+        <div class="form-actions"><button id="notificationSave" type="submit" class="primary-button">保存{{title}}模板</button><button @click="restore" id="notificationDefaults" type="button" class="text-button">恢复默认草稿</button></div>
+        <section v-for="[code,name] in languages" :key="code" class="account-settings-section"><h2>{{name}}</h2>
+          <label>主题<input :id="'subject_'+code" v-model="draft['subject_'+code]" @focus="target=$event.target.id" maxlength="200" required></label>
+          <label>正文<textarea :id="'body_'+code" v-model="draft['body_'+code]" @focus="target=$event.target.id" rows="13" maxlength="16000" required></textarea></label>
         </section>
-        <section class="account-settings-section"><h2>English</h2>
-          <label>主题<input id="subject_en" maxlength="200" required></label>
-          <label>正文<textarea id="body_en" rows="13" maxlength="16000" required></textarea></label>
-        </section>
-        <div class="form-actions notification-template-tools"><label>插入变量<select id="notificationVariable"><option value="institution">收件机构 / 收件人</option><option value="letter_no">信件编号</option><option value="postmark">邮戳 / 主题</option><option value="site_name">站点名称</option></select></label><button id="notificationInsert" class="text-button" type="button">插入</button></div>
+        <div class="form-actions notification-template-tools"><label>插入变量<select v-model="variable" id="notificationVariable"><option v-for="[key,label] in variables" :key="key" :value="key">{{label}}</option></select></label><button @click="insert" id="notificationInsert" class="text-button" type="button">插入</button></div>
       </fieldset>
     </form>
     <section class="account-settings-section">
       <h2>发信测试</h2>
-      <p id="notificationMailStatus" role="status"></p>
-      <button id="notificationMailTest" type="button" class="text-button" disabled>发送测试邮件</button>
-      <p id="notificationMailTestStatus" role="status" aria-live="polite"></p>
+      <p v-text="mailStatus" id="notificationMailStatus" role="status"></p>
+      <button id="notificationMailTest" type="button" class="text-button" :disabled="busy || testing || !mailReady" @click="testMail">发送测试邮件</button>
+      <p v-text="testStatus" id="notificationMailTestStatus" role="status" aria-live="polite"></p>
     </section>
   </main>
 </body></html>

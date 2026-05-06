@@ -19,12 +19,14 @@ window.QslLabel = (() => {
     label.dataset.cardId = String(card.id); label.dataset.url = link;
     const qr = document.createElement('div'); qr.className = 'label-qr'; qr.append(svg);
     const info = document.createElement('div'); info.className = 'label-info';
-    info.append(text('div', card.call_sign || '', 'label-call'), text('div', card.record_kind==='postcard'?'明信片编号':'求戳信编号', 'label-caption'), text('div', card.record_no, 'label-id'));
+    const caption=card.return_batch?'寄回总包编号':card.record_kind==='postcard'?'明信片编号':'求戳信编号';
+    info.append(text('div', card.call_sign || '', 'label-call'), text('div', caption, 'label-caption'), text('div', card.record_no, 'label-id'));
     const generated = String(card.created_at || '');
     if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(generated)) throw new Error(QslI18n.t('信件生成时间缺失或格式不正确，无法打印。'));
     const time = text('div', QslI18n.t('生成时间'), 'label-caption');
     time.append(text('div', generated.slice(0, 10), 'label-date'), text('div', generated.slice(11), 'label-time'));
-    info.append(time, text('div', options.test ? QslI18n.t('仅供打印校准\n非签收凭据') : card.record_kind==='postcard'?'收到请扫码签收\n谢谢！':'本人回收后扫码\n登录登记收妥', 'label-reminder'));
+    const reminder=card.return_batch?'参与人收件后\n登录扫码签收':card.record_kind==='postcard'?'收到请扫码签收\n谢谢！':'本人回收后扫码\n登录登记收妥';
+    info.append(time, text('div', options.test ? QslI18n.t('仅供打印校准\n非签收凭据') : reminder, 'label-reminder'));
     label.append(qr, info); host.append(label);
     const iw = width - 4, ih = height - 4, gap = 1.2;
     let fitted = false;

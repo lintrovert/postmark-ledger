@@ -14,16 +14,37 @@ window.PostmarkScanner=(()=>{
   return {code:value};
  }
  function stop(){generation++;stream?.getTracks().forEach(track=>track.stop());stream=null;document.querySelectorAll('video[data-scanner]').forEach(el=>{el.srcObject=null;el.hidden=true;});}
- async function camera(video,onCode,onError){
-  stop();if(!window.BarcodeDetector){onError('此浏览器不支持摄像头识码，请用扫码枪或粘贴二维码链接／完整编码。');return;}
+ async function qrDetector(localDecoder){
+  if(window.BarcodeDetector){
+   try{
+    if(!BarcodeDetector.getSupportedFormats || (await BarcodeDetector.getSupportedFormats()).includes('qr_code'))return new BarcodeDetector({formats:['qr_code']});
+   }catch{/* Some browsers expose the API without a QR backend. */}
+  }
+  if(!localDecoder)return null;
+  await import('/assets/vendor/jsqr/jsQR.js');
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  return {detect(video){
+   if(video.readyState<2 || !video.videoWidth || !video.videoHeight)return [];
+   const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
+   const width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
+   if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height;}
+   ctx.drawImage(video,0,0,width,height);
+   const result=window.jsQR(ctx.getImageData(0,0,width,height).data,width,height);
+   return result?[{rawValue:result.data}]:[];
+  }};
+ }
+ async function camera(video,onCode,onError,{localDecoder=false}={}){
+  stop();
   const current=generation;
   try{
+   const detector=await qrDetector(localDecoder);
+   if(current!==generation)return;
+   if(!detector){onError('此浏览器不支持摄像头识码，请用扫码枪或粘贴二维码链接／完整编码。');return;}
    const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
    if(current!==generation){media.getTracks().forEach(track=>track.stop());return;}
    stream=media;video.srcObject=media;video.hidden=false;
    await video.play();
    if(current!==generation)return;
-   const detector=new BarcodeDetector({formats:['qr_code']});
    let previous='',last=0;
    const detect=async()=>{
     if(current!==generation)return;

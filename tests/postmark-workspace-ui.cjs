@@ -10,7 +10,7 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
   const browser = await chromium.launch({channel:'chrome', headless:true});
   try {
     for (const width of [1440,320]) {
-      const page = await browser.newPage({viewport:{width,height:840}, locale:'zh-CN', reducedMotion:'reduce'});
+      const page = await browser.newPage({viewport:{width,height:840}, locale:'zh-CN', reducedMotion:'reduce',colorScheme:width===320?'dark':'light'});
       const errors = [], writes = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/api/**', async route => {
@@ -29,6 +29,12 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
       for (const name of routes) {
         await page.goto(base+'/'+name);
         await page.locator('.site-footer[data-v-app]').waitFor({state:'attached'});
+        assert(await page.locator('main[data-v-app], main [data-v-app]').count()>=1, name+' business Vue app: '+errors.join(' | '));
+        assert.equal(await page.locator('main').count(),1,name+' main landmark');
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+width+' horizontal overflow');
+        if (process.env.POSTMARK_UI_CAPTURES) {
+          await page.screenshot({path:path.join(process.env.POSTMARK_UI_CAPTURES,name+'-'+width+'.png'),animations:'disabled'});
+        }
         const layout = await page.evaluate(() => {
           const box = selector => document.querySelector(selector).getBoundingClientRect();
           const theme = box('#themeToggle'), language = box('#languageToggle');

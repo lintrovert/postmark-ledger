@@ -26,6 +26,7 @@ try {
     foreach (['auth.php', 'site.php', 'cards.php', 'mail-test.php', 'settings.php', 'public.php', 'received.php', 'card-images.php', 'map-settings.php', 'account.php', 'account-security.php'] as $file) { copy(__DIR__ . '/../backend/api/' . $file, $root . '/backend/api/' . $file); }
     foreach (glob(__DIR__ . '/../backend/lib/*.php') as $file) { copy($file, $root . '/backend/lib/' . basename($file)); }
     copy(__DIR__ . '/../install.php', $root . '/install.php');
+    copy(__DIR__ . '/../frontend/install-view.php', $root . '/frontend/install-view.php');
     copy(__DIR__ . '/../backend/api/account-sessions.php', $root . '/backend/api/account-sessions.php');
     copy(__DIR__ . '/../backend/api/security-events.php', $root . '/backend/api/security-events.php');
     copy(__DIR__ . '/../backend/api/email-verification.php', $root . '/backend/api/email-verification.php');

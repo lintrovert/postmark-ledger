@@ -24,14 +24,26 @@ function dispatch_query(PDO $pdo,array $query): array {
     $view=dispatch_query_text($query,'view',20)?:'list';
     $participant=dispatch_query_text($query,'participant',32);
     if($participant!==''&&!preg_match('/^[a-f0-9]{32}$/D',$participant))throw new InvalidArgumentException('参与人编号无效。');
-    if($view==='users'){
+    if(in_array($view,['users','ready_users','batch_users'],true)){
         $numbers=dispatch_page_numbers($query,25,25);
         $search=dispatch_query_text($query,'q',200);
         $from=' FROM postmark_pool_members m WHERE EXISTS(SELECT 1 FROM postmark_units u WHERE u.member_id=m.id)';
+        $columns='';
+        if($view==='ready_users'){
+            $from=dispatch_from_sql()." WHERE ".dispatch_state_sql()."='ready'";
+            $columns=',COUNT(*) AS ready_count,COUNT(DISTINCT u.letter_id) AS source_letters';
+        }
+        if($view==='batch_users'){
+            $from=' FROM postmark_dispatch_batches m WHERE 1=1';
+            $columns=",COUNT(*) AS batch_count,SUM(m.status='draft') AS draft_count";
+        }
         $params=[];
         if($search!==''){
             $pattern='%'.strtr($search,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
-            $from.=" AND (m.display_name LIKE ? ESCAPE '!' OR m.email LIKE ? ESCAPE '!' OR CONCAT('P-',m.participant_id) LIKE ? ESCAPE '!')";
+            $alias=$view==='batch_users'?'candidate':'m';
+            $match="($alias.display_name LIKE ? ESCAPE '!' OR $alias.email LIKE ? ESCAPE '!' OR CONCAT('P-',$alias.participant_id) LIKE ? ESCAPE '!')";
+            // Batch names are snapshots. A match on an older name still opens the person's complete history.
+            $from.=$view==='batch_users'?" AND m.participant_id IN (SELECT candidate.participant_id FROM postmark_dispatch_batches candidate WHERE $match)":" AND $match";
             $params=[$pattern,$pattern,$pattern];
         }
         $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -41,9 +53,17 @@ function dispatch_query(PDO $pdo,array $query): array {
             $count->execute($params);
             $meta=dispatch_page_meta($numbers,(int)$count->fetchColumn());
             $offset=($meta['page']-1)*$meta['page_size'];
-            $list=$pdo->prepare('SELECT m.participant_id,MIN(m.display_name) AS display_name,MIN(m.email) AS email'.$from.' GROUP BY m.participant_id ORDER BY email,m.participant_id LIMIT '.$meta['page_size'].' OFFSET '.$offset);
+            $list=$pdo->prepare('SELECT m.participant_id,MIN(m.display_name) AS display_name,MIN(m.email) AS email'.$columns.$from.' GROUP BY m.participant_id ORDER BY email,m.participant_id LIMIT '.$meta['page_size'].' OFFSET '.$offset);
             $list->execute($params);
             $rows=$list->fetchAll();
+            if($view==='ready_users')foreach($rows as &$row){
+                $row['ready_count']=(int)$row['ready_count'];
+                $row['source_letters']=(int)$row['source_letters'];
+            }
+            if($view==='batch_users')foreach($rows as &$row){
+                $row['batch_count']=(int)$row['batch_count'];
+                $row['draft_count']=(int)$row['draft_count'];
+            }
             $pdo->commit();
             return $meta+['rows'=>$rows];
         }catch(Throwable $e){
@@ -61,6 +81,7 @@ function dispatch_query(PDO $pdo,array $query): array {
     if($view==='ready'){
         if($participant==='')throw new InvalidArgumentException('请先选择一位参与人。');
         $rows=dispatch_rows($pdo," WHERE m.participant_id=? AND ".dispatch_state_sql()."='ready' ORDER BY u.id LIMIT 101",[$participant]);
+        if(count($rows)>100 && ($query['multi']??'')==='1')return dispatch_pack_plan(dispatch_packable_units($pdo,$participant));
         if(count($rows)>100)throw new InvalidArgumentException('每批最多 100 件，请勾选或扫码分批装入。');
         return $rows;
     }

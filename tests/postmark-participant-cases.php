@@ -45,3 +45,14 @@ foreach([1000,26,0] as $length){
 }
 check(call_api($detailPath.'&unit_page[]=1',null,$aliceToken)[0]===422,'invalid unit page rejected');
 check(call_api($detailPath.'&unit_page=2',null,$otherVerified)[0]===422,'later unit pages enforce participant identity');
+$projection['units']=[];
+for($n=1;$n<=40;$n++)$projection['units'][]=['unit_id'=>$n,'code'=>'BOX-'.$n,'state'=>'sent','name'=>'纪念 / 戳卡','batch_no'=>'RT-OLD-1','dispatch_date'=>'2003-01-01','tracking_number'=>'fixture-1'];
+$update->execute([json_encode($projection,JSON_THROW_ON_ERROR),'root',$projectionIds[12],$participant]);
+$projection['units']=array_slice($projection['units'],0,6);
+foreach($projection['units'] as $n=>&$unit)$unit['batch_no']='RT-OLD-'.($n+1);
+unset($unit);
+$update->execute([json_encode($projection,JSON_THROW_ON_ERROR),$otherOwner,$projectionIds[12],$participant]);
+$sameBatch='my-pool.php?view=batch_detail&batch_no=RT-OLD-1&owner=';
+check(count(fixture_data($sameBatch.'root',null,$aliceToken)['units'])===40 && count(fixture_data($sameBatch.$otherOwner,null,$aliceToken)['units'])===1,'old snapshots retain complete batches and separate identical organizer batch numbers');
+check(fixture_data('my-pool.php?view=batches&page_size=1&page=999',null,$aliceToken)['page']>=7,'participant batch pagination counts batches across organizers before paging');
+check(call_api($sameBatch.'root',null,$otherVerified)[0]===422 && fixture_data('my-pool.php?view=batches',null,$otherVerified)['total']===0,'verified participant cannot inspect another identity’s parcels');

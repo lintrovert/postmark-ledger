@@ -1,13 +1,7 @@
-const mailEnabled = document.getElementById('mailEnabled');
-if (mailEnabled) {
-  const transport = document.getElementById('mailTransport');
-  const auth = document.getElementById('smtpAuth');
-  function updateMailFields() {
-    document.getElementById('mailFields').disabled = !mailEnabled.checked;
-    document.getElementById('smtpFields').disabled = transport.value !== 'smtp';
-    document.getElementById('smtpFields').hidden = transport.value !== 'smtp';
-    document.getElementById('smtpCredentials').disabled = !auth.checked;
-  }
-  [mailEnabled, transport, auth].forEach(control => control.addEventListener('change', updateMailFields));
-  updateMailFields();
-}
+(() => {
+  const root = document.getElementById('installApp');
+  const mailEnabled = !!root.querySelector('#mailEnabled')?.checked;
+  const transport = root.querySelector('#mailTransport')?.value || 'smtp';
+  const auth = !!root.querySelector('#smtpAuth')?.checked;
+  Vue.createApp({data: () => ({mailEnabled, transport, auth})}).mount(root);
+})();

@@ -47,13 +47,17 @@ function participant_detail(PDO $pdo,string $identity,string $owner,int $id,int 
         throw $error;
     }
 }
-function participant_page(PDO $pdo,string $identity,array $query): array {
+function participant_page_numbers(array $query): array {
     $numbers=[];
     foreach(['page'=>[1,1000000],'page_size'=>[5,20]] as $key=>[$default,$max]){
         $value=$query[$key]??(string)$default;
         if(!is_string($value)||!preg_match('/^[1-9][0-9]*$/D',$value)||strlen($value)>7||(int)$value>$max)throw new InvalidArgumentException('分页参数无效。');
         $numbers[$key]=(int)$value;
     }
+    return $numbers;
+}
+function participant_page(PDO $pdo,string $identity,array $query): array {
+    $numbers=participant_page_numbers($query);
     $q=participant_query_text($query,'q',200);$state=participant_query_text($query,'state',20);
     if(!in_array($state,['','waiting','missing','received','batched','sent','delivered','direct','lost','damaged','resend'],true))throw new InvalidArgumentException('参与实物状态无效。');
     $where=['participant_id=?'];$params=[$identity];

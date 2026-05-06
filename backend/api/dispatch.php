@@ -6,7 +6,11 @@ try{
     if(!postmark_permissions()['cards'])json_response(['error'=>'没有分类与寄出权限。'],403);
     $pdo=db();$method=$_SERVER['REQUEST_METHOD'];
     if($method==='GET')json_response(['data'=>dispatch_query($pdo,$_GET)]);
-    if($method==='POST')json_response(['data'=>dispatch_create($pdo,read_json())],201);
+    if($method==='POST'){
+        $input=read_json();
+        $data=($input['action']??'')==='pack_all'?dispatch_pack_all($pdo,$input):dispatch_create($pdo,$input);
+        json_response(['data'=>$data],201);
+    }
     if($method!=='PUT')json_response(['error'=>'不支持的请求方法。'],405);
     $id=filter_var($_GET['id']??null,FILTER_VALIDATE_INT);if(!$id||$id<1)throw new InvalidArgumentException('请选择寄回批次。');
     dispatch_update($pdo,$id,read_json());json_response(['data'=>['updated'=>true]]);

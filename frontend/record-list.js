@@ -68,7 +68,7 @@ window.PostmarkRecordList = {
           <strong v-if="row.missing_count" class="pm-missing">缺失 {{row.missing_count}} 件</strong>
           <small v-else-if="row.unit_count">共 {{row.unit_count}} 件 / 待核收 {{row.unreceived_count}} 件</small></td>
           <td>{{row.requested_postmark || row.postcard_subject || '—'}}</td><td><span class="record-status" :data-state="row.status">{{status(row)}}</span></td><td><small class="mobile-field">寄出日期</small>{{row.sent_date || '—'}}</td><td><small class="mobile-field">{{postcard ? '签收日期' : '回收日期'}}</small>{{(postcard ? row.delivered_date : row.returned_date) || '—'}}</td>
-          <td class="pm-row-actions"><button type="button" @click="edit(row)">编辑</button><a :href="'shipments?card='+row.id">打印</a></td></tr>
+          <td class="pm-row-actions"><button type="button" :data-edit-record="row.id" @click="edit(row)">编辑</button><a :href="'shipments?card='+row.id">打印</a></td></tr>
         <tr v-if="!rows.length"><td colspan="6" class="record-empty"><img src="/assets/vendor/lucide/navigation/Mail.svg" width="26" height="26" alt=""><span>{{empty}}</span></td></tr>
       </tbody></table></div>
       <div id="pagination" class="pm-toolbar"><button :disabled="loading || failed || page <= 1" @click="reload(page-1)">上一页</button>

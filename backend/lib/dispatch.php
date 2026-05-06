@@ -22,6 +22,49 @@ function dispatch_rows(PDO $pdo,string $suffix=' ORDER BY m.email,u.id',array $p
 function dispatch_member_ids(PDO $pdo,int $id): array {
     $s=$pdo->prepare('SELECT m.letter_id,m.id,m.received_date FROM postmark_units m JOIN postmark_dispatch_entries e ON e.unit_id=m.id WHERE e.batch_id=? ORDER BY m.letter_id,m.id');$s->execute([$id]);return $s->fetchAll();
 }
+function dispatch_insert_batch(PDO $pdo,array $rows,string $address): array {
+    $no='RT-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));
+    $first=$rows[0];
+    $pdo->prepare('INSERT INTO postmark_dispatch_batches(batch_no,participant_id,display_name,email,return_address,public_token) VALUES(?,?,?,?,?,?)')
+        ->execute([$no,$first['participant_id'],$first['display_name'],$first['email'],$address,bin2hex(random_bytes(16))]);
+    $id=(int)$pdo->lastInsertId();
+    $entry=$pdo->prepare('INSERT INTO postmark_dispatch_entries(unit_id,batch_id) VALUES(?,?)');
+    foreach($rows as $row)$entry->execute([$row['id'],$id]);
+    return ['id'=>$id,'batch_no'=>$no];
+}
+function dispatch_touch_sources(PDO $pdo,array $rows): void {
+    $update=$pdo->prepare('UPDATE postmark_letters SET revision=revision+1 WHERE id=?');
+    foreach(array_unique(array_column($rows,'letter_id')) as $id){$update->execute([$id]);pool_sync_shares($pdo,(int)$id);}
+}
+function dispatch_packable_units(PDO $pdo,string $participant): array {
+    $s=$pdo->prepare('SELECT u.id,u.letter_id,l.revision AS letter_revision,m.participant_id,m.display_name,m.email,m.return_address'.
+        dispatch_from_sql()." WHERE m.participant_id=? AND ".dispatch_state_sql()."='ready' ORDER BY u.letter_id,u.id");
+    $s->execute([$participant]);return $s->fetchAll();
+}
+function dispatch_pack_plan(array $rows): array {
+    return ['total'=>count($rows),'batches'=>(int)ceil(count($rows)/100),'addresses'=>array_values(array_unique(array_column($rows,'return_address'))),
+        'digest'=>hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR))];
+}
+function dispatch_pack_all(PDO $pdo,array $input): array {
+    $participant=$input['participant']??'';
+    if(!is_string($participant)||!preg_match('/^[a-f0-9]{32}$/D',$participant))throw new InvalidArgumentException('参与人编号无效。');
+    $address=pool_text($input['return_address']??null,2000,'本批回信地址');
+    $digest=$input['digest']??null;
+    if(!is_string($digest)||!preg_match('/^[a-f0-9]{64}$/D',$digest))throw new InvalidArgumentException('请重新核对待寄件。');
+    $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    $pdo->beginTransaction();
+    try{
+        $first=dispatch_packable_units($pdo,$participant);
+        if(!$first || dispatch_pack_plan($first)['digest']!==$digest)throw new PostmarkConflict('待寄件已变更，请刷新后核对。');
+        foreach(array_unique(array_column($first,'letter_id')) as $id)pool_letter($pdo,(int)$id,true);
+        $rows=dispatch_packable_units($pdo,$participant);
+        if(dispatch_pack_plan($rows)['digest']!==$digest)throw new PostmarkConflict('待寄件已变更，请刷新后核对。');
+        $batches=[];
+        foreach(array_chunk($rows,100) as $parts)$batches[]=dispatch_insert_batch($pdo,$parts,$address);
+        dispatch_touch_sources($pdo,$rows);
+        $pdo->commit();return ['count'=>count($rows),'batch_count'=>count($batches)];
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
 function dispatch_create(PDO $pdo,array $input): array {
     $selected=$input['units']??null;
     if(!is_array($selected)||!array_is_list($selected)||!$selected||count($selected)>100)throw new InvalidArgumentException('请选择同一用户的 1–100 条待寄明细。');
@@ -39,11 +82,9 @@ function dispatch_create(PDO $pdo,array $input): array {
             if($row['letter_revision']!==$ids[$row['id']])throw new PostmarkConflict('来源信件已更新，请刷新核对后再安排。');
             if(!$row['can_batch'])throw new PostmarkConflict('只能安排已回收、实收充足且未进入其他批次的物品。');
         }
-        $no='RT-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));
-        $pdo->prepare('INSERT INTO postmark_dispatch_batches(batch_no,participant_id,display_name,email,return_address,public_token) VALUES(?,?,?,?,?,?)')->execute([$no,$participant,$rows[0]['display_name'],$rows[0]['email'],$address,bin2hex(random_bytes(16))]);$batchId=(int)$pdo->lastInsertId();
-        foreach($rows as $row)$pdo->prepare('INSERT INTO postmark_dispatch_entries(unit_id,batch_id) VALUES(?,?)')->execute([$row['id'],$batchId]);
-        foreach(array_unique(array_column($rows,'letter_id')) as $letterId){$pdo->prepare('UPDATE postmark_letters SET revision=revision+1 WHERE id=?')->execute([$letterId]);pool_sync_shares($pdo,(int)$letterId);}
-        $pdo->commit();return ['id'=>$batchId,'batch_no'=>$no];
+        $batch=dispatch_insert_batch($pdo,$rows,$address);
+        dispatch_touch_sources($pdo,$rows);
+        $pdo->commit();return $batch;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
 function dispatch_update(PDO $pdo,int $id,array $input): void {
