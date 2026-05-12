@@ -1,10 +1,12 @@
 <!doctype html><html lang="zh-Hans"><head><script src="/assets/appearance.js"></script>
-<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>账号平台</title><link rel="stylesheet" href="/assets/styles.css"><script src="/assets/password-policy.js?v=20261113"></script><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/platform-audit.js" defer></script><script src="/assets/platform.js?v=20261113" defer></script><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>账号平台</title><link rel="stylesheet" href="/assets/styles.css"><script src="/assets/password-policy.js?v=20261113"></script><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/platform-audit.js" defer></script><script src="/assets/platform.js?v=20261113" defer></script><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body>
 
 <header class="app-header" data-heading="账号平台"></header>
 <main id="platformApp" v-cloak class="layout request-layout">
-<p id="platformStatus" role="status" v-text="status"></p>
-<button v-if="loadFailed" type="button" @click="load">重新读取</button>
+  <page-cover></page-cover>
+
+<div v-show="status || loadFailed" class="settings-surface platform-feedback"><p id="platformStatus" role="status" v-text="status"></p>
+<button v-if="loadFailed" type="button" @click="load">重新读取</button></div>
 <section id="platformAdmin" class="settings-surface" :hidden="!platform.is_admin">
   <h2>平台账号</h2>
   <fieldset class="mail-fields" :disabled="busy || loadFailed">
@@ -32,14 +34,17 @@
         <label class="checkbox-label"><input type="checkbox" :checked="Number(user.can_invite)" @change="toggleSetting($event,Number(user.can_invite),{action:'grant_invite',id:user.id,enabled:$event.target.checked})">允许创建邀请码</label>
       </template>
     </section></div>
-    <form class="form account-settings-section" @submit.prevent="action({action:'invite_policy',enabled:inviteEnabled,days:inviteDays})">
-      <h2>邀请码策略</h2><label class="checkbox-label"><input id="invitesEnabled" type="checkbox" v-model="inviteEnabled">允许使用邀请码注册</label>
+  </fieldset>
+</section>
+<section id="platformInvites" class="settings-surface invite-management" :hidden="!platform.is_admin && !platform.can_invite && !platform.invites.length">
+  <div class="settings-heading"><h2>邀请码</h2><a class="settings-link" href="/register">注册入口</a></div>
+  <fieldset v-if="platform.is_admin" class="mail-fields" :disabled="busy || loadFailed">
+    <form class="form invite-policy" @submit.prevent="action({action:'invite_policy',enabled:inviteEnabled,days:inviteDays})">
+      <h3>邀请码策略</h3><label class="checkbox-label"><input id="invitesEnabled" type="checkbox" v-model="inviteEnabled">允许使用邀请码注册</label>
       <label>新邀请码有效天数<input id="inviteDays" type="number" min="1" max="3650" v-model.number="inviteDays" required></label>
       <button class="primary-button">保存策略</button>
     </form>
   </fieldset>
-</section>
-<section id="platformInvites" class="settings-surface" :hidden="!platform.can_invite && !platform.invites.length"><h2>邀请码</h2>
   <fieldset class="mail-fields" :disabled="busy || loadFailed">
     <button id="createInvite" type="button" class="primary-button" :disabled="!platform.can_invite || !Number(platform.invites_enabled)" @click="createInvite">生成邀请码</button>
     <p>邀请码仅可注册一次。废弃或删除后不可再使用，已注册账号不受影响。</p><output id="inviteCode">{{code}}</output>
@@ -60,14 +65,18 @@
     </section></div>
   </fieldset>
 </section>
-<p id="inviteUnavailable" :hidden="!loaded || platform.can_invite">尚未获得邀请权限。</p>
-<details v-if="platform.is_admin" id="platformAudit" class="platform-audit" :aria-busy="auditBusy" @toggle="auditOpen=$event.target.open; if(auditOpen) reloadAudit()">
+</div>
+<p class="settings-surface" id="inviteUnavailable" :hidden="!loaded || platform.can_invite">尚未获得邀请权限。 <a v-if="!platform.is_admin && !platform.invites.length" class="settings-link" href="/register">注册入口</a></p>
+<details v-if="platform.is_admin" id="platformAudit" class="platform-audit settings-surface" :aria-busy="auditBusy" @toggle="auditOpen=$event.target.open; if(auditOpen) reloadAudit()">
   <summary>平台操作记录</summary>
   <form class="audit-filters" @submit.prevent="reloadAudit">
     <label>操作类型<select id="auditAction" v-model="auditAction" @change="reloadAudit"><option value="">全部操作</option><option v-for="(name,key) in auditActions" :value="key">{{name}}</option></select></label>
     <label>相关账号<select id="auditUser" v-model="auditUser" @change="reloadAudit"><option value="">全部账号</option><option value="root">系统管理员</option><option value="system">系统</option><option v-for="user in platform.users" :value="user.id">{{user.username}}{{user.display_name?' · '+user.display_name:''}}</option></select></label>
     <button>刷新记录</button>
-  </form><p id="auditStatus" role="status">{{auditStatus}}</p>
+  </form>
+  <div class="audit-results">
+  <p v-show="auditStatus" id="auditStatus" class="workspace-empty" role="status">{{auditStatus}}</p>
   <ol id="auditRows" class="audit-rows"><li v-for="row in auditRows" :key="row.id"><strong>{{auditActions[row.action] || row.action}}</strong><time :datetime="row.created_at.replace(' ','T')+'Z'">{{row.created_at}} UTC</time><p>操作人：{{person(row,'actor')}} · 对象：{{auditTarget(row)}}</p><p v-if="Object.keys(row.details || {}).length">{{auditDetails(row.details)}}</p></li></ol>
-  <div class="form-actions"><button id="auditPrevious" type="button" :disabled="auditBusy || !auditPage" @click="auditPage--; fetchAudit()">上一页</button><span id="auditPage">第 {{auditPage+1}} 页</span><button id="auditNext" type="button" :disabled="auditBusy || !auditNext" @click="auditCursors[++auditPage]=auditNext; fetchAudit()">下一页</button></div>
-</details><p><a href="/register">注册入口</a></p></main></body></html>
+  <div v-show="auditPage || auditNext" class="form-actions"><button id="auditPrevious" type="button" :disabled="auditBusy || !auditPage" @click="auditPage--; fetchAudit()">上一页</button><span id="auditPage">第 {{auditPage+1}} 页</span><button id="auditNext" type="button" :disabled="auditBusy || !auditNext" @click="auditCursors[++auditPage]=auditNext; fetchAudit()">下一页</button></div>
+  </div>
+</details></main></body></html>

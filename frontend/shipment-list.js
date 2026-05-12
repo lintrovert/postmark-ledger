@@ -12,7 +12,7 @@ window.PostmarkShipmentList = {
     return Vue.createApp({
       data:()=>({tabs,dateColumns,mail,cards:[],selected:new Set(),refreshing:new Set(),meta:{total:0,pages:1,counts:{}},
         search:'',status:'',incoming:'',sort:'created_desc',from:'',to:'',size:25,page:1,exportScope:'filtered',
-        loading:false,busy:false,calibrationReady:false,error:'',dateError:'',feedback:'',syncMessage:'',exportMessage:'',language:QslI18n.language}),
+        loading:false,busy:false,calibrationReady:false,error:'',dateError:'',feedback:'',syncMessage:'',syncFailed:false,exportMessage:'',language:QslI18n.language}),
       computed:{
         matching(){
           if (this.dateError) return [];
@@ -94,7 +94,7 @@ window.PostmarkShipmentList = {
           clearTimeout(timer); controller?.abort();
           const active=controller=new AbortController(); generation++;
           if (clear) this.selected.clear();
-          this.cards=[]; this.error=''; this.feedback=''; this.readDates();
+          this.cards=[]; this.error=''; this.feedback=''; this.syncMessage=''; this.syncFailed=false; this.readDates();
           if (this.dateError){this.loading=false; return false;}
           this.loading=true; this.calibrationReady=false;
           try {
@@ -104,6 +104,7 @@ window.PostmarkShipmentList = {
             this.cards=data.cards;
             if (!special){this.meta=data; this.page=data.page;} else this.page=Math.min(this.page,this.pages);
             if (typeof data.mail_enabled==='boolean') mail.enabled=data.mail_enabled;
+            this.syncFailed=!!data.sync_error;
             this.syncMessage=data.sync_error || (!mail.enabled?'寄信通知未启用，请检查邮件模板开关和邮件配置。':'');
             this.calibrationReady=true; return true;
           } catch(error){if (!active.signal.aborted) this.error=error.message; return false;}
@@ -161,6 +162,6 @@ window.PostmarkShipmentList = {
         window.addEventListener('qsl-language-change',this.changeLanguage);
       },
       beforeUnmount(){window.removeEventListener('qsl-language-change',this.changeLanguage); controller?.abort(); clearTimeout(timer);}
-    }).mount('#shipmentApp');
+    }).component('page-cover', window.PostmarkPageCover).mount('#shipmentApp');
   }
 };

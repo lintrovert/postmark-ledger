@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash CHAR(64) PRIMARY KEY,
     auth_version CHAR(64) NOT NULL,
     expires_at DATETIME NOT NULL,
+    idle_timeout TINYINT NOT NULL DEFAULT 0,
     KEY idx_session_expiry (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

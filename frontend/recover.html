@@ -1,7 +1,14 @@
 <!doctype html>
 <html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>求戳信回收登记</title><script src="appearance.js"></script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="modern.css"><link rel="stylesheet" href="postmark.css">
-<script src="config.example.js"></script><script src="config.js"></script><script src="i18n-catalog.js"></script><script src="i18n.js"></script>
-<script src="site.js" defer></script><script src="date-time.js"></script><script src="postmark-ui.js"></script><script src="postmark-recover.js" defer></script></head>
-<body><header class="app-header"><div><p data-site-name class="eyebrow">求戳信管理系统</p><h1>求戳信回收登记</h1></div><nav class="header-actions"></nav></header><main class="pm-public"><h2 id="institution">正在读取…</h2><p id="reference"></p><dl id="letterDetails"></dl><p id="recoverStatus" role="status"></p><form id="recoverForm" hidden><label>回收日期<input id="returnedDate" data-date inputmode="numeric" maxlength="10" required placeholder="YYYYMMDD"></label><button type="submit" class="primary-button">确认已回收</button></form><p><a id="editLink" hidden>登记图片与详情</a></p></main></body></html>
+<title>求戳信回收登记</title><script src="/assets/appearance.js"></script>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css">
+<script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
+<script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/postmark-recover.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
+<body><header class="app-header" data-heading="求戳信回收登记"></header><main class="pm-public" v-cloak>
+<h2 id="institution">{{heading}}</h2><p id="reference">{{row?.letter_no}}</p>
+<dl id="letterDetails"><template v-if="row"><dt>所求邮戳</dt><dd>{{row.requested_postmark || '—'}}</dd><dt>寄出日期</dt><dd>{{row.sent_date || '尚未寄出'}}</dd></template></dl>
+<p id="recoverStatus" role="status">{{error || status}}</p><form ref="form" id="recoverForm" :hidden="!canConfirm" @submit.prevent="confirmReceipt">
+<label>回收日期<input ref="date" id="returnedDate" data-date inputmode="numeric" maxlength="10" required placeholder="YYYYMMDD"></label><button type="submit" class="primary-button" :disabled="saving">确认已回收</button></form>
+<p><a id="editLink" :hidden="!row" :href="row ? 'letters?letter='+row.id : null">登记图片与详情</a></p>
+</main></body></html>

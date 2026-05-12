@@ -74,7 +74,7 @@ function platform_context(): void {
     }
     // Use the resolved handler, not the public URL (which has no PHP suffix).
     $endpoint=basename($_SERVER['SCRIPT_FILENAME']??$_SERVER['SCRIPT_NAME']??'');
-    if ($endpoint === 'auth.php' && ($_GET['action'] ?? '') !== 'logout') {
+    if ($endpoint === 'auth.php' && !isset($_GET['action'])) {
         $input=read_json();
         if (is_string($input['username'] ?? null)) {
             $s=platform_db()->prepare('SELECT id FROM qsl_platform_users WHERE username=?');$s->execute([trim($input['username'])]);$id=$s->fetchColumn() ?: '';

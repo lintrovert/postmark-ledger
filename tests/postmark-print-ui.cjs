@@ -68,6 +68,11 @@ try{for(const width of [1440,320]){
  assert.equal(await page.locator('#labelPrintRoot .qsl-print-label').count(),2);
  assert.match(await page.locator('#labelPrintRoot [data-url]').getAttribute('data-url'),/return-parcel\?token=c{32}/);
  await page.locator('#labelNext').click();assert.match(await page.locator('#labelPreview').innerText(),/测试路 73 号/);
+ await page.locator('#labelRotation').selectOption('90');await labelsReady();
+ const rasterPages=page.locator('#labelPrintRoot .label-print-bitmap');
+ assert.equal(await rasterPages.count(),2);
+ assert.match(await rasterPages.nth(1).getAttribute('alt'),/测试路 73 号/);
+ assert(await rasterPages.evaluateAll(images=>images.every(image=>image.complete && image.naturalWidth>0)));
  await page.locator('#labelPrint').click();await page.waitForFunction(()=>window.printCalls===1);
  assert.equal(writes.length,beforeParcel);checks+=5;
  assert.deepEqual(errors,[]);checks++;await page.close();

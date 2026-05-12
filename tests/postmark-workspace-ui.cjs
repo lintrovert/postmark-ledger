@@ -31,6 +31,27 @@ const routes = ['letters','postcards','shipments','received','dispatch','my-pool
         await page.locator('.site-footer[data-v-app]').waitFor({state:'attached'});
         assert(await page.locator('main[data-v-app], main [data-v-app]').count()>=1, name+' business Vue app: '+errors.join(' | '));
         assert.equal(await page.locator('main').count(),1,name+' main landmark');
+        if (['letters','postcards','shipments','received','dispatch','my-pool','address-book','account','notifications','platform'].includes(name)) {
+          const cover = page.locator('main .ledger-cover');
+          await cover.waitFor();
+          assert.equal(await cover.locator('h1').innerText(), await page.locator('.app-header').getAttribute('data-heading'));
+          assert.equal(await page.locator('h1:visible').count(),1,name+' single page heading');
+          assert(await cover.locator('.postal-art').isVisible(),name+' envelope artwork');
+        }
+        if (name === 'shipments') {
+          const tabs=await page.locator('.shipment-toolbar .shipment-tabs').boundingBox();
+          const search=await page.locator('#shipmentSearch').boundingBox(), refresh=await page.locator('#shipmentRefresh').boundingBox();
+          assert(Math.abs(search.y+search.height-refresh.y-refresh.height)<=1,'寄送搜索与刷新底边对齐');
+          assert(width===320 ? tabs.y+tabs.height<=search.y : Math.abs(tabs.y+tabs.height-search.y-search.height)<=1,'状态栏响应式对齐');
+          assert.equal(await page.locator('.shipment-batch-panel #shipmentBatchHelp').count(),1);
+          assert.equal(await page.locator('.shipment-batch-panel #shipmentSyncStatus').count(),1);
+          assert.equal(await page.locator('.shipment-result-panel #shipmentStatus').count(),1);
+          assert(await page.locator('.shipment-pagination').isHidden());
+        }
+        if (name === 'dispatch') {
+          assert.equal(await page.locator('.return-panel #returnHeading').count(),1);
+          assert.equal(await page.locator('.return-panel #dispatchBatches').count(),1);
+        }
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+width+' horizontal overflow');
         if (process.env.POSTMARK_UI_CAPTURES) {
           await page.screenshot({path:path.join(process.env.POSTMARK_UI_CAPTURES,name+'-'+width+'.png'),animations:'disabled'});

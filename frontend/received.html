@@ -1,13 +1,17 @@
 <!doctype html>
 <html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>图片图库</title><script src="appearance.js"></script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="modern.css"><link rel="stylesheet" href="postmark.css">
-<script src="config.example.js"></script><script src="config.js"></script><script src="i18n-catalog.js"></script><script src="i18n.js"></script>
-<script src="site.js" defer></script><script src="date-time.js"></script><script src="postmark-ui.js"></script><script src="postmark-gallery.js" defer></script></head>
-<body><header class="app-header"><div><p data-site-name class="eyebrow">求戳信管理系统</p><h1>图片图库</h1></div><nav class="header-actions"></nav></header><main class="pm-layout" v-cloak><div class="pm-toolbar"><label>类别<select id="galleryKind" v-model="kind" @change="load(1)"><option value="">全部</option><option value="postmark">求戳信</option><option value="postcard">明信片</option></select></label><label class="pm-search">搜索<input id="gallerySearch" @input="searchChanged" @compositionend="searchChanged" type="search" maxlength="200" placeholder="编号、名称、邮戳或主题"></label><button id="galleryReload" :disabled="loading" @click="load()" class="icon-button" title="刷新" aria-label="刷新"><img src="vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div><p id="galleryStatus" role="status">{{message}}</p><div id="gallery" class="pm-gallery" :aria-busy="loading">
+<title>图片图库</title><script src="/assets/appearance.js"></script>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css">
+<script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
+<script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/postmark-gallery.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
+<body><header class="app-header" data-heading="图片图库"></header><main class="pm-layout" v-cloak>
+  <page-cover></page-cover>
+<div class="pm-toolbar record-tools"><label>类别<select id="galleryKind" v-model="kind" @change="load(1)"><option value="">全部</option><option value="postmark">求戳信</option><option value="postcard">明信片</option></select></label><label class="pm-search">搜索<input id="gallerySearch" @input="searchChanged" @compositionend="searchChanged" type="search" maxlength="200" placeholder="编号、名称、邮戳或主题"></label><button id="galleryReload" :disabled="loading" @click="load()" class="icon-button" title="刷新" aria-label="刷新"><img src="/assets/vendor/lucide/refresh-cw.svg" width="18" height="18" alt=""></button></div><div id="gallery" class="pm-gallery" :aria-busy="loading">
+  <p v-show="message" id="galleryStatus" class="workspace-empty gallery-empty" role="status">{{message}}</p>
   <article v-for="entry in entries" :key="entry.row.id" class="pm-gallery-item" :data-row="entry.row.id">
     <div class="pm-gallery-preview"><img loading="lazy" :src="entry.url || null" :alt="entry.row.requested_postmark || entry.row.postcard_subject || entry.row.institution_name" :hidden="!entry.url">
       <p role="status" :hidden="!!entry.url">{{entry.feedback}}</p><button type="button" :hidden="!entry.failed" @click="enqueue(entry)">重试图片</button></div>
     <a :href="(entry.row.record_kind === 'postcard' ? 'postcards' : 'letters')+'?letter='+entry.row.id">{{entry.row.institution_name}}</a>
     <p>{{entry.row.returned_date || entry.row.delivered_date || entry.row.created_at.slice(0,10)}}</p><small>{{entry.row.letter_no}} · {{entry.row.image_count}} 张</small>
-  </article></div><div id="galleryPagination" class="pm-toolbar" aria-label="图库分页"><button :disabled="loading || failed || page <= 1" @click="load(page-1)">上一页</button><span>{{page}} / {{pages}} · {{total}} 封</span><button :disabled="loading || failed || page >= pages" @click="load(page+1)">下一页</button></div></main></body></html>
+  </article></div><div v-show="total > 0 && !failed && !loading" id="galleryPagination" class="pm-toolbar" aria-label="图库分页"><button :disabled="loading || failed || page <= 1" @click="load(page-1)">上一页</button><span>{{page}} / {{pages}} · {{total}} 封</span><button :disabled="loading || failed || page >= pages" @click="load(page+1)">下一页</button></div></main></body></html>

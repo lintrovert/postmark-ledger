@@ -34,7 +34,10 @@ window.QslEnvelope = (() => {
     field('Preset','信封尺寸','select','220x110',Object.fromEntries([...Object.entries(presets).map(([k,v])=>[k,`${v} · ${k.replace('x',' × ')} mm`]),['custom','自定义']]));
     controls.Preset.parentElement.classList.add('envelope-size');
     for (const [id,title,key] of [['Width','宽（mm）','width'],['Height','高（mm）','height'],['OffsetX','水平偏移（mm）','offsetX'],['OffsetY','垂直偏移（mm）','offsetY']]) {
-      field(id,title,'number',layout[key]).oninput = () => { layout[key] = Number(controls[id].value || NaN); changed(); };
+      field(id,title,'number',layout[key]).oninput = () => {
+        if (key === 'width' || key === 'height') controls.Preset.value = 'custom';
+        layout[key] = Number(controls[id].value || NaN); changed();
+      };
     }
     field('Copies','每封份数','number',1).step = '1'; controls.Copies.min = '1'; controls.Copies.max = '20'; controls.Copies.oninput = changed;
     field('Sender','打印寄件地址','checkbox',layout.sender).onchange = () => {layout.sender=controls.Sender.checked; changed();};
@@ -52,7 +55,7 @@ window.QslEnvelope = (() => {
     const reset = document.createElement('button'); reset.type='button'; reset.className='icon-button'; reset.id='envelopeReset'; reset.title='重置当前尺寸布局'; reset.setAttribute('aria-label',reset.title);
     const img=document.createElement('img'); img.src='/assets/vendor/lucide/refresh-cw.svg'; img.width=img.height=18; img.alt=''; reset.append(img); host.append(reset);
     reset.onclick=()=>{const {width,height}=layout; layout=defaults(); layout.width=width;layout.height=height; arrange(); sync(); changed();};
-    controls.Preset.onchange=()=>{if(controls.Preset.value!=='custom'){[layout.width,layout.height]=controls.Preset.value.split('x').map(Number);arrange();sync();}else controls.Width.disabled=controls.Height.disabled=false;changed();};
+    controls.Preset.onchange=()=>{if(controls.Preset.value!=='custom'){[layout.width,layout.height]=controls.Preset.value.split('x').map(Number);arrange();sync();}changed();};
     function arrange() {
       layout.blocks.recipient={x:Math.round(layout.width*.25),y:Math.round(layout.height*.33),width:Math.round(layout.width*.69),font:14,line:1.6};
       layout.blocks.sender={x:Math.round(layout.width*.5),y:Math.round(layout.height*.7),width:Math.round(layout.width*.44),font:10,line:1.5};
@@ -80,7 +83,6 @@ window.QslEnvelope = (() => {
     function sync() {
       const size=`${layout.width}x${layout.height}`; controls.Preset.value=presets[size]?size:'custom';
       controls.Width.value=layout.width;controls.Height.value=layout.height;
-      controls.Width.disabled=controls.Height.disabled=controls.Preset.value!=='custom';
       controls.OffsetX.value=layout.offsetX;controls.OffsetY.value=layout.offsetY;
       controls.Sender.checked=layout.sender;controls.Postal.checked=layout.postal;controls.PostalMode.value=layout.postalMode;controls.Pitch.value=layout.pitch; syncEditor();
     }

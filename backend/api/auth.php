@@ -9,15 +9,41 @@ try {
     $app = app_config()['app'];
     if (empty($app['admin_password_hash'])) { json_response(['error' => '请先通过 /install 安装管理员账号。'], 503); }
     $pdo = db();
-    if (($_GET['action'] ?? '') === 'logout') {
+    $action = $_GET['action'] ?? '';
+    if ($action === 'logout') {
         require_admin();
-        $token = $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '';
-        if (strpos($_SERVER['HTTP_AUTHORIZATION'] ?? '', 'Bearer ') === 0) { $token = substr($_SERVER['HTTP_AUTHORIZATION'], 7); }
+        $token = admin_request_token();
         $stmt = $pdo->prepare('DELETE FROM admin_sessions WHERE token_hash=?');
         $stmt->execute([hash('sha256', $token)]);
+        if (!empty($GLOBALS['postmark_cookie_authenticated'])) browser_session_cookie('', 1);
         json_response(['data' => ['logged_out' => true]]);
     }
+    if ($action === 'activity' || $action === 'session') {
+        require_admin();
+        $hash = hash('sha256', admin_request_token());
+        if ($action === 'activity') {
+            $age = read_json()['age_seconds'] ?? 0;
+            if (!is_int($age) || $age < 0 || $age >= POSTMARK_IDLE_SECONDS) json_response(['error'=>'操作时间无效。'],422);
+            // Polls and status reads never extend a session. An expired row cannot be revived.
+            $update = $pdo->prepare('UPDATE admin_sessions SET expires_at=GREATEST(expires_at,TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP())) WHERE token_hash=? AND idle_timeout=1 AND expires_at>UTC_TIMESTAMP()');
+            $update->execute([POSTMARK_IDLE_SECONDS-$age, $hash]);
+        }
+        $query = $pdo->prepare('SELECT idle_timeout,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),expires_at) AS ttl FROM admin_sessions WHERE token_hash=? AND expires_at>UTC_TIMESTAMP()');
+        $query->execute([$hash]);
+        $row = $query->fetch();
+        if (!$row) json_response(['error'=>'登录已过期，请重新登录。'],401);
+        json_response(['data'=>['idle'=>(bool)$row['idle_timeout'],'ttl'=>(int)$row['ttl']]]);
+    }
+    if ($action !== '') json_response(['error'=>'未知的会话操作。'],400);
     $input = read_json();
+    $browser = array_key_exists('remember_browser', $input);
+    $remember = $input['remember_browser'] ?? false;
+    if ($browser) {
+        $scheme = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http';
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+        if ($origin !== null && $origin !== $scheme.'://'.($_SERVER['HTTP_HOST'] ?? '')) json_response(['error'=>'请从本站登录。'],403);
+        if (!is_bool($input['remember_browser']) || !str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''),'application/json')) json_response(['error'=>'登录选项无效。'],422);
+    }
     $client = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . ($app['auth_version'] ?? ''));
     $pdo->beginTransaction();
     // Serialize login with password rotation so an old-password login cannot outlive it.
@@ -47,7 +73,11 @@ try {
     $pdo->prepare('DELETE FROM admin_login_attempts WHERE client_hash=?')->execute([$client]);
     $pdo->exec('DELETE FROM admin_sessions WHERE expires_at <= UTC_TIMESTAMP()');
     $token = bin2hex(random_bytes(32));
-    $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))')->execute([hash('sha256', $token), $account['auth_version']]);
+    // Clients using the existing bearer-token API keep their fixed eight-hour session.
+    $idle = $browser && !$remember;
+    $ttl = $browser ? ($remember ? POSTMARK_REMEMBER_SECONDS : POSTMARK_IDLE_SECONDS) : 8 * 3600;
+    $pdo->prepare('INSERT INTO admin_sessions (token_hash,auth_version,expires_at,idle_timeout) VALUES (?,?,TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP()),?)')
+        ->execute([hash('sha256', $token), $account['auth_version'], $ttl, (int)$idle]);
     $agent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 1024);
     if (!preg_match('//u', $agent)) $agent = '';
     $agent = preg_replace('/[\x00-\x1F\x7F]/u', ' ', $agent);
@@ -56,6 +86,12 @@ try {
         ->execute([hash('sha256', $token), trim($match[0] ?? '')]);
     record_security_event($pdo,$account['install_version'],'login_success');
     $pdo->commit();
+    if ($browser) {
+        $tenant = $GLOBALS['platform_tenant']['id'] ?? '';
+        $credential = ($tenant === '' ? '' : $tenant.'.').$token;
+        browser_session_cookie($credential, $remember ? time()+$ttl : 0);
+        json_response(['data'=>['browser_session'=>browser_session_id($credential),'idle'=>!$remember,'ttl'=>$ttl,'username'=>$app['admin_username']]]);
+    }
     json_response(['data' => ['token' => $token, 'username' => $app['admin_username']]]);
 } catch (Throwable $error) {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }

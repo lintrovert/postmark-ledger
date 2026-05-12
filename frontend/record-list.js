@@ -50,7 +50,11 @@ window.PostmarkRecordList = {
         return {rows, page, pages, total, search, filter, loading, failed, message, empty, postcard,
           edit, reload, searchChanged, status:PostmarkUI.status};
       },
-      template: `<div class="pm-toolbar">
+      template: `<page-cover>
+        <p :aria-busy="loading">{{loading ? '正在读取…' : failed ? '读取失败' : (search.trim() || filter ? '符合条件 ' : '共 ') + total + ' 封记录'}}</p>
+        <button id="newLetter" class="primary-button" @click="edit()"><span aria-hidden="true">＋</span> {{postcard ? '新增明信片' : '新增求戳信'}}</button>
+      </page-cover>
+      <div class="pm-toolbar record-tools">
         <label class="pm-search">搜索<input id="search" type="search" maxlength="200" placeholder="编号、名称、邮戳或单号" :value="search" @input="searchChanged" @compositionend="searchChanged"></label>
         <label>状态<select id="statusFilter" v-model="filter" @change="reload(1)">
           <option value="">全部</option><option value="pending">待寄出</option><option value="sent">寄出在途</option>
@@ -58,9 +62,9 @@ window.PostmarkRecordList = {
           <template v-else><option value="returned">已回收</option><option value="missing">有缺失件</option></template>
         </select></label>
         <button id="refresh" class="icon-button" title="刷新" aria-label="刷新" :disabled="loading" @click="reload()"><img src="/assets/vendor/lucide/refresh-cw.svg" alt="" width="18" height="18"></button>
-        <button id="newLetter" class="primary-button" @click="edit()">{{postcard ? '新增明信片' : '新增求戳信'}}</button>
+
+        <p v-show="message" id="pageStatus" role="status" aria-live="polite">{{message}}</p>
       </div>
-      <p id="pageStatus" role="status" aria-live="polite">{{message}}</p>
       <div class="pm-table-scroll"><table class="pm-table"><thead><tr>
         <th>{{postcard ? '编号 / 收件人' : '编号 / 邮局或机构'}}</th><th>{{postcard ? '明信片主题' : '所求邮戳'}}</th><th>状态</th><th>寄出日期</th><th>{{postcard ? '签收日期' : '回收日期'}}</th><th>操作</th>
       </tr></thead><tbody id="records" :aria-busy="loading">
@@ -71,8 +75,8 @@ window.PostmarkRecordList = {
           <td class="pm-row-actions"><button type="button" :data-edit-record="row.id" @click="edit(row)">编辑</button><a :href="'shipments?card='+row.id">打印</a></td></tr>
         <tr v-if="!rows.length"><td colspan="6" class="record-empty"><img src="/assets/vendor/lucide/navigation/Mail.svg" width="26" height="26" alt=""><span>{{empty}}</span></td></tr>
       </tbody></table></div>
-      <div id="pagination" class="pm-toolbar"><button :disabled="loading || failed || page <= 1" @click="reload(page-1)">上一页</button>
+      <div v-show="!loading && !failed && total > 0" id="pagination" class="pm-toolbar"><button :disabled="loading || failed || page <= 1" @click="reload(page-1)">上一页</button>
         <span>{{page}} / {{pages}} · {{total}} 封</span><button :disabled="loading || failed || page >= pages" @click="reload(page+1)">下一页</button></div>`
-    }).mount('#recordList');
+    }).component('page-cover', window.PostmarkPageCover).mount('#recordList');
   }
 };

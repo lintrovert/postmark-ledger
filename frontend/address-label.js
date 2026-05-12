@@ -1,6 +1,6 @@
 window.QslAddressLabel = (() => {
   function create(card, options, host) {
-    const {width, height, offsetX, offsetY} = QslLabel.settings(options.width, options.height, options.dpi, options.offsetX, options.offsetY);
+    const {width, height, offsetX, offsetY} = QslLabel.contentSettings(options);
     const returning = options.kind === 'return';
     const raw = returning ? options.returnAddress : card.address;
     const identity = String(card.record_no || card.call_sign || '');
@@ -35,7 +35,7 @@ window.QslAddressLabel = (() => {
       label.remove(); throw new Error(`${identity}：偏移后地址超出标签边界，请减小偏移或增大标签尺寸。`);
     }
     label.dataset.offsetX = offsetX; label.dataset.offsetY = offsetY;
-    return label;
+    return QslLabel.orientContent(label, options);
   }
   return {create};
 })();

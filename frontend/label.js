@@ -11,8 +11,32 @@ window.QslLabel = (() => {
   function text(tag, value, className) {
     const node = document.createElement(tag); node.textContent = value; node.className = className; return node;
   }
+  function contentSettings(options) {
+    const paper = settings(options.width, options.height, options.dpi, options.offsetX, options.offsetY);
+    if (!options.rotation) return paper;
+    // Work in the turned content's axes, keeping offsets relative to the physical sheet.
+    const direction = options.rotation === 90 ? 1 : -1;
+    return {...paper, width:paper.height, height:paper.width,
+      offsetX:direction * paper.offsetY, offsetY:-direction * paper.offsetX};
+  }
+  function orientContent(label, options) {
+    if (!options.rotation) return label;
+    const layer = document.createElement('div');
+    layer.className = 'label-rotation-layer';
+    layer.style.width = label.style.width;
+    layer.style.height = label.style.height;
+    layer.append(...Array.from(label.childNodes));
+    const origin = options.rotation === 90 ? `translateX(${options.width}mm)` : `translateY(${options.height}mm)`;
+    layer.style.transform = `${origin} rotate(${options.rotation}deg)`;
+    label.append(layer);
+    label.style.width = `${options.width}mm`;
+    label.style.height = `${options.height}mm`;
+    label.dataset.offsetX = options.offsetX;
+    label.dataset.offsetY = options.offsetY;
+    return label;
+  }
   function create(card, options, host) {
-    const {width, height, dpi, offsetX, offsetY} = settings(options.width, options.height, options.dpi, options.offsetX, options.offsetY);
+    const {width, height, dpi, offsetX, offsetY} = contentSettings(options);
     const link = options.test ? QslQr.calibrationValue : QslQr.url(card), {svg, modules} = QslQr.create(link);
     const label = document.createElement('section'); label.className = 'qsl-print-label';
     label.style.width = `${width}mm`; label.style.height = `${height}mm`;
@@ -31,7 +55,8 @@ window.QslLabel = (() => {
     const iw = width - 4, ih = height - 4, gap = 1.2;
     let fitted = false;
     // Try both arrangements, keeping QR modules aligned to whole printer dots.
-    for (const horizontal of width >= height ? [true, false] : [false, true]) {
+    // Keep the chosen paper's preferred reading order when compensating for a turned feed.
+    for (const horizontal of options.width >= options.height ? [true, false] : [false, true]) {
       for (const fraction of [.60, .55, .50, .45]) {
         const available = Math.min(horizontal ? ih : iw, (horizontal ? iw : ih) * fraction);
         const dots = Math.floor(available * dpi / 25.4 / modules);
@@ -65,7 +90,39 @@ window.QslLabel = (() => {
       label.remove(); throw new Error(QslI18n.t("{0}：偏移后内容超出标签边界，请减小偏移或增大标签尺寸。", [card.record_no]));
     }
     label.dataset.offsetX = offsetX; label.dataset.offsetY = offsetY;
-    return label;
+    return orientContent(label, options);
   }
-  return {settings, create};
+  // Flatten a calibrated turn at printer DPI. Some thermal drivers drop rotated text runs.
+  async function rasterize(label, {width, height, dpi}) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * dpi / 25.4);
+    canvas.height = Math.round(height * dpi / 25.4);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', canvas.width);
+    svg.setAttribute('height', canvas.height);
+    svg.setAttribute('viewBox', `0 0 ${width * mm} ${height * mm}`);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    const style = document.createElementNS(ns, 'style');
+    style.textContent = Array.from(document.getElementById('labelArtworkStyles').sheet.cssRules, rule => rule.cssText).join('\n');
+    const content = document.createElementNS(ns, 'foreignObject');
+    content.setAttribute('width', '100%');
+    content.setAttribute('height', '100%');
+    content.append(label.cloneNode(true));
+    svg.append(style, content);
+    const drawing = new Image();
+    drawing.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    await drawing.decode();
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(drawing, 0, 0);
+    const image = new Image();
+    image.alt = label.textContent;
+    image.className = 'label-print-bitmap';
+    image.src = canvas.toDataURL('image/png');
+    await image.decode();
+    label.replaceChildren(image);
+  }
+  return {settings, contentSettings, orientContent, create, rasterize};
 })();

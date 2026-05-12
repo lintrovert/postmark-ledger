@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 require_once __DIR__.'/password-policy.php';
+require_once __DIR__.'/browser-session.php';
 require_once __DIR__.'/http-security.php';
 qsl_security_headers();
 qsl_request_limits();
@@ -143,7 +144,7 @@ function admin_request_token(): string
 {
     $provided = $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '';
     if (strpos($_SERVER['HTTP_AUTHORIZATION'] ?? '', 'Bearer ') === 0) $provided = substr($_SERVER['HTTP_AUTHORIZATION'], 7);
-    return $provided;
+    return browser_request_token($provided);
 }
 
 function admin_session_valid(PDO $pdo, string $token, string $version): bool

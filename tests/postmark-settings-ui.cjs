@@ -75,6 +75,8 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
       await page.locator('#inviteDays').fill('17');await page.getByRole('button',{name:'保存策略'}).click();
       await page.waitForFunction(()=>!document.querySelector('#inviteDays').matches(':disabled'));assert.equal(platform.invite_days,17);
       await page.locator('#platformAudit summary').click();await page.getByText('暂无操作记录').waitFor();await noOverflow();
+      assert(await page.locator('.audit-results .workspace-empty').isVisible());
+      assert(await page.locator('#auditNext').isHidden());
       platform={...platform,is_admin:false,can_invite:false,users:[],invites:[]};await page.reload();await page.getByText('尚未获得邀请权限。').waitFor();
       assert(await page.locator('#platformAdmin').isHidden());assert.equal(await page.locator('#platformAudit').count(),0);
 

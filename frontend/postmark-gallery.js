@@ -89,4 +89,4 @@ Vue.createApp({
     });
     return {entries, kind, loading, failed, page, pages, total, message, enqueue, load, searchChanged};
   }
-}).mount('main');
+}).component('page-cover', window.PostmarkPageCover).mount('main');

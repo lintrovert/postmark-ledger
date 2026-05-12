@@ -7,7 +7,7 @@
     methods:{
       async api(input,path='platform'){
         const response=await fetch(base+'/'+path,{method:input?'POST':'GET',cache:'no-store',
-          headers:{'Content-Type':'application/json','X-Admin-Token':sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || ''},
+          headers:{'Content-Type':'application/json','X-Admin-Token':PostmarkSession.token()},
           body:input?JSON.stringify(input):undefined});
         const result=await response.json();
         if(!response.ok)throw Error(result.error || '操作失败');
@@ -60,5 +60,5 @@
       }
     },
     mounted(){this.load();}
-  }).mount('#platformApp');
+  }).component('page-cover', window.PostmarkPageCover).mount('#platformApp');
 })();

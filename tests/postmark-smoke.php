@@ -8,12 +8,13 @@ $root=sys_get_temp_dir().'/postmark-test-'.bin2hex(random_bytes(8));
 $name='postmark_test_'.bin2hex(random_bytes(6));$server=null;$checks=0;$failure=false;
 $pdo=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4',getenv('QSL_TEST_DB_USER')?:'root',getenv('QSL_TEST_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 function check(bool $ok,string $label): void {global $checks;if(!$ok)throw new RuntimeException($label);$checks++;}
-function call_api(string $path,?array $data=null,string $token='',string $method='GET',bool $multipart=false): array {
+function call_api(string $path,?array $data=null,string $token='',string $method='GET',bool $multipart=false,?string $cookies=null): array {
     global $port;
     $curl=curl_init('http://127.0.0.1:'.$port.'/api/'.preg_replace('/\.php(?=\?|$)/','',$path));
     $headers=['X-Admin-Token: '.$token];if(!$multipart)$headers[]='Content-Type: application/json';
     curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>10,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers]);
     if($data!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,$multipart?$data:json_encode((object)$data));
+    if($cookies!==null)curl_setopt_array($curl,[CURLOPT_COOKIEFILE=>$cookies,CURLOPT_COOKIEJAR=>$cookies]);
     $raw=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);
     return [$status,json_decode((string)$raw,true),$raw];
 }
@@ -36,6 +37,7 @@ try {
     check(in_array('postmark_letters',$tables,true)&&in_array('postmark_images',$tables,true),'new schema');
     check(!in_array('qsl_cards',$tables,true)&&!in_array('qsl_integrations',$tables,true),'no radio schema');
     $pdo->exec('USE `'.$name.'`');
+    $pdo->exec('ALTER TABLE admin_sessions DROP COLUMN idle_timeout');
     // Simulate the previously installed schema; upgrade must preserve custom content and switches.
     $pdo->exec("ALTER TABLE postmark_mail_templates DROP PRIMARY KEY, DROP COLUMN record_kind, ADD PRIMARY KEY(language)");
     $pdo->exec("INSERT INTO postmark_mail_templates(language,subject,body) VALUES('zh','原有自定义主题','原有自定义正文')");
@@ -71,6 +73,26 @@ PHP);
     for($i=0;$i<40;$i++){if(call_api('site.php')[0]===200)break;usleep(100000);}
     check(call_api('letters.php')[0]===401,'anonymous records blocked');
     [$status,$login]=call_api('auth.php',['username'=>'tester','password'=>fixture_password('owner')],'','POST');check($status===200,'login');$token=$login['data']['token'];
+    foreach([false,true] as $remember) {
+        $jar=$root.'/browser-cookies';
+        [$code,$result]=call_api('auth.php',['username'=>'tester','password'=>fixture_password('owner'),'remember_browser'=>$remember],'','POST',false,$jar);
+        check($code===200 && !isset($result['data']['token']),'web login issues a cookie');
+        $marker=$result['data']['browser_session'];
+        $session=fn($action)=>call_api('auth.php?action='.$action,['age_seconds'=>0],$marker,'POST',false,$jar);
+        $data=$session('session')[1]['data'];$period=$remember?2592000:3600;
+        check($data['idle']===!$remember && abs($data['ttl']-$period)<4,'server lifetime');
+        $line=array_values(array_filter(file($jar,FILE_IGNORE_NEW_LINES),fn($line)=>str_contains($line,"\tpostmark_browser_session\t")))[0];
+        $fields=explode("\t",$line);
+        check(str_starts_with($line,'#HttpOnly_') && ($remember?abs((int)$fields[4]-time()-$period)<5:$fields[4]==='0'),'cookie lifetime');
+        check(call_api('site.php?session=1',null,$marker)[0]===401 && call_api('site.php?session=1',null,'','GET',false,$jar)[0]===401,'cookie and browser marker must match');
+        $setTtl=$pdo->prepare('UPDATE admin_sessions SET expires_at=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP()) WHERE token_hash=?');
+        $hash=hash('sha256',$fields[6]);$setTtl->execute([120,$hash]);
+        check(call_api('account.php',null,$marker,'GET',false,$jar)[0]===200 && $session('session')[1]['data']['ttl']<=120,'background reads do not renew');
+        $ttl=$session('activity')[1]['data']['ttl'];
+        check($remember?$ttl<=120:$ttl>=3597,'only idle sessions renew on activity');
+        if($remember){check($session('logout')[0]===200 && $session('session')[0]===401,'remembered logout');}
+        else {$setTtl->execute([-1,$hash]);check($session('activity')[0]===401,'expired session cannot renew');}
+    }
     $draft=['record_kind'=>'postmark','institution_name'=>'测试邮局','requested_postmark'=>'纪念邮戳','address'=>'本地测试地址','notification_email'=>'recipient@example.test'];
     require_once __DIR__.'/../backend/lib/postmark-amap.php';
     $officeQuery=['keyword'=>'邮局','city'=>'北京'];
@@ -161,6 +183,10 @@ PHP);
     $proof=$pdo->prepare('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=?');
     $proof->execute([$name,$physical]);check((int)$proof->fetchColumn()===1,'member letter table created inside root database');
     $memberLogin=call_api('auth.php',['username'=>'membertest','password'=>fixture_password('participant')],'','POST');check($memberLogin[0]===200,'member login');$memberToken=$memberLogin[1]['data']['token'];
+    $memberWeb=call_api('auth.php',['username'=>'membertest','password'=>fixture_password('participant'),'remember_browser'=>true],'','POST',false,$jar)[1]['data']['browser_session'];
+    $memberSite=call_api('site.php?session=1',null,$memberWeb,'GET',false,$jar);
+    check($memberSite[0]===200 && $memberSite[1]['data']['tenant_id']===substr($memberToken,0,32),'remembered member routes to its own database');
+    check(call_api('auth.php?action=logout',[],$memberWeb,'POST',false,$jar)[0]===200,'member cookie logout');
     check(call_api($qr,null,$memberToken)[0]===404,'cross-account recovery blocked');
     check(call_api('letter-images.php?id='.$imageId,null,$memberToken)[0]===404,'cross-account image blocked');
     check(call_api('letters.php',null,$memberToken)[1]['data']===[],'member data isolated');

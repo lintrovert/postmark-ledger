@@ -17,7 +17,7 @@ function request(url,method='GET'){return new Promise((resolve,reject)=>{const r
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('response',r=>{if(new URL(r.url()).pathname.startsWith('/assets/')&&r.status()>=400)errors.push('Asset '+r.status()+' '+r.url());});
-  await page.route('**/api/**',async route=>{const name=new URL(route.request().url()).pathname;await route.fulfill({json:{data:name==='/api/auth'?{token:'fixture'}:name==='/api/site'?{product:'postmark',account_login:true,site_name:'Test',permissions:{cards:true}}:[]}});});
+  await page.route('**/api/**',async route=>{const name=new URL(route.request().url()).pathname;await route.fulfill({json:{data:name==='/api/auth'?{browser_session:'browser-'+'e'.repeat(32),idle:true,ttl:3600}:name==='/api/site'?{product:'postmark',account_login:true,site_name:'Test',permissions:{cards:true}}:[]}});});
   for(const next of ['my-pool','my-pool?token='+'a'.repeat(32)+'&tenant='+'b'.repeat(32),'dispatch','shipments?batch=1','notifications?kind=pool_return','https://example.invalid/redirect','//example.invalid']){
    await page.goto(base+'/login?return='+encodeURIComponent(next));await page.locator('#username').fill('fixture');await page.locator('#password').fill('Fixture123!');await page.locator('#loginForm button[type=submit]').click();
    const expected=next.includes('example.invalid')?'letters':next;await page.waitForURL(base+'/'+expected);checks++;

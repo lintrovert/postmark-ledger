@@ -51,7 +51,9 @@ function qsl_schema_pending(PDO $pdo): array
             if (!isset($columns[$table])) { $pending[$file] = true; continue; }
             foreach (explode(',', $required) as $column) {
                 if (isset($columns[$table][$column])) continue;
-                if($table==='postmark_letters'&&in_array($column,['record_kind','postcard_subject'],true)) {
+                if ($table === 'admin_sessions' && $column === 'idle_timeout') {
+                    $pending['session-idle-timeout'] = true;
+                } elseif($table==='postmark_letters'&&in_array($column,['record_kind','postcard_subject'],true)) {
                     $pending['postmark-column-'.$column]=true;
                 } elseif ($table==='postmark_mail_templates' && $column==='record_kind') {
                     $pending['postmark-mail-kinds']=true;
@@ -81,6 +83,10 @@ function ensure_qsl_schema(PDO $pdo, string $root): void
         $locked = true;
         // Recheck after locking: another request may already have applied the migrations.
         foreach (qsl_schema_pending($pdo) as $file) {
+            if ($file === 'session-idle-timeout') {
+                $pdo->exec('ALTER TABLE admin_sessions ADD COLUMN idle_timeout TINYINT NOT NULL DEFAULT 0');
+                continue;
+            }
             if ($file==='postmark-mail-kinds') {
                 // One ALTER preserves existing templates as postmark templates, including their language.
                 $pdo->exec("ALTER TABLE postmark_mail_templates ADD COLUMN record_kind VARCHAR(16) NOT NULL DEFAULT 'postmark', DROP PRIMARY KEY, ADD PRIMARY KEY(record_kind,language)");

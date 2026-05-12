@@ -1,6 +1,6 @@
 (() => {
   const base = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
-  let token = window.QSL_CONFIG?.adminToken || sessionStorage.getItem('qsl_admin_token') || '';
+  let token = PostmarkSession.token();
   const byId = id => document.getElementById(id);
   const state = {labels: [], labelIndex: 0, labelCount: 0, labelGeneration: 0, printing: false, test: false, mode: 'qr', ownerStatus: 'idle', ownerAddress: '', ownerError: ''};
   const routeQuery=new URLSearchParams(location.search),special=routeQuery.has("units")||routeQuery.has("batch");
@@ -9,7 +9,7 @@
   const mail=Vue.reactive({enabled:true,notifying:false,busy:new Set()});
   const dialog = byId('labelDialog'), root = byId('labelPrintRoot'), measure = byId('labelMeasure');
   const controls = ['labelPreset', 'labelWidth', 'labelHeight', 'labelDpi', 'labelCopies', 'labelOffsetX', 'labelOffsetY'];
-  let ready = false;
+  let ready = false, buildVersion = 0;
   let media = 'label', envelopePages = [];
   const envelope = QslEnvelope.mount(byId('envelopeControls'), () => { if (media === 'envelope') build(); });
   function node(tag, value, className = '') { const el = document.createElement(tag); el.textContent = value; el.className = className; return el; }
@@ -128,6 +128,7 @@
     byId('labelPrev').disabled = state.labelIndex === 0; byId('labelNext').disabled = state.labelIndex >= state.labelCount - 1;
   }
   function invalidate() {
+    buildVersion++;
     ready = false; byId('labelPrint').disabled = true; root.replaceChildren(); measure.replaceChildren(); byId('labelPreview').replaceChildren(); byId('labelSheets').textContent = '';
     byId('labelPrev').disabled = byId('labelNext').disabled = true; byId('labelCounter').textContent = '';
   }
@@ -151,8 +152,12 @@
       state.ownerStatus = 'failed'; state.ownerError = `无法读取默认回邮地址：${error.message}`;
     }).finally(() => { if (generation === state.labelGeneration && dialog.open) build(); });
   }
-  function build() {
+  function applyPaperSize({width, height}) {
+    byId('labelPageStyle').textContent = `@page { size: ${width}mm ${height}mm; margin: 0; }`;
+  }
+  async function build() {
     invalidate(); byId('labelError').textContent = ''; byId('labelWarning').textContent = '';
+    const version = buildVersion;
     envelopePages = [];
     byId('labelControls').hidden = media !== 'label'; byId('envelopeControls').hidden = media !== 'envelope';
     byId('labelAddressOptions').hidden = media === 'envelope' ? !needsOwnerAddress() : state.mode !== 'address';
@@ -165,6 +170,7 @@
       if (media === 'envelope') { buildEnvelopes(); return; }
       if (controls.slice(1).some(id => !byId(id).value.trim())) throw new Error(QslI18n.t('请填写完整的打印设置。'));
       const options = QslLabel.settings(byId('labelWidth').value, byId('labelHeight').value, byId('labelDpi').value, byId('labelOffsetX').value, byId('labelOffsetY').value);
+      options.rotation = Number(byId('labelRotation').value);
       const copies = Number(byId('labelCopies').value);
       if (!Number.isInteger(copies) || copies < 1 || copies > 20 || copies * state.labels.length * (includeReturn() || state.mode==='parcel' ? 2 : 1) > 200) throw new Error(QslI18n.t('每张份数须为 1–20，本次最多打印 200 张标签。'));
       if (needsOwnerAddress()) {
@@ -177,16 +183,30 @@
         const labels = state.mode === 'address' ? [QslAddressLabel.create(card, options, measure)] : [QslLabel.create(card, {...options, test: state.test}, measure)];
         if(state.mode==='parcel')labels.push(QslAddressLabel.create(card, options, measure));
         if (includeReturn()) labels.push(QslAddressLabel.create(card, {...options, kind: 'return', returnAddress: String(card.return_address || '').trim() || state.ownerAddress}, measure));
-        for (const label of labels) for (let i = 0; i < copies; i++) pages.push(label.cloneNode(true));
+        for (const label of labels) {
+          if (options.rotation) {
+            await QslLabel.rasterize(label, options);
+            if (version !== buildVersion) return;
+          }
+          for (let i = 0; i < copies; i++) pages.push(label.cloneNode(true));
+          label.remove();
+        }
       }
       state.labelCount = pages.length / copies; state.labelIndex = Math.min(state.labelIndex, state.labelCount - 1);
       root.replaceChildren(...pages); measure.replaceChildren();
-      byId('labelPageStyle').textContent = `@page { size: ${options.width}mm ${options.height}mm; margin: 0; }`;
+      if (options.rotation) {
+        await Promise.all(Array.from(root.querySelectorAll('.label-print-bitmap'), image => image.decode()));
+        if (version !== buildVersion) return;
+      }
+      applyPaperSize(options);
       if (printsQr() && !state.test && state.labels.some(card => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(QslQr.url(card)).hostname))) byId('labelWarning').textContent = QslI18n.t('当前签收地址为本机地址，外部收件人无法访问。');
       byId('labelSheets').textContent = QslI18n.t("{0} × {1} mm · {2} 张", [options.width, options.height, pages.length]);
       ready = true; byId('labelPrint').disabled = false; preview();
       try { localStorage.setItem('qsl_label_settings', JSON.stringify({...options, preset: byId('labelPreset').value})); } catch {}
-    } catch (error) { invalidate(); byId('labelError').textContent = QslI18n.t(error.message); }
+    } catch (error) {
+      if (version !== buildVersion) return;
+      invalidate(); byId('labelError').textContent = QslI18n.t(error.message);
+    }
   }
   function buildEnvelopes() {
     envelope.show(state.labels[state.labelIndex], state.ownerAddress);
@@ -205,7 +225,7 @@
     }
     state.labelCount = state.labels.length; state.labelIndex = Math.min(state.labelIndex, state.labelCount - 1);
     measure.replaceChildren();
-    byId('labelPageStyle').textContent = `@page { size: ${options.width}mm ${options.height}mm; margin: 0; }`;
+    applyPaperSize(options);
     byId('labelSheets').textContent = `${options.width} × ${options.height} mm · ${pages.length} 封`;
     const waitingForOwner = needsOwnerAddress() && state.ownerStatus === 'loading';
     if (!errors.length && !waitingForOwner) { root.replaceChildren(...pages); ready = true; byId('labelPrint').disabled = false; }
@@ -253,16 +273,19 @@
     byId('labelTitle').textContent = labelTitle(); build();
   };
   byId('labelIncludeReturn').onchange = build;
+  byId('labelRotation').onchange = build;
   byId('labelReturnRetry').onclick = () => { state.ownerStatus = 'idle'; state.ownerAddress = ''; state.ownerError = ''; build(); };
   byId('labelPrev').onclick = () => { state.labelIndex--; preview(); };
   byId('labelNext').onclick = () => { state.labelIndex++; preview(); };
   byId('labelPreset').onchange = () => {
     const custom = byId('labelPreset').value === 'custom';
-    byId('labelWidth').disabled = byId('labelHeight').disabled = !custom;
     if (!custom) { const [w, h] = byId('labelPreset').value.split('x'); byId('labelWidth').value = w; byId('labelHeight').value = h; }
     build();
   };
-  for (const id of controls.slice(1)) byId(id).addEventListener('input', build);
+  for (const id of controls.slice(1)) byId(id).addEventListener('input', () => {
+    if (id === 'labelWidth' || id === 'labelHeight') byId('labelPreset').value = 'custom';
+    build();
+  });
   byId('labelResetOffset').onclick = () => { byId('labelOffsetX').value = '0'; byId('labelOffsetY').value = '0'; build(); };
 
   async function notifyPrint(cards) {
@@ -288,7 +311,7 @@
   byId('labelPrint').onclick = async () => {
     if (state.printing||mail.busy.size) return;
     if (mail.notifying && printsQr()) { byId('labelNotificationStatus').textContent = QslI18n.t('上一批寄信通知仍在处理，请稍后再打印。'); return; }
-    build(); if (!ready) return;
+    if (!ready) return;
     state.printing = true;
     const locked=[...dialog.querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);locked.forEach(([el])=>el.disabled=true);
     byId('labelClose').disabled=true;byId('labelPrint').disabled=true;
@@ -307,11 +330,11 @@
     const saved = JSON.parse(localStorage.getItem('qsl_label_settings'));
     if (saved) {
       const valid = QslLabel.settings(saved.width, saved.height, saved.dpi, saved.offsetX, saved.offsetY);
+      if ([-90,90].includes(saved.rotation)) byId('labelRotation').value = String(saved.rotation);
       byId('labelWidth').value = valid.width; byId('labelHeight').value = valid.height; byId('labelDpi').value = valid.dpi;
       byId('labelOffsetX').value = valid.offsetX; byId('labelOffsetY').value = valid.offsetY;
       const value = `${valid.width}x${valid.height}`;
       byId('labelPreset').value = ['40x30', '50x30', '60x40', '60x80'].includes(value) ? value : 'custom';
-      byId('labelWidth').disabled = byId('labelHeight').disabled = byId('labelPreset').value !== 'custom';
     }
   } catch {}
   const list=PostmarkShipmentList.mount({

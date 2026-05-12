@@ -12,10 +12,12 @@
 .login-content h1 { font-size: 28px; line-height: 1.4; margin: 0 0 32px; font-weight: 700; }
 .login-content .form { gap: 22px; }
 .login-content label { gap: 10px; font-size: 14px; color: #414e47; font-weight: 500; }
-.login-content input { min-height: 48px; font-size: 16px; padding: 12px 14px; border-radius: 6px; border-color: #ccd5cf; }
+.login-content input:not([type="checkbox"]) { min-height: 48px; font-size: 16px; padding: 12px 14px; border-radius: 6px; border-color: #ccd5cf; }
 .login-content input:hover { border-color: #94a69c; }
 .login-content input:focus { border-color: var(--brand); }
 .login-submit { position: relative; min-height: 48px; margin-top: 6px; font-size: 16px; border-radius: 6px; }
+.login-content .form .login-remember { display:flex; align-items:center; gap:10px; cursor:pointer; }
+.login-content #rememberHint { margin-top:-14px; padding-inline-start:28px; color:var(--muted); line-height:1.5; }
 .login-content .form[aria-busy="true"] .login-submit::after { content: ''; display: inline-block; width: 14px; height: 14px; margin-left: 12px; vertical-align: -2px; border: 2px solid #ffffff70; border-top-color: #fff; border-radius: 50%; animation: login-spin .8s linear infinite; }
 #loginError { min-height: 22px; margin: -8px 0 0; color: #a6241d; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 #loginError:not(:empty) { padding: 10px 12px; border-left: 3px solid #c44338; background: #fff4f2; }
