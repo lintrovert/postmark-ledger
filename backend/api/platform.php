@@ -17,12 +17,21 @@ try {
     $input=read_json();$action=$input['action']??'';
     if($action==='invite') {
         if(!$inviteAllowed)json_response(['error'=>'尚未获系统管理员授予邀请权限。'],403);
-        $token=bin2hex(random_bytes(24));$cipher=platform_invite_encrypt($token);
         $pdo->beginTransaction();$pdo->exec('INSERT IGNORE INTO qsl_platform_settings (id) VALUES (1)');
         $policy=$pdo->query('SELECT * FROM qsl_platform_settings WHERE id=1 FOR UPDATE')->fetch();
         if(!$policy['invites_enabled'])throw new InvalidArgumentException('邀请码已全局停用。');
         if($self){$s=$pdo->prepare('SELECT status,can_invite FROM qsl_platform_users WHERE id=? FOR UPDATE');$s->execute([$issuer]);$fresh=$s->fetch();if(!$fresh||$fresh['status']!=='active'||!$fresh['can_invite'])throw new InvalidArgumentException('邀请权限已失效。');}
         $s=$pdo->prepare('SELECT COUNT(*) FROM qsl_platform_invites WHERE issuer=? AND created_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY)');$s->execute([$issuer]);if((int)$s->fetchColumn()>=20)throw new InvalidArgumentException('每日最多创建 20 个邀请码。');
+        // The settings row serializes issuance. Never reuse a revoked or consumed code.
+        $existing=$pdo->prepare('SELECT 1 FROM qsl_platform_invites WHERE token_hash=?');
+        for($attempt=0;$attempt<32;$attempt++){
+            $token=bin2hex(random_bytes(4));
+            if(ctype_digit($token))continue;
+            $existing->execute([hash('sha256',$token)]);
+            if(!$existing->fetchColumn())break;
+        }
+        if($attempt===32)throw new RuntimeException('Invite allocation failed');
+        $cipher=platform_invite_encrypt($token);
         $expires=gmdate('Y-m-d H:i:s',time()+(int)$policy['invite_days']*86400);
         $pdo->prepare('INSERT INTO qsl_platform_invites (token_hash,issuer,expires_at,created_at,code_cipher) VALUES (?,?,?,UTC_TIMESTAMP(),?)')->execute([hash('sha256',$token),$issuer,$expires,$cipher]);
         platform_audit($pdo,$issuer,'invite',hash('sha256',$token),['expires_at'=>$expires]);$pdo->commit();
