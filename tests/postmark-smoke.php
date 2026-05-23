@@ -241,7 +241,7 @@ PHP);
     check(call_api('password-reset.php',$change,'','POST')[0]===422,'reset link cannot be reused');
     check(call_api('account.php',null,$aliceToken)[0]===401,'reset revokes old sessions');
     $invite=fixture_data('platform.php',['action'=>'invite'],$token,'POST',201);
-    check(preg_match('/^\d{6}$/D',$invite['code'])===1,'new invitation has six digits');
+    check(preg_match('/^[a-f0-9]{8}$/D',$invite['code'])===1 && !ctype_digit($invite['code']),'new invitation has eight hexadecimal characters including a letter');
     echo "PASS: $checks local installation / workflow / security checks\n";
 } catch(Throwable $e) {
     $failure=true;fwrite(STDERR,$e->getMessage()."\n");if(is_file($root.'/server.log'))fwrite(STDERR,substr(file_get_contents($root.'/server.log'),-6000));

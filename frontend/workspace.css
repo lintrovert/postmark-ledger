@@ -267,9 +267,6 @@ body input[type="search"] { padding-inline-start: 38px; background-image: url("/
 .spb-compare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .75rem; }
 .spb-compare article { padding: .85rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow-wrap: anywhere; }
 .spb-compare h4 { margin: 0 0 .6rem; }
-.directory-scopes { display: grid; grid-template-columns: repeat(auto-fit,minmax(6rem,1fr)); gap: 6px 10px; }
-.directory-scopes label { display: flex; align-items: center; gap: 7px; padding: 4px; }
-.directory-scopes input[type=checkbox] { width: 1.1rem; min-height: 1.1rem; }
 @media (max-width:700px) { }
 .spb-compare a { margin-inline-end: .5rem; }
 .office-book #officeBookList { margin-top: 12px; }
@@ -578,7 +575,6 @@ body .platform-audit.settings-surface { border:1px solid var(--line); }
 .audit-results { margin-top:16px; }
 .audit-results .audit-rows:empty { display:none; }
 .audit-results .workspace-empty::before { mask-image:url('/assets/vendor/lucide/navigation/LayoutList.svg'); }
-.download-spacing { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
 
 .platform-columns { display:grid; gap:16px; align-items:start; margin:16px 0; }
 .platform-columns > section { min-width:0; }
@@ -596,4 +592,24 @@ body .platform-audit.settings-surface { border:1px solid var(--line); }
 .mail-summary > div { border-inline-start:3px solid var(--line); padding-inline-start:12px; }
 .mail-summary dt { color:var(--muted); font-size:13px; }
 .mail-summary dd { margin:4px 0 0; }
+.email-verification { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px 20px; padding:14px 16px; background:var(--field); border:1px solid var(--line); border-radius:12px; }
+.email-identity, .email-actions { display:flex; align-items:center; gap:10px; min-width:0; }
+.email-identity > div { min-width:0; }
+.email-address { display:block; overflow-wrap:anywhere; font-size:16px; }
+.email-mark { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:10px; background:var(--cover); color:var(--cover-ink); }
+.email-mark::before, .verify-refresh-icon { content:''; display:block; width:19px; height:19px; background:currentColor; mask:center/contain no-repeat url('/assets/vendor/lucide/navigation/Mail.svg'); }
+.verify-refresh-icon { mask-image:url('/assets/vendor/lucide/refresh-cw.svg'); }
+#emailVerificationState { font-size:13px; color:var(--muted); }
+#emailVerificationState[data-verified="true"] { color:var(--brand-strong); }
+.email-editor { margin-top:14px; }
+.email-editor summary { width:fit-content; cursor:pointer; padding:6px 0; font-weight:600; color:var(--brand-strong); }
+#accountEmailFields { margin-top:12px; align-items:end; grid-template-columns:repeat(2,minmax(0,20rem)) auto; justify-content:start; }
+#notificationSettingsStatus { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
+#notificationSettingsStatus[data-state="saved"] { font-weight:600; color:var(--brand-strong); }
+#notificationSettingsStatus[data-state="error"] { color:var(--danger); }
+@media (max-width:700px) {
+  #accountEmailFields { grid-template-columns:minmax(0,1fr); }
+  .email-verification { padding:12px; }
+  .email-actions { flex-wrap:wrap; }
+}
 @media (min-width:1100px) { .platform-columns:has(#platformAdmin:not([hidden])) { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); } }

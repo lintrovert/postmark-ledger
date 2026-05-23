@@ -5,12 +5,12 @@ $sendCode=static function() use($verifyPath,$token,$root): string {
     $sent=http_call($verifyPath,['action'=>'send'],$token);
     ensure($sent[0]===200,'Send verification failed: '.json_encode($sent));
     $mail=json_decode(file_get_contents($root.'/backend/mail-fixture.json'),true);
-    ensure(preg_match('/[A-F0-9]{4}(?:-[A-F0-9]{4}){3}/',$mail[2],$matches)===1,'Missing verification code');
+    ensure(preg_match('/(?<=#token=)[a-f0-9]{64}/',$mail[2],$matches)===1,'Missing verification code');
     ensure(strpos(json_encode($sent),$matches[0])===false,'Code returned in HTTP response');
     return $matches[0];
 };
 $resetLimit=static function() use($pdo): void {$pdo->exec('UPDATE admin_email_verifications SET sent_at=0,window_start=0,sends=0');};
-$confirmCode=static fn($code)=>http_call($verifyPath,['action'=>'confirm','code'=>$code],$token);
+$confirmCode=static fn($code)=>http_call($verifyPath,['action'=>'confirm','token'=>$code]);
 ensure(http_call($verifyPath)[0]===401,'Anonymous verification read');
 ensure(http_call($verifyPath,['action'=>'send'])[0]===401,'Anonymous verification send');
 ensure(http_call($verifyPath,[],$token,'PUT')[0]===405,'Verification accepted PUT');
@@ -42,7 +42,8 @@ ensure(http_call($verifyPath,['action'=>'send'],$token)[0]===429,'Email changes 
 $resetLimit();$code=$sendCode();
 $badCode=str_replace('-','',$code);$badCode[0]=$badCode[0]==='0'?'1':'0';
 for($i=0;$i<5;$i++)ensure($confirmCode($badCode)[0]===422,'Wrong code accepted');
-ensure($confirmCode($code)[0]===422,'Five-failure code survived');
+ensure($confirmCode($code)[0]===200,'Invalid attempts invalidated a valid link');
+http_call($securityPath,$otherEmail,$token);http_call($securityPath,$changeEmail,$token);
 $resetLimit();$code=$sendCode();$pdo->exec('UPDATE admin_email_verifications SET expires_at=1');
 ensure($confirmCode($code)[0]===422,'Expired code accepted');
 $resetLimit();$old=$sendCode();$pdo->exec('UPDATE admin_email_verifications SET sent_at=0');$new=$sendCode();

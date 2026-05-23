@@ -57,6 +57,10 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
       await page.goto(base+'/account'); await page.getByText('示例',{exact:true}).waitFor();
       await page.locator('#returnAddressInput').fill('新的回邮地址'); await page.locator('#accountForm button').click();
       await page.getByText('回邮地址已保存').waitFor();assert.equal(account.return_address,'新的回邮地址');
+      assert(await page.locator('.email-address').isVisible());
+      assert(await page.locator('#emailVerificationSend').isVisible());
+      assert(await page.locator('#adminEmailInput').isHidden());
+      await page.locator('.email-editor summary').click();
       await page.locator('#adminEmailInput').fill('updated@example.test');
       await page.locator('#emailCurrentPassword').fill(fixturePassword('current-account'));await page.locator('#accountEmailForm button').click();
       await page.getByText('管理员邮箱已更新').waitFor();assert.equal(await page.locator('#emailCurrentPassword').inputValue(),'');
@@ -87,6 +91,8 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
       await page.locator('#notificationSave').click();await page.getByText('模板未保存',{exact:true}).waitFor();
       assert.equal(await page.locator('#body_zh').inputValue(),'草稿{participant}');
       await page.locator('#notificationSave').click();await page.getByText('模板已保存',{exact:true}).waitFor();
+      await page.locator('#notificationSave + #notificationSettingsStatus').waitFor();
+      await page.locator('#notificationSettingsStatus').waitFor({state:'hidden',timeout:6500});
       await page.locator('#pool_returnTemplateTab').press('ArrowRight');await page.waitForFunction(()=>document.activeElement.id==='postcardTemplateTab');
       assert.equal(await page.locator('#notificationMailTest').isDisabled(),true);await noOverflow();
 

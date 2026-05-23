@@ -33,10 +33,10 @@ try {
     if(str_contains($identifier,'@')?!filter_var($identifier,FILTER_VALIDATE_EMAIL):strlen($identifier)>64)throw new InvalidArgumentException('账号或邮箱格式不正确。');
     if($email!==null){if(!is_string($email)||strlen($email)>254||!filter_var(trim($email),FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('请填写有效邮箱。');$email=trim($email);}
     if($action==='confirm'){
-        $code=$input['code']??null;$password=$input['new_password']??null;$confirmation=$input['new_password_confirm']??null;
-        if(!is_string($code)||strlen($code)>128)throw new InvalidArgumentException('请填写邮件中的重置码。');
+        $code=$input['token']??null;$password=$input['new_password']??null;$confirmation=$input['new_password_confirm']??null;
+        if(!is_string($code)||strlen($code)>128)throw new InvalidArgumentException('请从重置邮件打开链接。');
         $code=strtoupper(preg_replace('/[\s-]+/','',$code));
-        if(!preg_match('/^[A-F0-9]{32}$/D',$code))throw new InvalidArgumentException('重置码应为邮件中的 32 位字母和数字。');
+        if(!preg_match('/^[A-F0-9]{32}$/D',$code))throw new InvalidArgumentException('重置链接无效。');
         if(!qsl_password_valid($password))throw new InvalidArgumentException(QSL_PASSWORD_RULE);
         if(!is_string($confirmation)||!hash_equals($password,$confirmation))throw new InvalidArgumentException('两次新密码不一致。');
     }
@@ -48,7 +48,7 @@ try {
         catch(Throwable $error){if($pdo->inTransaction())$pdo->rollBack();error_log('Recovery request failed: '.get_class($error));}
         recovery_response(['data'=>['message'=>'如所填账号或邮箱符合找回条件，重置邮件将发送至已验证邮箱，请稍后查收。']]);
     }
-    if(!recovery_confirm($pdo,$identifier,$email,$code,$password))recovery_response(['error'=>'账号或邮箱、重置码无效，或重置码已过期、已使用。'],422);
+    if(!recovery_confirm($pdo,$identifier,$email,$code,$password))recovery_response(['error'=>'重置链接无效、已过期或已使用。请重新申请。'],422);
     recovery_response(['data'=>['reauthenticate'=>true,'message'=>'密码已重置，所有旧会话已退出，请使用新密码登录。']]);
 } catch(InvalidArgumentException $error){
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();recovery_response(['error'=>$error->getMessage()],422);

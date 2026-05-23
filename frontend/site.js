@@ -2,11 +2,11 @@
   const { createApp, ref, nextTick, watchEffect, onMounted, onUnmounted } = Vue;
   const page = location.pathname.split('/').pop() || 'letters';
   const standalone = ['parcel','return-parcel','install'].includes(page);
-  const publicPage = standalone || ['confirm','login','register','password-reset'].includes(page);
+  const publicPage = standalone || ['confirm','login','register','password-reset','verify-email'].includes(page);
   const header = document.querySelector('.app-header');
   const pageTitle = document.title;
   const base = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
-  const token = () => sessionStorage.getItem('qsl_admin_token') || window.QSL_CONFIG?.adminToken || '';
+  const token = () => PostmarkSession.token();
   const groups = [
     [['letters','求戳信记录','LayoutList'], ['postcards','明信片','Mail'], ['shipments','寄送与打印','Send']],
     [['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['account','账号与回邮地址','Settings'], ['notifications','邮件模板','Mail']],
@@ -14,6 +14,7 @@
   ];
   const languages = [['zh','中文'], ['en','English'], ['ja','日本語'], ['fr','Français'], ['ru','Русский']];
   if (!publicPage) {
+    PostmarkSession.watch();
     const nav = document.createElement('nav');
     nav.id = 'siteNavigation';
     nav.className = 'site-navigation';
@@ -24,6 +25,11 @@
   }
   document.body.classList.add('has-language-menu');
   header.dataset.i18nSkip = '';
+
+  window.PostmarkPageCover = {
+    setup() { return {heading: header.dataset.heading}; },
+    template: '<section class="ledger-cover"><div class="ledger-intro"><h1>{{heading}}</h1><slot></slot></div><div class="postal-art" aria-hidden="true"><i class="postal-back"></i><i class="postal-front"><b></b></i><i class="postal-cancel"></i></div></section>'
+  };
 
   const Brand = {
     props: ['name', 'titleText'],
@@ -128,7 +134,7 @@
         try {
           const result = await fetch(base+'/auth?action=logout', {method:'POST', headers:{'X-Admin-Token':token()}});
           if (!result.ok && result.status !== 401) throw Error(translate('退出失败，请重试'));
-          sessionStorage.removeItem('qsl_admin_token');
+          PostmarkSession.clear();
           location.replace('login');
         } catch (error) { logoutError.value = error.message; }
         finally { loggingOut.value = false; }
@@ -147,12 +153,12 @@
         desktop.removeEventListener('change', resize);
       });
       return {name, language, theme, toggleTheme:QslAppearance.toggle, accountLogin, loggingOut, logoutError, logout, expanded, navToggle, publicPage, page,
-        ledger: document.body.classList.contains('records-page'), heading: header.dataset.heading, groups, translate, activePage: page === 'recover' ? 'letters' : page};
+        hasCover: groups.some(group => group.some(([route]) => route === page)), heading: header.dataset.heading, groups, translate, activePage: page === 'recover' ? 'letters' : page};
     },
     template: `
       <button v-if="!publicPage" ref="navToggle" type="button" id="navigationToggle" class="icon-button navigation-toggle" aria-controls="siteNavigation" :aria-expanded="expanded" :aria-label="translate('主导航')" :title="translate('主导航')" @click="expanded = !expanded">
         <img :src="'/assets/vendor/lucide/navigation/'+(expanded?'X':'Menu')+'.svg'" alt="" width="20" height="20"></button>
-      <div :class="{'login-brand': !heading}"><Brand class="site-home-link" :name="name" :title-text="translate('返回主页')" /><h1 v-if="heading && !ledger">{{translate(heading)}}</h1></div>
+      <div :class="{'login-brand': !heading}"><Brand class="site-home-link" :name="name" :title-text="translate('返回主页')" /><h1 v-if="heading && !hasCover">{{translate(heading)}}</h1></div>
       <nav class="header-actions"><a v-if="page === 'register'" href="login">{{translate('登录')}}</a>
         <button v-if="!publicPage && accountLogin" type="button" class="text-button logout-button" :title="logoutError || translate('退出登录')" :disabled="loggingOut" @click="logout"><img class="logout-icon" src="/assets/vendor/lucide/navigation/LogOut.svg" width="18" height="18" alt=""><span class="logout-label">{{logoutError || translate('退出登录')}}</span></button></nav>
       <div class="site-tools">

@@ -37,9 +37,8 @@ function send_site_mail(string $recipient, string $subject, string $body): void
 {
     $mail = create_mailer(site_mail_config());
     $mail->addAddress($recipient);
-    $mail->Subject = $subject;
-    $mail->Body = site_mail_body($body);
-    $mail->isHTML(false);
+    require_once __DIR__.'/site-url.php';
+    site_mail_message($mail,$subject,$body);
     try { $mail->send(); }
     catch (\Throwable $error) {
         // Never expose SMTP server responses, credentials or recipient data.

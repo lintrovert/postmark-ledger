@@ -1,19 +1,15 @@
 Vue.createApp({
   setup() {
     const {ref, computed, nextTick} = Vue;
-    const confirming = ref(false), busy = ref(false), done = ref(false), message = ref('');
+    const link=new URLSearchParams(location.hash.slice(1));
+    const token=link.get('token'), identifier=link.get('account');
+    if(location.hash)history.replaceState(null,'',location.pathname);
+    const confirming = ref(!!token && !!identifier), busy = ref(false), done = ref(false), message = ref('');
     const blockedUntil = ref(0), requestUntil = ref(0), now = ref(Date.now());
     const seconds = computed(() => Math.max(0, Math.ceil((Math.max(blockedUntil.value,
       confirming.value ? 0 : requestUntil.value) - now.value) / 1000)));
     const field = id => document.getElementById(id);
-    function clearSecrets() { for (const id of ['recoveryCode','recoveryPassword','recoveryPasswordConfirm']) field(id).value = ''; }
-    async function switchMode() {
-      if (busy.value || done.value) return;
-      confirming.value = !confirming.value;
-      clearSecrets();
-      message.value = '';
-      if (confirming.value) { await nextTick(); field('recoveryCode').focus(); }
-    }
+    function clearSecrets() { for (const id of ['recoveryPassword','recoveryPasswordConfirm']) field(id).value = ''; }
     let timer;
     Vue.onMounted(() => {
       timer = setInterval(() => { now.value = Date.now(); }, 1000);
@@ -22,13 +18,13 @@ Vue.createApp({
     Vue.onUnmounted(() => { clearInterval(timer); window.removeEventListener('pagehide', clearSecrets); });
     async function submit() {
       if (busy.value || done.value || seconds.value) return;
-      const input = {action:confirming.value ? 'confirm' : 'request', identifier:field('recoveryIdentifier').value.trim()};
+      const input = {action:confirming.value ? 'confirm' : 'request', identifier:confirming.value?identifier:field('recoveryIdentifier').value.trim()};
       const password = field('recoveryPassword'), confirmation = field('recoveryPasswordConfirm');
       if (confirming.value) {
-        Object.assign(input, {code:field('recoveryCode').value, new_password:password.value, new_password_confirm:confirmation.value});
-        if (!QslPasswordPolicy.valid(input.new_password) || input.new_password !== input.new_password_confirm) {
-          message.value = input.new_password === input.new_password_confirm ? QslPasswordPolicy.message :
-            QslPasswordPolicy.valid(input.new_password) ? '两次新密码不一致。' : QslPasswordPolicy.message;
+        Object.assign(input, {token, new_password:password.value, new_password_confirm:confirmation.value});
+        const valid = QslPasswordPolicy.valid(input.new_password);
+        if (!valid || input.new_password !== input.new_password_confirm) {
+          message.value = valid ? '两次新密码不一致。' : QslPasswordPolicy.message;
           password.value = confirmation.value = '';
           return;
         }
@@ -46,7 +42,6 @@ Vue.createApp({
         }
         if (input.action === 'request') {
           requestUntil.value = now.value + 60000;
-          confirming.value = true;
           message.value = result.data?.message || '如所填账号或邮箱符合找回条件，重置邮件将发送至已验证邮箱。';
         } else {
           if (result.data?.reauthenticate !== true) throw Error('密码重置响应无效，请重新登录确认。');
@@ -59,6 +54,6 @@ Vue.createApp({
       } catch (err) { message.value = err.message; }
       finally { clearSecrets(); busy.value = false; }
     }
-    return {confirming, busy, done, message, seconds, switchMode, submit};
+    return {confirming, busy, done, message, seconds, submit};
   }
 }).mount('.login-content');

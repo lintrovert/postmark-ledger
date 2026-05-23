@@ -7,15 +7,16 @@
 
 <div v-show="status || loadFailed" class="settings-surface platform-feedback"><p id="platformStatus" role="status" v-text="status"></p>
 <button v-if="loadFailed" type="button" @click="load">重新读取</button></div>
+<div class="platform-columns">
 <section id="platformAdmin" class="settings-surface" :hidden="!platform.is_admin">
-  <h2>平台账号</h2>
+  <h2>创建平台账号</h2>
   <fieldset class="mail-fields" :disabled="busy || loadFailed">
     <label class="checkbox-label"><input id="registrationOpen" type="checkbox" :checked="Number(platform.registration_open)" @change="toggleSetting($event,Number(platform.registration_open),{action:'registration',enabled:$event.target.checked})">开放注册（需审核）</label>
     <form id="createUser" class="form" @submit.prevent="createUser">
       <label>显示名称<input name="display_name" required maxlength="32"></label>
       <label>账号<input name="username" required minlength="3" maxlength="64" autocomplete="off"></label>
-      <label>初始密码（至少 8 位，含任意两类字符）<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
       <label>邮箱（选填）<input name="email" type="email" maxlength="254"></label>
+      <label>初始密码<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="initialRule"><small id="initialRule">至少 8 位，含任意两类字符</small></label>
       <button class="primary-button" type="submit">创建并开通账号</button>
     </form>
     <div id="platformUsers"><section v-for="user in platform.users" :key="user.id" class="account-settings-section">
@@ -40,9 +41,9 @@
   <div class="settings-heading"><h2>邀请码</h2><a class="settings-link" href="/register">注册入口</a></div>
   <fieldset v-if="platform.is_admin" class="mail-fields" :disabled="busy || loadFailed">
     <form class="form invite-policy" @submit.prevent="action({action:'invite_policy',enabled:inviteEnabled,days:inviteDays})">
-      <h3>邀请码策略</h3><label class="checkbox-label"><input id="invitesEnabled" type="checkbox" v-model="inviteEnabled">允许使用邀请码注册</label>
+      <label class="checkbox-label"><input id="invitesEnabled" type="checkbox" v-model="inviteEnabled">允许使用邀请码注册</label>
       <label>新邀请码有效天数<input id="inviteDays" type="number" min="1" max="3650" v-model.number="inviteDays" required></label>
-      <button class="primary-button">保存策略</button>
+      <button class="text-button">保存策略</button>
     </form>
   </fieldset>
   <fieldset class="mail-fields" :disabled="busy || loadFailed">

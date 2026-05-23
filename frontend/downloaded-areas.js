@@ -24,7 +24,7 @@ window.PostmarkDownloadedAreas = {
         <span v-if="index" aria-hidden="true">/</span>
         <button v-if="part.scope!==scope" type="button" @click="$emit('choose',part.scope)">{{part.name}}</button>
         <b v-else aria-current="location">{{part.name}}</b>
-      </template></nav>
+      </template></nav><slot></slot>
     </div>
     <p v-if="loading" role="status">正在读取区域…</p>
     <p v-else-if="error" role="status">{{error}} <button type="button" @click="load">重试</button></p>
