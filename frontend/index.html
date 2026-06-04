@@ -4,7 +4,7 @@
 <script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
 <link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css">
 <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
-<script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/vendor/qrcode-generator/qrcode.js"></script><script src="/assets/qr.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/unit-events-ui.js"></script><script src="/assets/pool-allocation.js" defer></script><script src="/assets/pool-editor.js" defer></script><script src="/assets/downloaded-areas.js" defer></script><script src="/assets/post-office-lookup.js" defer></script><script src="/assets/record-fields.js" defer></script><script src="/assets/record-list.js" defer></script><script src="/assets/postmark.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
+<script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/vendor/qrcode-generator/qrcode.js"></script><script src="/assets/qr.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/unit-events-ui.js"></script><script src="/assets/pool-allocation.js" defer></script><script src="/assets/pool-editor.js" defer></script><script src="/assets/downloaded-areas.js" defer></script><script src="/assets/post-office-lookup.js" defer></script><script src="/assets/tracking.js" defer></script><script src="/assets/record-fields.js" defer></script><script src="/assets/record-list.js" defer></script><script src="/assets/postmark.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
 <body class="records-page"><header class="app-header" data-heading="求戳信记录"></header>
 <main class="pm-layout" data-kind="postmark">
 <section id="recordList"></section>
@@ -37,6 +37,7 @@
   <div id="poolMembers"><article class="pool-draft-card" v-for="(member,m) in members" :key="member.key">
     <header><h4>{{member.display_name || '新参与人'}}</h4><button type="button" class="text-button" @click="removeMember(m)" :aria-label="'移除参与人 '+member.display_name">移除</button></header>
     <div class="pm-fields"><label>参与人姓名<input v-model="member.display_name" maxlength="128" required></label>
+    <label>{{t('参与人邮件语言')}}<select v-model="member.mail_language"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="fr">Français</option><option value="ru">Русский</option></select></label>
     <label>邮箱<input type="email" v-model="member.email" maxlength="254" required></label>
     <label class="pm-wide">回信地址<textarea v-model="member.return_address" rows="2" maxlength="2000" required></textarea></label></div>
     <small>{{member.user_id || '保存后按邮箱生成用户 ID'}}</small>

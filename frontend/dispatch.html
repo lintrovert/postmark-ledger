@@ -1,5 +1,7 @@
 <!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>分类与寄出</title><script src="/assets/appearance.js"></script>
-<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css"><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/vendor/qrcode-generator/qrcode.js"></script><script src="/assets/qr.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/dispatch.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body><header class="app-header" data-heading="分类与寄出"></header><main id="dispatchApp" class="pm-layout workflow-layout" v-cloak>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css"><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/vendor/qrcode-generator/qrcode.js"></script><script src="/assets/qr.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/tracking.js" defer></script><script src="/assets/dispatch.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body><header class="app-header" data-heading="分类与寄出"></header><main id="dispatchApp" class="pm-layout workflow-layout" v-cloak>
+  <page-cover></page-cover>
+
   <section class="work-panel pack-directory"><h2>参与人与实物</h2>
     <div class="pack-views" role="group" aria-label="装包视图">
       <button type="button" :aria-pressed="grouped" :disabled="busy" @click="changeView(true)">按参与人装包</button>
@@ -7,14 +9,14 @@
     </div>
     <form id="directoryForm" class="pm-toolbar" @submit.prevent="findPeople(1)">
       <label class="pm-search">查找参与人<input v-model="directoryText" id="directorySearch" type="search" maxlength="200" placeholder="姓名、邮箱或参与人 ID"></label>
-      <button type="submit">查找</button><button type="button" id="directoryPrev" :disabled="directoryBusy || directoryPage<=1" @click="findPeople(directoryPage-1,directoryQuery)">名单上一页</button><button type="button" id="directoryNext" :disabled="directoryBusy || directoryPage>=directoryPages" @click="findPeople(directoryPage+1,directoryQuery)">名单下一页</button>
+      <button type="submit">查找</button><button type="button" v-show="directoryPages > 1" id="directoryPrev" :disabled="directoryBusy || directoryPage<=1" @click="findPeople(directoryPage-1,directoryQuery)">名单上一页</button><button type="button" v-show="directoryPages > 1" id="directoryNext" :disabled="directoryBusy || directoryPage>=directoryPages" @click="findPeople(directoryPage+1,directoryQuery)">名单下一页</button>
       <span id="directoryStatus" role="status">{{directoryMessage}}</span></form>
     <div v-if="!grouped" class="pm-toolbar"><label>参与人<select id="dispatchUser" v-model="participant" :disabled="busy" @change="filters"><option value="">全部参与人</option><option v-for="person in people" :key="person.participant_id" :value="person.participant_id">{{person.display_name}} · {{person.email}}</option></select></label>
       <label>状态<select id="dispatchState" v-model="state" :disabled="busy" @change="filters"><option value="">全部</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label>
       <label class="pm-search">搜索编码／戳名／载体<input id="dispatchSearch" type="search" maxlength="200" v-model="search" :disabled="busy" @input="searchChanged" @compositionend="searchChanged"></label>
       <button id="dispatchRefresh" :disabled="busy || loading" @click="refresh">刷新</button></div>
-</section>
   <p v-if="grouped && !people.length && !directoryBusy && !directoryFailed" class="pack-empty">暂无符合条件的待装包参与人。</p>
+</section>
   <section v-for="person in workspaces" :key="person.participant_id" :class="{'pack-person':grouped}">
     <button v-if="grouped" type="button" class="pack-person-toggle" :aria-expanded="expanded && participant===person.participant_id"
       :aria-controls="'pack-'+person.participant_id" :disabled="busy" @click="togglePerson(person)">
@@ -46,16 +48,16 @@
           <td v-if="!grouped"><span class="workflow-field-caption" aria-hidden="true">参与人</span>{{row.display_name}}<small>{{row.email}}</small></td>
           <td><span class="workflow-field-caption" aria-hidden="true">戳名／载体</span>{{row.stamp_name}}{{row.stamp_number ? '（'+row.stamp_number+'）' : ''}} / {{row.name}}</td>
           <td v-if="!grouped" :class="{'pm-missing':row.state==='missing'}"><span class="workflow-field-caption" aria-hidden="true">状态</span>{{labels[row.state]}}{{row.batch_no ? ' · '+row.batch_no : ''}}</td>
-        </tr><tr v-if="!rows.length"><td :colspan="grouped?3:5">{{loading ? '正在加载…' : grouped ? '该参与人暂无待装件。' : '暂无匹配的逐件记录'}}</td></tr></tbody>
+        </tr><tr v-if="!rows.length"><td class="unit-empty" :colspan="grouped?3:5">{{loading ? '正在加载…' : grouped ? '该参与人暂无待装件。' : '暂无匹配的逐件记录'}}</td></tr></tbody>
       </table></div>
-      <workflow-pager id="dispatchPagination" :meta="list" :locked="busy || loading" noun="件" @turn="turnList"></workflow-pager>
+      <workflow-pager v-show="list.total > 0" id="dispatchPagination" :meta="list" :locked="busy || loading" noun="件" @turn="turnList"></workflow-pager>
     </div></section>
 
 </div></div></section>
-  <p v-if="grouped && (!participant || !expanded)" role="status">{{message}}</p>
-  <h2>寄回批次</h2>
-  <workflow-pager v-if="!grouped" id="dispatchBatchPagination" :meta="batchList" :locked="busy || loading" noun="个批次" @turn="turnBatch"></workflow-pager>
-  <batch-browser ref="returns" :grouped="grouped" :flat-rows="batchRows" :locked="busy || loading || !!pendingScans" @send="sendBatch" @cancel="cancelBatch"></batch-browser>
+  <p class="inline-feedback" v-if="message && grouped && (!participant || !expanded)" role="status">{{message}}</p>
+  <section class="work-panel return-panel" aria-labelledby="returnHeading"><h2 id="returnHeading">寄回批次</h2>
+  <workflow-pager v-if="!grouped" v-show="batchList.total > 0" id="dispatchBatchPagination" :meta="batchList" :locked="busy || loading" noun="个批次" @turn="turnBatch"></workflow-pager>
+  <batch-browser ref="returns" :grouped="grouped" :flat-rows="batchRows" :locked="busy || loading || !!pendingScans" @send="sendBatch" @cancel="cancelBatch"></batch-browser></section>
 </main>
 <template id="returnBatchTemplate">
   <section id="dispatchBatches" aria-label="寄回批次">
@@ -90,12 +92,13 @@
             <ul class="return-units"><li v-for="unit in batch.units" :key="unit.id"><strong>{{unit.code}}</strong><small>{{unit.stamp_name}}{{unit.stamp_number ? '（'+unit.stamp_number+'）' : ''}} · {{unit.name}} · {{unit.letter_no}}</small></li></ul>
             <h4>收件地址</h4><p class="pm-pre">{{batch.row.batch_address}}</p>
             <div class="return-labels"><span v-qr="batch.url" aria-hidden="true"></span><div><a :href="batch.url" target="_blank" rel="noopener">打开寄回总包扫码页</a><a :href="'shipments?batch='+batch.row.batch_id">打印总包二维码和地址</a></div></div>
-            <p v-if="batch.row.batch_status==='sent'" class="return-sent">已寄出：{{batch.row.dispatch_date}} · {{batch.row.tracking_number || '无单号'}}</p>
+            <div v-if="batch.row.batch_status==='sent'"><letter-tracking leg="batch" :batch-no="batch.row.batch_no"></letter-tracking><p class="return-sent">已寄出：{{batch.row.dispatch_date}} · {{batch.row.tracking_number || '无单号'}}</p></div>
             <form v-else class="return-registration" v-date-fields @submit.prevent="$emit('send',batch,$event.currentTarget)">
               <h4>实际寄出后登记</h4>
               <p v-if="errorBatch===batch.row.batch_id && feedback" class="field-error" role="alert">{{feedback}}</p>
               <label>实际寄回日期<input name="date" v-model="draft(batch.row.batch_id).date" @blur="normalizeDate(batch.row.batch_id)" data-date inputmode="numeric" maxlength="10" placeholder="YYYYMMDD" required></label>
-              <label>单号（选填）<input name="tracking" v-model="draft(batch.row.batch_id).tracking" maxlength="128"></label>
+              <label>{{t('寄回物流公司')}}<select name="carrier" v-model="draft(batch.row.batch_id).carrier"><option v-for="(label,code) in carriers" :value="code">{{t(label)}}</option></select></label>
+              <label>{{t(draft(batch.row.batch_id).carrier==='china-post'?'单号（选填）':'寄回单号')}}<input :required="draft(batch.row.batch_id).carrier!=='china-post'" name="tracking" v-model="draft(batch.row.batch_id).tracking" maxlength="128"></label>
               <button type="submit" class="primary-button" :disabled="locked">登记已寄出</button><button type="button" class="text-button" :disabled="locked" @click="$emit('cancel',batch)">取消待寄批次</button>
             </form>
           </div>

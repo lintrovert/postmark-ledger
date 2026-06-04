@@ -210,5 +210,5 @@
     },
     beforeUnmount(){window.removeEventListener('beforeunload',this.beforeLeave); clearTimeout(timer); controller?.abort();batchController?.abort();detailController?.abort();
       for (const ctx of this.records.values()) ctx.controller?.abort(); this.stop();}
-  }).mount('#participationApp');
+  }).component('letter-tracking',window.PostmarkTracking).component('page-cover', window.PostmarkPageCover).mount('#participationApp');
 })();

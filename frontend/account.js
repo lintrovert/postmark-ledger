@@ -1,5 +1,5 @@
 const accountBase = (window.QSL_CONFIG?.apiBase || '/api').replace(/\/$/, '');
-let accountToken = window.QSL_CONFIG?.adminToken || sessionStorage.getItem('qsl_admin_token') || '';
+let accountToken = PostmarkSession.token();
 async function accountRequest(options = {}, retried = false, path = 'account') {
   const response = await fetch(`${accountBase}/${path}`, {...options, headers: {'Content-Type': 'application/json', 'X-Admin-Token': accountToken}});
   if (response.status === 401 && !retried) {
@@ -19,7 +19,7 @@ Vue.createApp({
   mixins:[accountVerification,accountAudit],
   data:()=>({loaded:false,addressBusy:false,retry:false,username:'',email:'',address:'',emailDraft:'',status:'正在读取',
     editable:false,credentialBusy:false,messages:{email:'',password:'',sessions:''},errors:{},
-    appearance:{},appearanceReady:false,appearanceBusy:false,appearanceStatus:'',
+    siteUrl:null,siteUrlStatus:'',appearance:{},appearanceReady:false,appearanceBusy:false,appearanceStatus:'',
     sessions:[],sessionsOpen:false,sessionsBusy:false,sessionVersion:0,sessionStatus:''}),
   methods:{
     t:message=>QslI18n.t(message),
@@ -50,7 +50,15 @@ Vue.createApp({
       catch(error){this.appearanceStatus=error.message;}
     },
     fillAppearance(data){
+      if(typeof data.site_url==='string')this.siteUrl=data.site_url;
       for(const key of ['copyright_text','icp_number','police_number','police_url'])this.appearance[key]=data[key] || '';
+    },
+    async saveSiteUrl(){
+      if(this.appearanceBusy)return;
+      this.appearanceBusy=true;
+      try {const data=await accountRequest({method:'PUT',body:JSON.stringify({site_url:this.siteUrl})},false,'appearance');
+        this.siteUrl=data.site_url;this.siteUrlStatus='网站 URL 已保存';}
+      catch(error){this.siteUrlStatus=error.message;}finally{this.appearanceBusy=false;}
     },
     async saveAppearance(){
       if(this.appearanceBusy || !this.appearanceReady)return;
@@ -81,10 +89,10 @@ Vue.createApp({
       try {
         const data=await accountRequest({method:'POST',body:JSON.stringify(input)},false,'account-security');
         if(data.reauthenticate){
-          this.editable=false; sessionStorage.removeItem('qsl_admin_token');
+          this.editable=false; PostmarkSession.clear();
           sessionStorage.setItem('qsl_password_changed','1'); sessionStorage.setItem('qsl_login_return','account'); location.replace('login');
         } else if(sessionAction){this.messages[key]='已退出 '+data.revoked_sessions+' 个其他登录，本次登录已保留。';}
-        else {this.email=this.emailDraft=data.email || ''; this.messages[key]=this.t('管理员邮箱已更新'); this.verifyCode=''; await this.refreshVerification();}
+        else {this.email=this.emailDraft=data.email || ''; this.messages[key]=this.t('管理员邮箱已更新'); await this.refreshVerification();}
       } catch(error){this.messages[key]=error.message; this.errors[key]=true;}
       finally {
         for(const field of event.target.closest('main').querySelectorAll('input[type=password]'))field.value='';
@@ -105,4 +113,4 @@ Vue.createApp({
     }
   },
   mounted(){this.load();this.loadAppearance();}
-}).mount('#accountApp');
+}).component('tracking-settings',window.PostmarkTrackingSettings).component('page-cover', window.PostmarkPageCover).mount('#accountApp');

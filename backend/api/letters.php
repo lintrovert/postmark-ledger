@@ -28,17 +28,25 @@ try{
     $input=read_json();$pdo->beginTransaction();
     if($method!=='POST'){$old=postmark_get($pdo,(int)$id,true);if(($input['revision']??null)!==$old['revision'])throw new PostmarkConflict('记录已在其他页面修改，请刷新后重试。');}
     if($method==='DELETE'){
-        $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_dispatch_entries e JOIN postmark_pool_members m ON m.id=e.member_id WHERE m.letter_id=?');$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('此信件已有寄回批次，请先取消未寄出的批次；已寄出记录不能删除。');
-        $s=$pdo->prepare("SELECT COUNT(*) FROM postmark_pool_notices n JOIN postmark_pool_members m ON m.id=n.member_id WHERE m.letter_id=? AND n.status='sending'");$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('拼车通知仍在发送，请核查状态后再删除。');
+        $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_dispatch_entries e JOIN postmark_units m ON m.id=e.unit_id WHERE m.letter_id=?');$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('此信件已有寄回批次，请先取消未寄出的批次；已寄出记录不能删除。');
+        $s=$pdo->prepare("SELECT COUNT(*) FROM postmark_pool_notices n JOIN postmark_pool_members m ON m.id=n.member_id WHERE m.letter_id=? AND n.status='sending'");$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('合寄通知仍在发送，请核查状态后再删除。');
         pool_forget_shares($pdo,(int)$id);$pdo->prepare('DELETE FROM postmark_letters WHERE id=?')->execute([$id]);$pdo->commit();json_response(['data'=>['deleted'=>true]]);
     }
     $data=postmark_input($input, $old ?? null);
     if($method==='PUT'&&$data['record_kind']!==$old['record_kind'])throw new InvalidArgumentException('已有记录类型不可改变，以免二维码用途变化。');
-    if($method==='PUT'&&$old['record_kind']==='postmark'&&pool_read($pdo,(int)$id)['locked']&&$data['returned_date']!==$old['returned_date'])throw new PostmarkConflict('已安排拼车通知，不能更改通知中的回收日期。');
+    if($method==='PUT'&&$old['record_kind']==='postmark'){
+        $details=pool_read($pdo,(int)$id);
+        if($details['units']&&$data['returned_date']!==$old['returned_date'])throw new PostmarkConflict('请在逐件核收后使用结束整封核收功能登记回收。');
+        if($details['units']&&count(array_filter($details['units'],fn($u)=>$u['received_date']))&&$data['sent_date']!==$old['sent_date'])throw new PostmarkConflict('已经核收实物，原寄出日期不可更改。');
+    }
     if($method==='POST'){
         $no=($data['record_kind']==='postcard'?'PC-':'PM-').date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));$data=['letter_no'=>$no]+$data+['visitor_message'=>'','public_token'=>bin2hex(random_bytes(16))];
         $pdo->prepare('INSERT INTO postmark_letters('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));$id=(int)$pdo->lastInsertId();
     }else{
+        if ($data['record_kind']==='postmark' && ($old['outbound_carrier']!==$data['outbound_carrier'] || $old['tracking_number']!==$data['tracking_number'] || !$data['sent_date'])) {
+            $pdo->prepare('DELETE FROM postmark_tracking_cache WHERE letter_id=?')->execute([$id]);
+        }
+        if ($data['record_kind']==='postmark' && ($old['return_carrier']!==$data['return_carrier'] || $old['return_tracking_number']!==$data['return_tracking_number'] || !$data['sent_date'])) $pdo->prepare('DELETE FROM postmark_return_tracking WHERE letter_id=?')->execute([$id]);
         $pdo->prepare('UPDATE postmark_letters SET '.implode(',',array_map(fn($k)=>$k.'=?',array_keys($data))).',revision=revision+1 WHERE id=?')->execute([...array_values($data),$id]);
     }
     if($data['record_kind']==='postmark')pool_sync_shares($pdo,(int)$id);

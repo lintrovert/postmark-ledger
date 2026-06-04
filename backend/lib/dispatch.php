@@ -101,7 +101,10 @@ function dispatch_update(PDO $pdo,int $id,array $input): void {
             foreach($members as $member){$letter=pool_letter($pdo,(int)$member['letter_id']);if(!$member['received_date']||$date<$member['received_date'])throw new InvalidArgumentException('寄回日期不能早于所选实物的核收日期。');}
             $s=$pdo->prepare("SELECT COUNT(*) FROM postmark_units u JOIN postmark_dispatch_entries e ON e.unit_id=u.id WHERE e.batch_id=? AND u.origin_status<>'received'");$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('批次内有状态已变为遗失、损坏或补寄的件，请取消批次重新核对。');
             $tracking=pool_text($input['tracking_number']??'',128,'单号',false);
-            $pdo->prepare("UPDATE postmark_dispatch_batches SET status='sent',sent_date=?,tracking_number=?,revision=revision+1 WHERE id=?")->execute([$date,$tracking,$id]);
+            require_once __DIR__.'/tracking-carriers.php';
+            $carrier=$input['carrier']??'china-post';
+            if (!is_string($carrier) || !isset(tracking_carriers()[$carrier]) || ($carrier!=='china-post' && $tracking==='')) throw new InvalidArgumentException('请核对寄回物流公司和单号。');
+            $pdo->prepare("UPDATE postmark_dispatch_batches SET status='sent',sent_date=?,tracking_number=?,carrier=?,revision=revision+1 WHERE id=?")->execute([$date,$tracking,$carrier,$id]);
         }else throw new InvalidArgumentException('批次操作无效。');
         foreach(array_unique(array_column($members,'letter_id')) as $letterId){$pdo->prepare('UPDATE postmark_letters SET revision=revision+1 WHERE id=?')->execute([$letterId]);pool_sync_shares($pdo,(int)$letterId);}
         $pdo->commit();

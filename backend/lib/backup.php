@@ -6,6 +6,7 @@ require_once __DIR__.'/key-integrity.php';
 require_once __DIR__.'/credential-vault.php';
 require_once __DIR__.'/secure-config.php';
 require_once __DIR__.'/operations-lock.php';
+require_once __DIR__.'/postmark-mode.php';
 
 function backup_tables(): array {
     $tables=[];foreach(qsl_schema_manifest() as $group)foreach(array_keys($group) as $table)$tables[]=$table;
@@ -28,7 +29,7 @@ function backup_identifier(string $value): string {
 }
 
 function backup_connection(array $db): PDO {
-    if(!in_array(strtolower($db['host']??''),['127.0.0.1','localhost','::1'],true))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
+    if(!postmark_database_allowed($db['host']??''))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
     $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_STRINGIFY_FETCHES=>true];
     if(!empty($db['ssl_ca'])){$options[PDO::MYSQL_ATTR_SSL_CA]=$db['ssl_ca'];$options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]=true;}
     $pdo=new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4',$db['host'],(int)($db['port']??3306)),$db['username'],$db['password'],$options);
@@ -36,6 +37,7 @@ function backup_connection(array $db): PDO {
 }
 
 function backup_file_allowed(string $file): bool {
+    if($file==='backend/tenant-config/example-db.php')return false;
     if(in_array($file,['backend/config.php','backend/install.lock','frontend/config.js','backend/tenant-config/.vault-runtime.php','backend/tenant-config/.invite-key.php','backend/tenant-config/super-public.pem','backend/tenant-config/super-public.ssh'],true))return true;
     return (bool)preg_match('~^backend/tenant-config/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.php$~D',$file);
 }
@@ -156,7 +158,7 @@ function backup_verify_configs(array $configs,?string $runtime,string $root): vo
         try{$config=json_decode(vault_decrypt_bytes($e['payload'],$dek,$aad),true,32,JSON_THROW_ON_ERROR);}
         finally{sodium_memzero($dek);}
         if(!is_array($config))throw new RuntimeException('BACKUP_CONFIG_FORMAT_INVALID');
-        if(isset($config['db'])&&!in_array(strtolower($config['db']['host']??''),['127.0.0.1','localhost','::1'],true))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
+        if(isset($config['db'])&&!postmark_database_allowed($config['db']['host']??''))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
     }
 }
 

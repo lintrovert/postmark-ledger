@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS postmark_tracking_settings (
+ id TINYINT UNSIGNED PRIMARY KEY,
+ provider VARCHAR(20) NOT NULL DEFAULT '',
+ auto_enabled TINYINT NOT NULL DEFAULT 0,
+ participant_refresh TINYINT NOT NULL DEFAULT 0,
+ interval_minutes INT UNSIGNED NOT NULL DEFAULT 360,
+ plain_prefixes VARCHAR(512) NOT NULL DEFAULT '7000,7120',
+ credentials TEXT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO postmark_tracking_settings(id) VALUES(1);
+CREATE TABLE IF NOT EXISTS postmark_tracking_cache (
+ letter_id BIGINT UNSIGNED PRIMARY KEY,
+ fingerprint CHAR(64) NOT NULL,
+ attempted BIGINT UNSIGNED NOT NULL,
+ updated BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ delivered TINYINT NOT NULL DEFAULT 0,
+ result MEDIUMTEXT NULL,
+ last_error VARCHAR(32) NOT NULL DEFAULT '',
+ FOREIGN KEY(letter_id) REFERENCES postmark_letters(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

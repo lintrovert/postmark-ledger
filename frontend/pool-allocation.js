@@ -2,6 +2,7 @@ window.PostmarkAllocation = {
   mount(edited) {
     let nextKey = 0;
     return Vue.createApp({
+      mixins:[window.PostmarkLocale],
       data: () => ({items:[], members:[], preset:'戳卡', stamp:'', locked:true, checked:false}),
       computed: {
         total() { return this.items.reduce((sum,item)=>sum+(Number(item.quantity)||0),0); },
@@ -21,7 +22,7 @@ window.PostmarkAllocation = {
           this.items=pool.items.map(item=>({...item,key:++nextKey}));
           this.members=pool.members.map(member=>{
             const allocations=new Map(member.allocations.map(a=>[String(a.item_id),Number(a.quantity)]));
-            return {...member,key:++nextKey,quantities:this.items.map(item=>allocations.get(String(item.id)) || 0)};
+            return {...member,mail_language:member.mail_language||'zh',key:++nextKey,quantities:this.items.map(item=>allocations.get(String(item.id)) || 0)};
           });
         },
         directCarrier(name) { return /明信片|信封/.test(name); },
@@ -43,7 +44,7 @@ window.PostmarkAllocation = {
         },
         async addMember() {
           if (this.locked || this.members.length>=100) return;
-          this.members.push({key:++nextKey,display_name:'',email:'',return_address:'',quantities:this.items.map(()=>0)});
+          this.members.push({key:++nextKey,display_name:'',email:'',mail_language:'zh',return_address:'',quantities:this.items.map(()=>0)});
           edited(); await this.$nextTick(); document.querySelector('#poolMembers article:last-child input').focus();
         },
         removeItem(i) {
@@ -81,8 +82,8 @@ window.PostmarkAllocation = {
           if (this.locked) return {};
           return {
             items:this.items.map(({id,name,stamp_name,stamp_number,mailing_mode,quantity})=>({id,name,stamp_name,stamp_number,mailing_mode,quantity})),
-            members:this.members.map(({display_name,email,return_address,quantities})=>({
-              display_name,email,return_address,quantities:quantities.map(n=>Number(n))
+            members:this.members.map(({display_name,email,mail_language,return_address,quantities})=>({
+              display_name,email,mail_language,return_address,quantities:quantities.map(n=>Number(n))
             }))
           };
         }

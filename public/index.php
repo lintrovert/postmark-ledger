@@ -4,7 +4,8 @@ declare(strict_types=1);
 $project=dirname(__DIR__);
 require_once $project.'/backend/lib/http-security.php';
 qsl_security_headers();
-if(!in_array($_SERVER['REMOTE_ADDR']??'', ['127.0.0.1','::1'],true)){http_response_code(403);exit('Local development only');}
+require_once $project.'/backend/lib/postmark-mode.php';
+postmark_request_guard();
 $path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH);
 if(!is_string($path)){$path='';}
 $path=rawurldecode($path);
@@ -14,13 +15,13 @@ if($path==='/'){
     require_once $project.'/backend/lib/key-integrity.php';qsl_guard_startup($project);
     header('Location: '.(is_file($project.'/backend/config.php')?'/letters':'/install'),true,302);exit;
 }
-$pages=['letters'=>'index','postcards'=>'postcards','shipments'=>'shipments','received'=>'received','account'=>'account','notifications'=>'notifications','platform'=>'platform','dispatch'=>'dispatch','my-pool'=>'my-pool','parcel'=>'parcel','return-parcel'=>'return-parcel','confirm'=>'confirm','recover'=>'recover','login'=>'login','register'=>'register','password-reset'=>'password-reset'];
+$pages=['letters'=>'index','postcards'=>'postcards','shipments'=>'shipments','received'=>'received','account'=>'account','notifications'=>'notifications','platform'=>'platform','dispatch'=>'dispatch','my-pool'=>'my-pool','parcel'=>'parcel','return-parcel'=>'return-parcel','confirm'=>'confirm','recover'=>'recover','login'=>'login','register'=>'register','verify-email'=>'verify-email','password-reset'=>'password-reset'];
 $pages['address-book']='address-book';
 if(isset($pages[substr($path,1)])){
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD'],true)){http_response_code(405);header('Allow: GET, HEAD');exit;}
     header('Content-Type: text/html; charset=utf-8');if($_SERVER['REQUEST_METHOD']!=='HEAD')readfile($project.'/frontend/'.$pages[substr($path,1)].'.html');exit;
 }
-if($path==='/install'){$file=$project.'/install.php';}
+if($path==='/install'){if(getenv('POSTMARK_SITE_HOST'))$notFound();$file=$project.'/install.php';}
 elseif(preg_match('~^/api/([a-z][a-z0-9-]*)$~D',$path,$match)){$file=$project.'/backend/api/'.$match[1].'.php';if(!is_file($file))$notFound();}
 elseif(preg_match('~^/assets/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.(js|css|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf))$~D',$path,$match)){
     $file=realpath($project.'/frontend/'.$match[1]);$root=realpath($project.'/frontend').DIRECTORY_SEPARATOR;

@@ -2,6 +2,10 @@
 declare(strict_types=1);
 require_once __DIR__.'/postmark-mode.php';
 require_once __DIR__.'/postmark-postcodes.php';
+function postmark_mail_language($language): string {
+    if (!in_array($language,['zh','en','ja','fr','ru'],true)) throw new InvalidArgumentException('邮件语言无效。');
+    return $language;
+}
 class PostmarkConflict extends RuntimeException {}
 function postmark_date($value): ?string {
     if($value===null||$value==='')return null;
@@ -12,7 +16,16 @@ function postmark_input(array $input, ?array $previous = null): array {
     $kind=$input['record_kind']??'postmark';if(!in_array($kind,['postmark','postcard'],true))throw new InvalidArgumentException('记录类型无效。');$out=['record_kind'=>$kind];
     foreach(['institution_name'=>160,'recipient_name'=>128,'postal_code'=>20,'address'=>2000,'requested_postmark'=>255,'postcard_subject'=>255,'tracking_number'=>128,'return_tracking_number'=>128,'return_address'=>2000,'notification_email'=>254,'notes'=>4000] as $key=>$max){$value=$input[$key]??'';if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('字段无效或过长：'.$key);$out[$key]=trim($value);}
     if($out['institution_name']==='')throw new InvalidArgumentException($kind==='postmark'?'请填写邮局或机构名称。':'请填写明信片收件人或收件机构。');
+    if ($kind==='postcard') $out['mail_language']=postmark_mail_language($input['mail_language']??$previous['mail_language']??'zh');
     if ($kind === 'postmark') {
+        require_once __DIR__.'/tracking-carriers.php';
+        $carrier = $input['outbound_carrier'] ?? $previous['outbound_carrier'] ?? 'china-post';
+        if (!is_string($carrier) || !isset(tracking_carriers()[$carrier])) throw new InvalidArgumentException('请选择物流公司。');
+        if ($carrier !== 'china-post' && !empty($input['sent_date']) && $out['tracking_number'] === '') throw new InvalidArgumentException('请填写此物流公司的寄出单号。');
+        $out['outbound_carrier'] = $carrier;
+        $returnCarrier=$input['return_carrier']??$previous['return_carrier']??'china-post';
+        if (!is_string($returnCarrier) || !isset(tracking_carriers()[$returnCarrier])) throw new InvalidArgumentException('请选择回邮物流公司。');
+        $out['return_carrier']=$returnCarrier;
         $out['notification_email'] = '';
         $scope = $input['destination_scope'] ?? '';
         if (!array_key_exists('recipient_name', $input)) {

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('start','stop','status')][string]$Action = 'status',
+    [ValidateSet('start','stop','status','restart-tracking')][string]$Action = 'status',
     [ValidateRange(1024,65535)][int]$Port = 8090,
     [switch]$WebOnly,
     [switch]$Json,
@@ -33,9 +33,11 @@ function Get-CommandHash([string]$Command) {
 }
 function Test-Identity($Record,$Process) {
     if($null -eq $Process -or !$Process.ExecutablePath -or !$Process.CommandLine){return $false}
+    $recordedTime=$Record.created
+    if($recordedTime -is [datetime]){$recordedTime=$recordedTime.ToUniversalTime().ToString('o')}
     return $Process.ProcessId -eq $Record.pid -and
         $Process.ExecutablePath -ieq $Record.executable -and
-        $Process.CreationDate.ToUniversalTime().ToString('o') -eq $Record.created -and
+        $Process.CreationDate.ToUniversalTime().ToString('o') -eq $recordedTime -and
         (Get-CommandHash $Process.CommandLine) -eq $Record.command_hash
 }
 function Save-State {
@@ -82,7 +84,7 @@ function Test-Web {
     catch{return $false}finally{if($reader){$reader.Dispose()};if($response){$response.Dispose()}}
 }
 function Start-Owned([string]$Kind,[string]$Executable,[string[]]$Arguments,[int]$ListenPort) {
-    if(@(Get-Listener $ListenPort).Count){throw 'LOCAL_PORT_CHANGED_DURING_START'}
+    if($ListenPort -and @(Get-Listener $ListenPort).Count){throw 'LOCAL_PORT_CHANGED_DURING_START'}
     $out=Join-Path $projectRoot "backend/.local-$Kind-$Port.out.log"
     $err=Join-Path $projectRoot "backend/.local-$Kind-$Port.err.log"
     $inputFile=Join-Path $projectRoot "backend/.local-$Kind-$Port.stdin"
@@ -95,6 +97,7 @@ function Start-Owned([string]$Kind,[string]$Executable,[string[]]$Arguments,[int
     if(!$process){throw 'LOCAL_SERVICE_EXITED'}
     $state[$Kind]=@{pid=[int]$process.ProcessId;created=$process.CreationDate.ToUniversalTime().ToString('o');executable=$process.ExecutablePath;command_hash=(Get-CommandHash $process.CommandLine);port=$ListenPort}
     Save-State
+    if(!$ListenPort){return $process}
     for($attempt=0;$attempt -lt 50;$attempt++){
         $process=Get-ServiceProcess $started.Id
         if(!(Test-Identity $state[$Kind] $process)){throw 'LOCAL_SERVICE_EXITED'}
@@ -103,6 +106,28 @@ function Start-Owned([string]$Kind,[string]$Executable,[string[]]$Arguments,[int
         Start-Sleep -Milliseconds 200
     }
     throw 'LOCAL_SERVICE_START_TIMEOUT'
+}
+function Get-WorkerScript([string]$Kind) {
+    return (Join-Path $projectRoot 'backend\cli\sync-tracking.php')
+}
+function Read-Worker([string]$Kind) {
+    $scriptPath=Get-WorkerScript $Kind
+    $workers=@(Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object {
+        $_.CommandLine -and $_.CommandLine.Contains($scriptPath) -and $_.CommandLine.Contains('--watch')
+    })
+    if(!$workers.Count){return @{name=$Kind;state='stopped';managed=$false;port=0}}
+    $owned=$state.ContainsKey($Kind) -and (Test-Identity $state[$Kind] $workers[0])
+    return @{name=$Kind;state='running';managed=$owned;port=0;pid=$workers[0].ProcessId}
+}
+function Start-Worker([string]$Kind) {
+    if((Read-Worker $Kind).state -eq 'running'){return}
+
+        $arguments=@($script:phpArguments)
+        $caBundle=Join-Path (Split-Path $OpenSslConfig -Parent) '..\bin\curl-ca-bundle.crt'
+        if(Test-Path -LiteralPath $caBundle){$arguments+=@('-d',('curl.cainfo='+[IO.Path]::GetFullPath($caBundle)))}
+        $arguments+=@((Get-WorkerScript $Kind),'--watch')
+        $null=Start-Owned $Kind $PhpPath $arguments 0
+
 }
 function Read-Service([string]$Kind,[int]$ListenPort,[string]$Executable) {
     $listeners=@(Get-Listener $ListenPort)
@@ -116,7 +141,7 @@ function Stop-Owned([string]$Kind,[string]$Executable) {
     $record=$state[$Kind];$process=Get-ServiceProcess $record.pid
     if(!(Test-Identity $record $process)){$state.Remove($Kind);Save-State;$result.messages+="$Kind ownership is stale; no process stopped.";return}
     if($record.executable -ine $Executable){throw 'LOCAL_OWNED_EXECUTABLE_MISMATCH'}
-    $listeners=@(Get-Listener $record.port)
+    $listeners=@(if($record.port){Get-Listener $record.port})
     if($listeners.Count){$actual=Assert-LocalListener $listeners $Executable;if($actual.ProcessId -ne $record.pid){throw 'LOCAL_OWNED_PORT_MISMATCH'}}
     if($Kind -eq 'mysql'){
         if(!$listeners.Count){throw 'LOCAL_DATABASE_NOT_READY_FOR_SHUTDOWN'}
@@ -136,9 +161,17 @@ try {
     if(Test-Path -LiteralPath $statePath){
         $saved=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
         if($saved.version -ne 1 -or $saved.root -ine $projectRoot){throw 'LOCAL_STATE_INVALID'}
-        foreach($property in $saved.services.PSObject.Properties){if($property.Name -notin @('php','mysql')){throw 'LOCAL_STATE_INVALID'};$state[$property.Name]=$property.Value}
+        foreach($property in $saved.services.PSObject.Properties){if($property.Name -notin @('php','mysql','tracking')){throw 'LOCAL_STATE_INVALID'};$state[$property.Name]=$property.Value}
     }
-    if($Action -eq 'stop'){
+    if($Action -eq 'restart-tracking'){
+        Initialize-Runtime
+        if($Port -ne 8090 -or (Read-Service 'php' $Port $PhpPath).state -ne 'running' -or (Read-Service 'mysql' 3306 $MysqlPath).state -ne 'running'){throw 'LOCAL_TRACKING_REQUIRES_LOCAL_SERVICES'}
+        $worker=Read-Worker 'tracking'
+        if($worker.state -eq 'running' -and !$worker.managed){throw 'LOCAL_TRACKING_NOT_MANAGED'}
+        if($worker.managed){Stop-Owned 'tracking' $PhpPath}
+        Start-Worker 'tracking'
+    }elseif($Action -eq 'stop'){
+        if($Port -eq 8090 -and $state.ContainsKey('tracking')){Stop-Owned 'tracking' $PhpPath}
         Stop-Owned 'php' $PhpPath
         if(!$WebOnly){Stop-Owned 'mysql' $MysqlPath}
     }else{
@@ -164,9 +197,11 @@ try {
         }
         if($web.state -eq 'running' -and !(Test-Web)){throw 'LOCAL_WEB_PROJECT_CHECK_FAILED'}
         if($web.state -eq 'stopped'){$result.ok=$false}
+        if($Action -eq 'start' -and $Port -eq 8090 -and $web.state -eq 'running'){Start-Worker 'tracking'}
     }
     $result.services+=Read-Service 'php' $Port $PhpPath
     if(!$WebOnly){$result.services+=Read-Service 'mysql' 3306 $MysqlPath}
+    if($Port -eq 8090){$result.services+=Read-Worker 'tracking'}
 }catch{
     $result.ok=$false;$code=$_.Exception.Message
     if($code -notmatch '^LOCAL_[A-Z_]+$'){$code='LOCAL_SERVICE_OPERATION_FAILED'}
@@ -177,7 +212,10 @@ try {
 if($Json){$result|ConvertTo-Json -Depth 5 -Compress}
 else{
     Write-Host "Postmark local services: $Action"
-    foreach($service in $result.services){Write-Host ("{0}: {1}, port {2}, launcher-owned: {3}" -f $service.name,$service.state,$service.port,$service.managed)}
+    foreach($service in $result.services){
+        $portText=if($service.port){", port $($service.port)"}else{''}
+        Write-Host ("{0}: {1}{2}, launcher-owned: {3}" -f $service.name,$service.state,$portText,$service.managed)
+    }
     foreach($message in $result.messages){Write-Host $message}
     if($result.ok -and $Action -ne 'stop'){Write-Host $result.url}
 }

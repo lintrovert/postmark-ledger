@@ -6,7 +6,10 @@ window.QslI18n = (() => {
   let language = supported.includes(saved) ? saved : (navigator.languages || [navigator.language]).map(normalize).find(code => supported.includes(code)) || 'zh';
   const texts = new WeakMap(), attrs = new WeakMap();
   function t(source, values = []) {
-    const translated = window.QSL_TRANSLATIONS?.[source]?.[language] || source;
+    return inLanguage(source,language,values);
+  }
+  function inLanguage(source,code,values=[]) {
+    const translated = window.QSL_TRANSLATIONS?.[source]?.[code] || source;
     return translated.replace(/\{(\d+)\}/g, (match, index) => index < values.length ? String(values[index]) : match);
   }
   function translate(root = document) {
@@ -45,5 +48,15 @@ window.QslI18n = (() => {
   }
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language;
   document.addEventListener('DOMContentLoaded', () => translate());
-  return {t, html, translate, setLanguage, get language() {return language;}, supported};
+  return {t, inLanguage, html, translate, setLanguage, get language() {return language;}, supported};
 })();
+
+window.PostmarkLocale = {
+  data:()=>({viewLanguage:QslI18n.language}),
+  methods:{
+    t(source,values=[]){return QslI18n.inLanguage(source,this.viewLanguage,values);},
+    changeViewLanguage(event){this.viewLanguage=event.detail;}
+  },
+  mounted(){window.addEventListener('qsl-language-change',this.changeViewLanguage);},
+  beforeUnmount(){window.removeEventListener('qsl-language-change',this.changeViewLanguage);}
+};

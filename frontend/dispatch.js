@@ -20,9 +20,9 @@
     return [...groups.values()];
   }
   const batchBrowser={
-    template:'#returnBatchTemplate', props:['grouped','flatRows','locked'], emits:['send','cancel'],
+    mixins:[window.PostmarkLocale],components:{'letter-tracking':window.PostmarkTracking},template:'#returnBatchTemplate', props:['grouped','flatRows','locked'], emits:['send','cancel'],
     directives:{qr:{mounted:showQr,updated:showQr},dateFields:{mounted:PostmarkUI.dates}},
-    data:()=>({owners:[],directory:emptyPage(),queryText:'',submitted:'',ownerId:'',batchId:null,
+    data:()=>({carriers:window.PostmarkCarriers,owners:[],directory:emptyPage(),queryText:'',submitted:'',ownerId:'',batchId:null,
       matches:[],page:emptyPage(),pin:null,drafts:new Map(),feedback:'',errorBatch:null,ownersError:'',rowsError:'',
       ownersBusy:false,rowsBusy:false,ownerRequest:0,rowsRequest:0}),
     computed:{
@@ -75,7 +75,7 @@
         if(this.pin && !this.rowsError && !this.matches.length)this.clearScan();
       },
       draft(id){
-        if(!this.drafts.has(id))this.drafts.set(id,{date:PostmarkUI.today(),tracking:''});
+        if(!this.drafts.has(id))this.drafts.set(id,{date:PostmarkUI.today(),tracking:'',carrier:'china-post'});
         return this.drafts.get(id);
       },
       normalizeDate(id){
@@ -267,7 +267,7 @@
           form.elements.date.reportValidity();
           return;
         }
-        return this.changeBatch(batch,{action:'send',sent_date:date,tracking_number:form.elements.tracking.value},
+        return this.changeBatch(batch,{action:'send',sent_date:date,tracking_number:form.elements.tracking.value,carrier:form.elements.carrier.value},
           '确认这 '+batch.units.length+' 件已经实际寄出？登记后参与人不能再修改资料。','已登记寄出。');
       },
       cancelBatch(batch){
@@ -320,5 +320,5 @@
     },
     mounted(){this.findPeople(1); this.load();},
     beforeUnmount(){clearTimeout(timer); scanContext++; controller?.abort(); directoryController?.abort(); this.stop();}
-  }).mount('#dispatchApp');
+  }).component('page-cover', window.PostmarkPageCover).mount('#dispatchApp');
 })();
