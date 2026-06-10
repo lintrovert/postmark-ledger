@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/credential-vault.php';
+require_once __DIR__.'/site-url.php';
 require_once __DIR__ . '/security-events.php';
 require_once __DIR__ . '/recovery-directory.php';
 
 function recovery_table(string $database, string $table): string
 {
-    if (!preg_match('/^[A-Za-z0-9_]{1,64}$/D', $database) || !preg_match('/^[a-z_]+$/D', $table)) throw new RuntimeException('RECOVERY_SCHEMA_INVALID');
-    return '`' . $database . '`.`' . $table . '`';
+    return member_qualified_table($database,$table);
 }
 
 function recovery_root_table(string $table): string
@@ -25,7 +25,7 @@ function recovery_target(PDO $pdo, string $identifier, bool $byOwner = false, bo
         if (!$user || (!$byOwner && !hash_equals($user['username'], $identifier))) return null;
         $expiredBan = $user['status'] === 'banned' && $user['ban_until'] && strtotime($user['ban_until'] . ' UTC') <= time();
         if ($user['status'] !== 'active' && !$expiredBan && !($includeBanned && $user['status']==='banned')) return null;
-        if (!preg_match('/^postmark_u_[a-f0-9]{32}$/D', $user['database_name'] ?? '')) return null;
+        if (!member_storage_matches($user['id'], $user['database_name'])) return null;
         $owner = $user['id']; $database = $user['database_name'];
         $app = ['admin_username' => $user['username'], 'admin_password_hash' => $user['password_hash'], 'auth_version' => $user['install_version']];
     }
@@ -78,8 +78,9 @@ function recovery_request(PDO $pdo, string $identifier, ?string $email=null): vo
     $pdo->prepare('INSERT INTO '.$table.' (owner,install_version,auth_version,email_hash,token_hash,expires_at,failures,requested_at,window_start,requests) VALUES (?,?,?,?,?,?,0,?,?,?)
         ON DUPLICATE KEY UPDATE install_version=VALUES(install_version),auth_version=VALUES(auth_version),email_hash=VALUES(email_hash),token_hash=VALUES(token_hash),expires_at=VALUES(expires_at),failures=0,requested_at=VALUES(requested_at),window_start=VALUES(window_start),requests=VALUES(requests)')
         ->execute([$account['owner'],$account['install_version'],$account['auth_version'],hash('sha256',$email),$hash,$now+900,$now,$window,$requests+1]);
-    $body='账号：'.$account['username']."\n密码重置码：\n".implode('-',str_split($code,4))."\n\n请在本站“忘记密码”页面提交重置码与新密码。重置码 15 分钟内有效，仅限使用一次。\n如非本人申请，请忽略此邮件，现有密码和登录不会因此改变。请勿向他人提供重置码。";
-    recovery_queue($pdo,$account,'reset',$hash,'QSL - 密码找回',$body,$now+900);
+    $link=website_mail_link('password-reset',['token'=>$code,'account'=>$account['username']]);
+    $body="请打开以下链接设置新密码。链接在 15 分钟内有效，仅可使用一次。\n\n".$link."\n\n如果并非本人申请，可忽略此邮件。";
+    recovery_queue($pdo,$account,'reset',$hash,($GLOBALS['platform_root_config']['app']['site_name']??'求戳信管理系统').' - 密码找回',$body,$now+900);
     record_security_event($pdo,$account['install_version'],'password_reset_requested',0,$account['database']);
     $pdo->commit();
 }
@@ -110,7 +111,7 @@ function recovery_confirm(PDO $pdo, string $identifier, ?string $email, string $
     $pdo->prepare('UPDATE '.recovery_table($account['database'],'admin_email_verifications').' SET challenge_hash=NULL,challenge_email_hash=NULL,challenge_auth_version=NULL,expires_at=0,failures=0 WHERE install_version=?')->execute([$account['install_version']]);
     recovery_invalidate($pdo,$account['owner']);
     $account['auth_version']=$newVersion;
-    recovery_queue($pdo,$account,'notice',null,'QSL - 登录密码已重置','账号：'.$account['username']."\n\n你的登录密码已通过邮箱重置，所有旧会话均已退出。请使用新密码重新登录。\n如非本人操作，请立即联系系统管理员，并检查邮箱安全。",time()+86400);
+    recovery_queue($pdo,$account,'notice',null,($GLOBALS['platform_root_config']['app']['site_name']??'求戳信管理系统').' - 登录密码已重置','账号：'.$account['username']."\n\n你的登录密码已通过邮箱重置，所有旧会话均已退出。请使用新密码重新登录。\n如非本人操作，请立即联系系统管理员，并检查邮箱安全。",time()+86400);
     record_security_event($pdo,$account['install_version'],'password_reset_completed',0,$account['database']);
     $pdo->commit();return true;
 }

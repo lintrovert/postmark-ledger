@@ -14,7 +14,7 @@ function tracking_cycle(): void {
         try {
             $db=pool_owner_connection($owner);
             if ($owner!=='root') {
-                $cfg=$GLOBALS['platform_root_config']['db']; $cfg['database']='postmark_u_'.$owner;
+                $cfg=$GLOBALS['platform_root_config']['db']; $cfg['database']=platform_user($owner)['database_name'];
                 qsl_schema_cached($db,dirname(__DIR__,2),$cfg);
             }
             foreach (['outbound','return','batch'] as $leg) {

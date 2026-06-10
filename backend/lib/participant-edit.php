@@ -6,8 +6,8 @@ function participant_update(string $identity,array $input): void {
     if(!is_string($owner)||($owner!=='root'&&!preg_match('/^[a-f0-9]{32}$/D',$owner))||!is_int($id)||$id<1)throw new InvalidArgumentException('参与记录无效。');
     $s=platform_db()->prepare('SELECT 1 FROM postmark_pool_shares WHERE owner=? AND letter_id=? AND participant_id=?');$s->execute([$owner,$id,$identity]);if(!$s->fetchColumn())throw new InvalidArgumentException('没有此参与记录。');
     $database=$GLOBALS['platform_root_config']['db'];
-    if($owner!=='root'){$user=platform_user($owner);if(!$user||$user['status']!=='active'||$user['database_name']!=='postmark_u_'.$owner)throw new InvalidArgumentException('寄出者账号暂不可用。');$database['database']=$user['database_name'];}
-    $pdo=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$database['host'],$database['port'],$database['database']),$database['username'],$database['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+    if($owner!=='root'){$user=platform_user($owner);if(!$user||$user['status']!=='active'||!member_storage_matches($owner,$user['database_name']))throw new InvalidArgumentException('寄出者账号暂不可用。');$database['database']=$user['database_name'];}
+    $pdo=member_connection($GLOBALS['platform_root_config']['db'],$database['database']);
     $savedTenant=$GLOBALS['platform_tenant']??null;
     // Shares must remain owned by the organizer while this scoped transaction edits their data.
     $GLOBALS['platform_tenant']=$owner==='root'?null:['id'=>$owner];

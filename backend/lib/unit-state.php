@@ -40,8 +40,8 @@ function unit_delete_unmailed(PDO $pdo,int $unitId,int $revision): array {
 }
 function pool_owner_connection(string $owner): PDO {
     if($owner===pool_owner())return db();$config=$GLOBALS['platform_root_config']['db'];
-    if($owner!=='root'){$user=platform_user($owner);if(!$user||$user['status']!=='active'||$user['database_name']!=='postmark_u_'.$owner)throw new InvalidArgumentException('来源账号不可用。');$config['database']=$user['database_name'];}
-    return new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$config['host'],$config['port'],$config['database']),$config['username'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+    if($owner!=='root'){$user=platform_user($owner);if(!$user||$user['status']!=='active'||!member_storage_matches($owner,$user['database_name']))throw new InvalidArgumentException('来源账号不可用。');$config['database']=$user['database_name'];}
+    return member_connection($GLOBALS['platform_root_config']['db'],$config['database']);
 }
 function unit_actor_context(array $input,callable $work) {
     $actor=pool_owner();$owner=$input['owner']??$actor;

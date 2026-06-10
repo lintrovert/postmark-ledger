@@ -31,7 +31,7 @@ try {
     $allow=($admin && !$participantView) || ($member && $s['participant_refresh']);
     $db=pool_owner_connection($owner);
     if ($owner!==$actor && $owner!=='root') {
-        $cfg=$GLOBALS['platform_root_config']['db']; $cfg['database']='postmark_u_'.$owner;
+        $cfg=$GLOBALS['platform_root_config']['db']; $cfg['database']=platform_user($owner)['database_name'];
         qsl_schema_cached($db,dirname(__DIR__,2),$cfg);
     }
     if ($leg==='batch') {

@@ -78,19 +78,7 @@ function db(): PDO
         try {$pdo=platform_db();return $pdo;}
         catch(QslSchemaException $error){if(PHP_SAPI==='cli')throw $error;json_response(['error'=>$error->getMessage(),'code'=>'QSL_SCHEMA_UNAVAILABLE'],503);}
     }
-    $dsn = sprintf(
-        'mysql:host=%s;port=%d;dbname=%s;charset=%s',
-        $db['host'],
-        $db['port'],
-        $db['database'],
-        $db['charset'] ?? 'utf8mb4'
-    );
-
-    $connection = new PDO($dsn, $db['username'], $db['password'], [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+    $connection = member_connection($GLOBALS['platform_root_config']['db'], $db['database']);
     try { qsl_schema_cached($connection, dirname(__DIR__, 2), $db); }
     catch (QslSchemaException $error) {
         if (PHP_SAPI === 'cli') throw $error;

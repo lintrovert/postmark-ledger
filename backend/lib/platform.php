@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/platform-audit.php';
 
-// Each member gets a separate business schema. No caller-supplied schema is accepted.
+require_once __DIR__.'/member-storage.php';
 function platform_db(): PDO {
     static $pdo;
     if ($pdo) return $pdo;
@@ -25,9 +25,9 @@ function platform_permissions(array $user): array {
 }
 function platform_clear_sessions(array $user): void {
     if (!$user['database_name']) return;
-    if (!preg_match('/^postmark_u_[a-f0-9]{32}$/D',$user['database_name'])) throw new RuntimeException('Invalid schema');
+    if (!member_storage_matches($user['id'],$user['database_name'])) throw new RuntimeException('Invalid schema');
     $db=$GLOBALS['platform_root_config']['db'];
-    $pdo=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$user['database_name']),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $pdo=member_connection($db,$user['database_name']);
     $pdo->exec('DELETE FROM admin_sessions');
 }
 function platform_invite_key(): string {
@@ -93,7 +93,7 @@ function platform_context(): void {
         $user=platform_user($id);
     }
     if (!$user || $user['status']!=='active' || !$user['database_name']) json_response(['error'=>'账号尚未启用或已停用。'],403);
-    if (!preg_match('/^postmark_u_[a-f0-9]{32}$/D',$user['database_name'])) throw new RuntimeException('Invalid tenant schema');
+    if (!member_storage_matches($user['id'],$user['database_name'])) throw new RuntimeException('Invalid tenant schema');
     $GLOBALS['platform_tenant']=$user;
     $features=['letters.php'=>'cards','letter-public.php'=>'cards','letter-receive.php'=>'cards','letter-images.php'=>'gallery','letter-mail.php'=>'notifications','letter-mail-settings.php'=>'notifications','settings.php'=>'address','mail-test.php'=>'notifications'];
     $permissions=platform_permissions($user);
@@ -118,12 +118,11 @@ function platform_provision(string $id, string $actor = 'root'): void {
     try {
         $user=platform_user($id);
         if (!$user || !in_array($user['status'],['pending','provisioning'],true)) throw new InvalidArgumentException('账号状态不允许开通。');
-        $name='postmark_u_'.$id;
+        $name='member_'.$id;
         $pdo->prepare("UPDATE qsl_platform_users SET status='provisioning' WHERE id=? AND status IN ('pending','provisioning')")->execute([$id]);
         if (platform_user($id)['status']!=='provisioning') throw new RuntimeException('Provisioning cancelled');
-        $pdo->exec('CREATE DATABASE IF NOT EXISTS `'.$name.'` CHARACTER SET utf8mb4');
         $db=$GLOBALS['platform_root_config']['db'];
-        $business=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',$db['host'],$db['port'],$name),$db['username'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+        $business=member_connection($db,$name);
         ensure_qsl_schema($business,dirname(__DIR__,2));
         $pdo->beginTransaction();
         $s=$pdo->prepare("UPDATE qsl_platform_users SET status='active',database_name=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND status='provisioning'");$s->execute([$name,$id]);

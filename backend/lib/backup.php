@@ -32,8 +32,15 @@ function backup_connection(array $db): PDO {
     if(!postmark_database_allowed($db['host']??''))throw new RuntimeException('BACKUP_LOCAL_DATABASE_REQUIRED');
     $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_STRINGIFY_FETCHES=>true];
     if(!empty($db['ssl_ca'])){$options[PDO::MYSQL_ATTR_SSL_CA]=$db['ssl_ca'];$options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT]=true;}
-    $pdo=new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4',$db['host'],(int)($db['port']??3306)),$db['username'],$db['password'],$options);
+    $pdo=new MemberPDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4',$db['host'],(int)($db['port']??3306)),$db['username'],$db['password'],$options);
     $pdo->exec("SET time_zone='+00:00'");return $pdo;
+}
+
+function backup_select_storage(MemberPDO $pdo,string $root,string $storage): void {
+    $database = member_table_prefix($storage) === '' ? $storage : $root;
+    $pdo->scope('');
+    $pdo->exec('USE '.backup_identifier($database));
+    $pdo->scope($storage);
 }
 
 function backup_file_allowed(string $file): bool {
@@ -84,15 +91,25 @@ function backup_create(string $root, string $output, #[SensitiveParameter] strin
         foreach($pdo->query('SELECT id,status,database_name FROM qsl_platform_users') as $user){
             if(!preg_match('/^[a-f0-9]{32}$/D',$user['id'])||$user['status']==='provisioning')throw new RuntimeException('BACKUP_ACCOUNT_PROVISIONING_OR_INVALID');
             if($user['database_name']===null){if(!in_array($user['status'],['pending','deleted','banned','disabled'],true))throw new RuntimeException('BACKUP_ACCOUNT_DATABASE_MISSING');continue;}
-            if($user['database_name']!=='postmark_u_'.$user['id'])throw new RuntimeException('BACKUP_ACCOUNT_DATABASE_INVALID');
+            if(!member_storage_matches($user['id'],$user['database_name']))throw new RuntimeException('BACKUP_ACCOUNT_DATABASE_INVALID');
             $databases[]=$user['database_name'];
         }
         if(count($databases)!==count(array_unique($databases)))throw new RuntimeException('BACKUP_DATABASE_DUPLICATE');
-        $tables=backup_tables();$metadata=[];
+        $tables=backup_tables();$metadata=[];$memberTables=[];
+        foreach($databases as $storage){
+            $prefix=member_table_prefix($storage);
+            if($prefix!=='')foreach($tables as $name)$memberTables[$prefix.$name]=true;
+        }
         foreach($databases as $database){
-            $pdo->exec('USE '.backup_identifier($database));
+            backup_select_storage($pdo,$rootDb,$database);
             if(qsl_schema_pending($pdo))throw new RuntimeException('BACKUP_SCHEMA_UPGRADE_REQUIRED');
-            $s=$pdo->prepare('SELECT TABLE_NAME,ENGINE,TABLE_TYPE,AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=?');$s->execute([$database]);$status=$s->fetchAll();
+            $s=$pdo->prepare('SELECT TABLE_NAME,ENGINE,TABLE_TYPE,AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=?');$prefix=member_table_prefix($database);
+            $s->execute([$prefix===''?$database:$rootDb]);$status=[];
+            foreach($s as $row){
+                if($database===$rootDb&&isset($memberTables[$row['TABLE_NAME']]))continue;
+                if($prefix!==''&&!str_starts_with($row['TABLE_NAME'],$prefix))continue;
+                $row['TABLE_NAME']=substr($row['TABLE_NAME'],strlen($prefix));$status[]=$row;
+            }
             if(count($status)!==count($tables)||array_diff(array_column($status,'TABLE_NAME'),$tables))throw new RuntimeException('BACKUP_CUSTOM_TABLES_UNSUPPORTED');
             foreach($status as $table){
                 if($table['ENGINE']!=='InnoDB'||$table['TABLE_TYPE']!=='BASE TABLE')throw new RuntimeException('BACKUP_NON_TRANSACTIONAL_TABLE');
@@ -106,7 +123,7 @@ function backup_create(string $root, string $output, #[SensitiveParameter] strin
         foreach($files as $path=>$bytes)$writer->record(['type'=>'file','path'=>$path,'sha256'=>hash('sha256',$bytes),'data'=>base64_encode($bytes)]);
         $rows=0;
         foreach($databases as $database){
-            $pdo->exec('USE '.backup_identifier($database));
+            backup_select_storage($pdo,$rootDb,$database);
             foreach($tables as $table){
                 $writer->record(['type'=>'table','database'=>$database,'table'=>$table]+$metadata[$database][$table]);$count=0;
                 $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,false);
@@ -170,7 +187,7 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
             if($type!=='manifest'||($record['format']??null)!==1||($record['schema']??'')!==backup_schema_id($root)||($record['tables']??[])!==backup_tables())throw new RuntimeException('BACKUP_SCHEMA_VERSION_MISMATCH');
             $dbs=$record['databases']??null;$paths=$record['files']??null;
             if(!is_array($dbs)||!array_is_list($dbs)||count($dbs)<1||count($dbs)>10000||count(array_unique($dbs))!==count($dbs)||$dbs[0]!==($record['root_database']??null)||!is_array($paths)||!array_is_list($paths)||count($paths)>20000||count(array_unique($paths))!==count($paths))throw new RuntimeException('BACKUP_MANIFEST_INVALID');
-            foreach($dbs as $i=>$db){if(!is_string($db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');backup_identifier($db);if($i>0&&!preg_match('/^postmark_u_[a-f0-9]{32}$/D',$db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');}
+            foreach($dbs as $i=>$db){if(!is_string($db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');backup_identifier($db);if($i>0&&!preg_match('/^(?:postmark_u_|member_)[a-f0-9]{32}$/D',$db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');}
             foreach($paths as $path)if(!is_string($path)||!backup_file_allowed($path))throw new RuntimeException('BACKUP_FILE_PATH_INVALID');
             foreach(['backend/config.php','backend/install.lock','frontend/config.js','backend/tenant-config/super-public.pem','backend/tenant-config/super-public.ssh'] as $path)if(!in_array($path,$paths,true))throw new RuntimeException('BACKUP_REQUIRED_FILE_MISSING');
             $manifest=$record;
@@ -200,7 +217,7 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
                 if($inviteKey===null||$raw===false||strlen($raw)<29||openssl_decrypt(substr($raw,28),'aes-256-gcm',$inviteKey,OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16),'qsl-invitation')===false)throw new RuntimeException('BACKUP_INVITE_CIPHER_INVALID');
             }
             if($table['database']===$manifest['root_database']&&$table['table']==='qsl_platform_users'&&($row['database_name']??null)!==null){
-                if($row['database_name']!=='postmark_u_'.($row['id']??'')||!in_array($row['database_name'],$manifest['databases'],true))throw new RuntimeException('BACKUP_ACCOUNT_DATABASE_INVALID');
+                if(!member_storage_matches($row['id']??'',$row['database_name'])||!in_array($row['database_name'],$manifest['databases'],true))throw new RuntimeException('BACKUP_ACCOUNT_DATABASE_INVALID');
             }
             $count++;$rows++;
         }elseif($type==='table_end'&&$table!==null){
@@ -223,12 +240,14 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
     $lockName='qsl-restore-'.substr(hash('sha256',$manifest['root_database']),0,48);
     $s=$pdo->prepare('SELECT GET_LOCK(?,0)');$s->execute([$lockName]);if((int)$s->fetchColumn()!==1)throw new RuntimeException('RESTORE_BUSY');
     try {
-        foreach($manifest['databases'] as $database){$s=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$s->execute([$database]);if($s->fetchColumn()!==false)throw new RuntimeException('RESTORE_DATABASE_EXISTS');}
+        foreach($manifest['databases'] as $database){if(member_table_prefix($database)!=='')continue;$s=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$s->execute([$database]);if($s->fetchColumn()!==false)throw new RuntimeException('RESTORE_DATABASE_EXISTS');}
         if(!mkdir($directory,0700))throw new RuntimeException('RESTORE_DIRECTORY_CREATE_FAILED');$directories[]=$directory;
         foreach(['backend','frontend','backend/tenant-config'] as $relative){$path=$directory.'/'.$relative;if(!mkdir($path,0700))throw new RuntimeException('RESTORE_DIRECTORY_CREATE_FAILED');$directories[]=$path;}
         foreach($manifest['databases'] as $database){
-            $pdo->exec('CREATE DATABASE '.backup_identifier($database).' CHARACTER SET utf8mb4');$created[]=$database;
-            $pdo->exec('USE '.backup_identifier($database));ensure_qsl_schema($pdo,$root);
+            if(member_table_prefix($database)===''){$pdo->exec('CREATE DATABASE '.backup_identifier($database).' CHARACTER SET utf8mb4');$created[]=$database;}
+            backup_select_storage($pdo,$manifest['root_database'],$database);ensure_qsl_schema($pdo,$root);
+            // This fresh schema is populated from the archive, including its settings singleton.
+            $pdo->exec('DELETE FROM postmark_tracking_settings WHERE id=1');
         }
         $pdo->beginTransaction();
         backup_verify($input,$password,$root,function(array $record) use($pdo,$directory,$manifest,&$files,&$current,&$statement,&$sequences){
@@ -238,7 +257,7 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
                 $path=$directory.'/'.$record['path'];$handle=@fopen($path,'xb');if(!$handle)throw new RuntimeException('RESTORE_FILE_CREATE_FAILED');$files[]=$path;
                 try{@chmod($path,0600);backup_write_bytes($handle,base64_decode($record['data'],true));if(!fflush($handle))throw new RuntimeException('RESTORE_FILE_WRITE_FAILED');}finally{fclose($handle);}
             }elseif($record['type']==='table'){
-                $pdo->exec('USE '.backup_identifier($record['database']));$current=$record;
+                backup_select_storage($pdo,$manifest['root_database'],$record['database']);$current=$record;
                 if($record['auto_increment']!==null)$sequences[]=[$record['database'],$record['table'],$record['auto_increment']];
                 if(!backup_columns_match(backup_columns($pdo,$record['table']),$record['columns']))throw new RuntimeException('RESTORE_COLUMNS_MISMATCH');
                 $names=array_column($record['columns'],'name');
@@ -254,16 +273,16 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
         });
         if(!hash_equals($fingerprint,hash_file('sha256',$input)))throw new RuntimeException('RESTORE_ARCHIVE_CHANGED');
         foreach($manifest['databases'] as $database){
-            $pdo->exec('USE '.backup_identifier($database));$pdo->exec('DELETE FROM admin_sessions');
+            backup_select_storage($pdo,$manifest['root_database'],$database);$pdo->exec('DELETE FROM admin_sessions');
             $pdo->exec('UPDATE admin_email_verifications SET challenge_hash=NULL,challenge_email_hash=NULL,challenge_auth_version=NULL,expires_at=0,failures=0');
             $pdo->exec('UPDATE qsl_password_resets SET token_hash=NULL,expires_at=0,failures=0');
             $pdo->exec('DELETE FROM qsl_recovery_mail');
         }
         $pdo->commit();
-        foreach($sequences as [$database,$table,$next]){$pdo->exec('USE '.backup_identifier($database));$pdo->exec('ALTER TABLE '.backup_identifier($table).' AUTO_INCREMENT='.$next);}
+        foreach($sequences as [$database,$table,$next]){backup_select_storage($pdo,$manifest['root_database'],$database);$pdo->exec('ALTER TABLE '.backup_identifier($table).' AUTO_INCREMENT='.$next);}
         qsl_key_integrity($directory);
         foreach(['backend/tenant-config/super-public.pem','backend/tenant-config/super-public.ssh','backend/tenant-config/.vault-runtime.php'] as $file)if(is_file($directory.'/'.$file))@chmod($directory.'/'.$file,0400);
-        return ['databases'=>count($created),'tables'=>$verified['tables'],'rows'=>$verified['rows'],'files'=>count($files),'directory'=>$directory,'sessions'=>'cleared'];
+        return ['databases'=>count($manifest['databases']),'physical_databases'=>count($created),'tables'=>$verified['tables'],'rows'=>$verified['rows'],'files'=>count($files),'directory'=>$directory,'sessions'=>'cleared'];
     } catch(Throwable $error){
         if($pdo->inTransaction())$pdo->rollBack();
         $clean=true;

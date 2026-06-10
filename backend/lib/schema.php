@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/member-storage.php';
+
 class QslSchemaException extends RuntimeException {}
 
 function qsl_schema_manifest(): array
@@ -12,13 +14,26 @@ function qsl_schema_manifest(): array
         'recovery-directory.sql'=>['qsl_recovery_directory'=>'owner,email_hash,install_version','qsl_recovery_directory_state'=>'id,install_version'],
         'email-verification.sql'=>['admin_email_verifications'=>'install_version,verified_email_hash,verified_at,challenge_email_hash,challenge_auth_version,challenge_hash,expires_at,failures,sent_at,window_start,sends'],
         'password-recovery.sql'=>['qsl_password_resets'=>'owner,install_version,auth_version,email_hash,token_hash,expires_at,failures,requested_at,window_start,requests','qsl_recovery_mail'=>'owner,kind,install_version,auth_version,email_hash,token_hash,envelope,expires_at,next_attempt,attempts','qsl_recovery_limits'=>'client_hash,window_start,attempts'],
-        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,display_name,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days'],
-        'auth.sql' => ['admin_sessions' => 'token_hash,auth_version,expires_at', 'admin_login_attempts' => 'client_hash,failures,blocked_until', 'qsl_admin_accounts' => 'install_version,password_hash,email,auth_version,updated_at', 'admin_session_details' => 'token_hash,created_at,last_seen_at,user_agent'],
+        'platform.sql' => ['qsl_platform_users'=>'id,username,password_hash,email,display_name,status,can_invite,ban_until,permissions,database_name,install_version,created_at,approved_at','qsl_platform_invites'=>'token_hash,issuer,expires_at,used_by,revoked,created_at,code_cipher,banned,deleted','qsl_platform_settings'=>'id,registration_open,invites_enabled,invite_days,site_url'],
+        'auth.sql' => ['admin_sessions' => 'token_hash,auth_version,expires_at,idle_timeout', 'admin_login_attempts' => 'client_hash,failures,blocked_until', 'qsl_admin_accounts' => 'install_version,password_hash,email,auth_version,updated_at', 'admin_session_details' => 'token_hash,created_at,last_seen_at,user_agent'],
         'settings.sql' => ['qsl_owner_settings' => 'id,return_address,updated_at'],
         'appearance.sql' => ['qsl_appearance_settings'=>'id,copyright_text,icp_number,police_number,police_url'],
-        'postmark.sql'=>['postmark_letters'=>'id,letter_no,record_kind,postcard_subject,institution_name,recipient_name,postal_code,address,requested_postmark,postmark_date,sent_date,delivered_date,returned_date,tracking_number,return_tracking_number,return_address,notification_email,notes,visitor_message,public_token,revision,created_at,updated_at','postmark_images'=>'id,letter_id,image_data,thumbnail,width,height,created_at','postmark_mail_templates'=>'record_kind,language,subject,body','postmark_notifications'=>'letter_id,email,language,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_settings'=>'id,mail_enabled,bilingual'],
-        'pooling.sql'=>['postmark_pool_identities'=>'id,email,claimed_owner,created_at','postmark_pool_shares'=>'owner,letter_id,participant_id,payload,updated_at','postmark_pool_plans'=>'letter_id,expected_send_date,code_date,stamp_type,stamp_number','postmark_pool_items'=>'id,letter_id,name,quantity,received_quantity','postmark_pool_members'=>'id,letter_id,participant_id,email,display_name,return_address','postmark_pool_allocations'=>'member_id,item_id,quantity','postmark_pool_notices'=>'member_id,email,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_unit_sequences'=>'prefix,next_number','postmark_units'=>'id,letter_id,item_id,member_id,code,public_token,received_date'],
-        'dispatch.sql'=>['postmark_dispatch_batches'=>'id,batch_no,participant_id,display_name,email,return_address,status,sent_date,tracking_number,revision,created_at','postmark_dispatch_entries'=>'unit_id,batch_id'],
+        'postmark.sql'=>['postmark_letters'=>'id,letter_no,record_kind,postcard_subject,institution_name,recipient_name,postal_code,address,requested_postmark,postmark_date,sent_date,delivered_date,returned_date,return_carrier,mail_language,outbound_carrier,tracking_number,return_tracking_number,return_address,notification_email,notes,visitor_message,public_token,revision,created_at,updated_at','postmark_images'=>'id,letter_id,image_data,thumbnail,width,height,created_at','postmark_mail_templates'=>'record_kind,language,subject,body','postmark_notifications'=>'letter_id,email,language,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_settings'=>'id,mail_enabled,bilingual'],
+        'pooling.sql'=>['postmark_pool_identities'=>'id,email,claimed_owner,created_at','postmark_pool_shares'=>'owner,letter_id,participant_id,payload,updated_at','postmark_pool_plans'=>'letter_id,expected_send_date,code_date,stamp_type,stamp_number,contact_enabled,contact_wechat,contact_phone,contact_address,inventory_closed,codes_printed','postmark_pool_items'=>'id,letter_id,name,stamp_name,stamp_number,mailing_mode,quantity,received_quantity','postmark_pool_members'=>'mail_language,id,letter_id,participant_id,email,display_name,return_address','postmark_pool_allocations'=>'member_id,item_id,quantity','postmark_pool_notices'=>'mail_language,member_id,email,subject,body,status,attempts,last_error,attempted_at,sent_at','postmark_unit_sequences'=>'prefix,next_number','postmark_units'=>'id,letter_id,item_id,member_id,code,public_token,received_date,origin_status,recipient_status,delivered_date','postmark_unit_messages'=>'id,letter_id,unit_id,message,created_at','postmark_unit_events'=>'id,unit_id,stage,status,event_date,actor,deleted,created_at','postmark_unit_event_audit'=>'id,event_id,actor,action,old_value,new_value,created_at'],
+        'tracking.sql'=>['postmark_tracking_settings'=>'id,provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes,credentials','postmark_tracking_cache'=>'letter_id,fingerprint,attempted,updated,delivered,result,last_error'],
+        'dispatch.sql'=>['postmark_dispatch_batches'=>'id,carrier,batch_no,participant_id,display_name,email,return_address,status,sent_date,tracking_number,revision,public_token,delivered_date,created_at','postmark_dispatch_entries'=>'unit_id,batch_id'],
+        'tracking-legs.sql'=>['postmark_return_tracking'=>'letter_id,fingerprint,attempted,updated,delivered,result,last_error','postmark_batch_tracking'=>'batch_id,fingerprint,attempted,updated,delivered,result,last_error'],
+    ];
+}
+
+function postmark_extra_columns(): array {
+    return [
+        'postmark_letters.return_carrier'=>"VARCHAR(20) NOT NULL DEFAULT 'china-post'",
+        'postmark_letters.mail_language'=>"VARCHAR(2) NOT NULL DEFAULT 'zh'",
+        'postmark_pool_members.mail_language'=>"VARCHAR(2) NOT NULL DEFAULT 'zh'",
+        'postmark_pool_notices.mail_language'=>"VARCHAR(2) NOT NULL DEFAULT 'zh'",
+        'postmark_dispatch_batches.carrier'=>"VARCHAR(20) NOT NULL DEFAULT 'china-post'",
+        'postmark_tracking_cache.last_error'=>"VARCHAR(32) NOT NULL DEFAULT ''",
     ];
 }
 
@@ -31,6 +46,7 @@ function qsl_platform_columns(): array {
         'banned'=>['qsl_platform_invites','TINYINT NOT NULL DEFAULT 0'],
         'deleted'=>['qsl_platform_invites','TINYINT NOT NULL DEFAULT 0'],
         'invites_enabled'=>['qsl_platform_settings','TINYINT NOT NULL DEFAULT 1'],
+        'site_url'=>['qsl_platform_settings',"VARCHAR(255) NOT NULL DEFAULT 'http://127.0.0.1:8090'"],
         'invite_days'=>['qsl_platform_settings','INT NOT NULL DEFAULT 7'],
     ];
 }
@@ -38,9 +54,15 @@ function qsl_platform_columns(): array {
 function qsl_schema_pending(PDO $pdo): array
 {
     $columns = [];
-    $rows = $pdo->query('SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()');
+    $prefix = $pdo instanceof MemberPDO ? $pdo->prefix() : '';
+    $tables = ['qsl_cards','table_hrd_contacts_v01','station_profile'];
+    foreach(qsl_schema_manifest() as $group)array_push($tables,...array_keys($group));
+    $physical = array_map(static fn(string $name): string => $prefix.$name,$tables);
+    $slots = implode(',',array_fill(0,count($physical),'?'));
+    $rows = $pdo->prepare("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($slots)");
+    $rows->execute($physical);
     foreach ($rows->fetchAll(PDO::FETCH_NUM) as [$table, $column]) {
-        $columns[strtolower($table)][strtolower($column)] = true;
+        $columns[strtolower(substr($table,strlen($prefix)))][strtolower($column)] = true;
     }
     if (isset($columns['qsl_cards']) || isset($columns['table_hrd_contacts_v01']) || isset($columns['station_profile'])) {
         throw new QslSchemaException('检测到其他业务系统数据，请使用独立的求戳信数据库。');
@@ -51,9 +73,10 @@ function qsl_schema_pending(PDO $pdo): array
             if (!isset($columns[$table])) { $pending[$file] = true; continue; }
             foreach (explode(',', $required) as $column) {
                 if (isset($columns[$table][$column])) continue;
-                if ($table === 'admin_sessions' && $column === 'idle_timeout') {
+                if (isset(postmark_extra_columns()[$table.'.'.$column])) { $pending[$table.'.'.$column]=true; }
+                elseif ($table === 'admin_sessions' && $column === 'idle_timeout') {
                     $pending['session-idle-timeout'] = true;
-                } elseif($table==='postmark_letters'&&in_array($column,['record_kind','postcard_subject'],true)) {
+                } elseif($table==='postmark_letters'&&in_array($column,['record_kind','postcard_subject','outbound_carrier'],true)) {
                     $pending['postmark-column-'.$column]=true;
                 } elseif ($table==='postmark_mail_templates' && $column==='record_kind') {
                     $pending['postmark-mail-kinds']=true;
@@ -83,6 +106,9 @@ function ensure_qsl_schema(PDO $pdo, string $root): void
         $locked = true;
         // Recheck after locking: another request may already have applied the migrations.
         foreach (qsl_schema_pending($pdo) as $file) {
+            if (isset(postmark_extra_columns()[$file])) {
+                [$table,$column]=explode('.',$file); $pdo->exec('ALTER TABLE '.$table.' ADD COLUMN '.$column.' '.postmark_extra_columns()[$file]); continue;
+            }
             if ($file === 'session-idle-timeout') {
                 $pdo->exec('ALTER TABLE admin_sessions ADD COLUMN idle_timeout TINYINT NOT NULL DEFAULT 0');
                 continue;
@@ -92,7 +118,7 @@ function ensure_qsl_schema(PDO $pdo, string $root): void
                 $pdo->exec("ALTER TABLE postmark_mail_templates ADD COLUMN record_kind VARCHAR(16) NOT NULL DEFAULT 'postmark', DROP PRIMARY KEY, ADD PRIMARY KEY(record_kind,language)");
                 continue;
             }
-            if(str_starts_with($file,'postmark-column-')){$column=substr($file,16);$definitions=['record_kind'=>"VARCHAR(16) NOT NULL DEFAULT 'postmark'",'postcard_subject'=>"VARCHAR(255) NOT NULL DEFAULT ''"];if(!isset($definitions[$column]))throw new QslSchemaException('Unknown postmark field');$pdo->exec('ALTER TABLE postmark_letters ADD COLUMN '.$column.' '.$definitions[$column]);continue;}
+            if(str_starts_with($file,'postmark-column-')){$column=substr($file,16);$definitions=['outbound_carrier'=>"VARCHAR(20) NOT NULL DEFAULT 'china-post'",'record_kind'=>"VARCHAR(16) NOT NULL DEFAULT 'postmark'",'postcard_subject'=>"VARCHAR(255) NOT NULL DEFAULT ''"];if(!isset($definitions[$column]))throw new QslSchemaException('Unknown postmark field');$pdo->exec('ALTER TABLE postmark_letters ADD COLUMN '.$column.' '.$definitions[$column]);continue;}
             if (strpos($file, 'platform-column-') === 0) {
                 $column=substr($file,16); [$table,$definition]=qsl_platform_columns()[$column];
                 $pdo->exec('ALTER TABLE `'.$table.'` ADD COLUMN `'.$column.'` '.$definition);

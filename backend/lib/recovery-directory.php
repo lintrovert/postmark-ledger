@@ -22,7 +22,7 @@ function recovery_directory_ensure(PDO $pdo): void
         if($pdo->query('SELECT install_version FROM '.$state.' WHERE id=1')->fetchColumn()===$version)return;
         $owners=['root'];
         $rows=$pdo->query('SELECT id,database_name FROM '.recovery_root_table('qsl_platform_users')." WHERE status IN ('active','banned')")->fetchAll(PDO::FETCH_ASSOC);
-        foreach($rows as $row)if(preg_match('/^postmark_u_[a-f0-9]{32}$/D',$row['database_name']??''))$owners[]=$row['id'];
+        foreach($rows as $row)if(member_storage_matches($row['id'],$row['database_name']))$owners[]=$row['id'];
         foreach($owners as $owner){
             $pdo->beginTransaction();
             try {$account=recovery_target($pdo,$owner,true,true);recovery_directory_set($pdo,$owner,$account);$pdo->commit();}

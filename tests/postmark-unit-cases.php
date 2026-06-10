@@ -7,20 +7,24 @@ function fixture_data(string $path,?array $body,string $token,string $method='GE
     return $result['data'];
 }
 function fixture_verified_member(string $username,string $email): string {
-    global $token,$members,$root;
-    $user=fixture_data('platform.php',['action'=>'create','username'=>$username,'display_name'=>$username,'password'=>fixture_password('participant'),'email'=>$email],$token,'POST',201);$members[]='postmark_u_'.$user['id'];
+    global $token,$root;
+    $user=fixture_data('platform.php',['action'=>'create','username'=>$username,'display_name'=>$username,'password'=>fixture_password('participant'),'email'=>$email],$token,'POST',201);
     $login=fixture_data('auth.php',['username'=>$username,'password'=>fixture_password('participant')],'','POST');$auth=$login['token'];
     check(fixture_data('my-pool.php',null,$auth)['verified']===false,'unverified email cannot claim');
     check(call_api('my-pool.php',['owner'=>'root','letter_id'=>1,'revision'=>1],$auth,'PUT')[0]===403,'unverified cannot edit');
     fixture_data('email-verification.php',['action'=>'send'],$auth,'POST');
-    preg_match('/[A-F0-9]{4}(?:-[A-F0-9]{4}){3}/',file_get_contents($root.'/verification-body'),$match);
-    check(!empty($match),'fixture email verification code captured');
-    fixture_data('email-verification.php',['action'=>'confirm','code'=>$match[0]],$auth,'POST');return $auth;
+    preg_match('~https://mail-fixture\.example/verify-email#token=([a-f0-9]{64})&tenant=([a-f0-9]{32})~',file_get_contents($root.'/verification-body'),$match);
+    check(isset($match[2]) && $match[2]===$user['id'],'mail link uses configured URL and member scope');
+    $path='email-verification.php?tenant='.$match[2];$body=['action'=>'confirm','token'=>$match[1]];
+    check(call_api('email-verification.php',$body,'','POST')[0]===422,'verification link bound to correct account');
+    check(fixture_data($path,$body,'','POST')===['verified'=>true],'mail link confirms without login');
+    check(call_api($path,$body,'','POST')[0]===422,'verification link is single use');
+    return $auth;
 }
 $sourceInput=['record_kind'=>'postmark','institution_name'=>'测试求戳局','requested_postmark'=>'城市纪念','address'=>'允许公开的求戳局地址','notes'=>'organizer-secret'];
 $source=fixture_data('letters.php',$sourceInput,$token,'POST',201);$sourceId=$source['id'];$poolPath='letter-pool.php?letter_id='.$sourceId;
 $plan=['code_date'=>date('Y-m-d'),'stamp_type'=>'纪念','expected_send_date'=>null,'contact_enabled'=>false,'contact_wechat'=>'','contact_phone'=>'13800000000','contact_address'=>'private-sender-address'];
-$contents=['revision'=>$source['revision'],'plan'=>$plan,'items'=>[['name'=>'戳卡','stamp_name'=>'城市纪念','stamp_number'=>'','quantity'=>5],['name'=>'明信片','stamp_name'=>'城市纪念','stamp_number'=>'','quantity'=>5]],'members'=>[['display_name'=>'Alice','email'=>' Alice@Example.test ','return_address'=>'alice-private-address','quantities'=>[2,2]],['display_name'=>'Bob','email'=>'bob@example.test','return_address'=>'bob-private-address','quantities'=>[1,1]]]];
+$contents=['revision'=>$source['revision'],'plan'=>$plan,'items'=>[['name'=>'戳卡','stamp_name'=>'城市纪念','stamp_number'=>'','quantity'=>5],['name'=>'明信片','stamp_name'=>'城市纪念','stamp_number'=>'','quantity'=>5]],'members'=>[['display_name'=>'Alice','email'=>' Alice@Example.test ','return_address'=>'alice-private-address','quantities'=>[2,2]],['display_name'=>'Bob','email'=>'bob@example.test','mail_language'=>'fr','return_address'=>'bob-private-address','quantities'=>[1,1]]]];
 $pool=fixture_data($poolPath,$contents,$token,'PUT');
 check(count($pool['units'])===10&&count(array_unique(array_column($pool['units'],'code')))===10,'five cards plus five postcards generate ten unique codes');
 check($pool['units'][0]['code']===date('Ymd').'-纪念-戳卡-1'&&!str_contains($pool['units'][0]['code'],'-01'),'single stamp omits number; serial not padded');
@@ -71,6 +75,8 @@ check(call_api($poolPath.'&preview=1',null,$token)[0]===422,'notification requir
 $plan['expected_send_date']=date('Y-m-d',strtotime('+2 days'));$pool=fixture_data($poolPath,['revision'=>$pool['letter']['revision'],'plan'=>$plan],$token,'PUT');
 $preview=fixture_data($poolPath.'&preview=1',null,$token);check(str_contains($preview['notices'][0]['body'],$missingUnit['code'].' — 缺失')&&!str_contains($preview['notices'][0]['body'],'bob-private'),'notice includes own missing codes and only own address');
 check(call_api($poolPath,['action'=>'queue','revision'=>$preview['revision'],'preview_digest'=>$preview['digest']],$token,'POST')[0]===422,'preview is not notification consent');
+$bobNotice=array_values(array_filter($preview['notices'],fn($n)=>$n['email']==='bob@example.test'))[0];
+check($bobNotice['mail_language']==='fr' && str_starts_with($bobNotice['subject'],'Retour') && str_contains($bobNotice['body'],'Bonjour') && str_contains($bobNotice['body'],'中文'),'participant preview uses preferred language and bilingual secondary text');
 $queued=fixture_data($poolPath,['action'=>'queue','revision'=>$preview['revision'],'preview_digest'=>$preview['digest'],'confirmed'=>true],$token,'POST');check(count(file($root.'/mail-submissions'))===$mailCount,'queue is not submission');
 $noticeMember=$queued['members'][0]['id'];file_put_contents($root.'/mail-mode','uncertain');
 $result=fixture_data($poolPath,['action'=>'dispatch','member_id'=>$noticeMember],$token,'POST');check($result['members'][0]['notice_status']==='unknown','participant uncertain submission guarded');
@@ -82,7 +88,7 @@ $source2=fixture_data('letters.php',array_diff_key($sourceInput,['revision'=>1,'
 $second=fixture_data($path2,['revision'=>$source2['revision'],'plan'=>$plan,'items'=>[['name'=>'戳卡','stamp_name'=>'城市纪念','quantity'=>1]],'members'=>[['display_name'=>'Alice','email'=>'alice@example.test','return_address'=>'alice-after-dispatch','quantities'=>[1]]]],$token,'PUT');
 check($second['members'][0]['user_id']===$identity&&$second['units'][0]['code']===date('Ymd').'-纪念-戳卡-6','identity reused; serial collision avoided without zero padding');
 $send2=array_diff_key($sourceInput,['revision'=>1]);$send2['revision']=$second['letter']['revision'];fixture_data('letters.php?id='.$source2['id'],$send2,$token,'PUT');fixture_data('unit-receive.php',['code'=>$second['units'][0]['code'],'confirmed'=>true],$token,'POST');
-$rows=fixture_data('dispatch.php',null,$token);$aliceReady=array_values(array_filter($rows,fn($r)=>$r['user_id']===$identity&&$r['can_batch']));check(count($aliceReady)===5&&count(array_unique(array_column($aliceReady,'letter_id')))===2,'per user quantity spans multiple sources');
+$rows=fixture_data('dispatch.php?page_size=100',null,$token)['rows'];$aliceReady=array_values(array_filter($rows,fn($r)=>$r['user_id']===$identity&&$r['can_batch']));check(count($aliceReady)===5&&count(array_unique(array_column($aliceReady,'letter_id')))===2,'per user quantity spans multiple sources');
 $mixed=[$aliceReady[0],array_values(array_filter($rows,fn($r)=>$r['email']==='bob@example.test'))[0]];
 $batchInput=['units'=>array_map(fn($r)=>['id'=>$r['id'],'revision'=>$r['letter_revision']],$mixed),'return_address'=>'combined-address'];check(call_api('dispatch.php',$batchInput,$token,'POST')[0]===422,'cannot mix participants in parcel');
 $missingRow=array_values(array_filter($rows,fn($r)=>$r['id']===$missingUnit['id']))[0];$batchInput['units']=[['id'=>$missingRow['id'],'revision'=>$missingRow['letter_revision']]];check(call_api('dispatch.php',$batchInput,$token,'POST')[0]===409,'missing unit cannot be dispatched');
@@ -99,7 +105,7 @@ check(call_api($myBatchDetail,null,$memberToken)[0]===403,'unverified participan
 check(call_api('participant-receive.php',['owner'=>'root','token'=>$aliceReady[0]['public_token'],'confirmed'=>true],$aliceToken,'POST')[0]===422,'draft batch items cannot be signed');
 $mine=fixture_data('my-pool.php',null,$aliceToken);$mineSource=array_values(array_filter($mine['rows'],fn($r)=>$r['letter_id']===$sourceId))[0];
 fixture_data('my-pool.php',['owner'=>'root','letter_id'=>$sourceId,'revision'=>$mineSource['revision'],'return_address'=>'final-return-address'],$aliceToken,'PUT');
-$rows=fixture_data('dispatch.php',null,$token);$batchRow=array_values(array_filter($rows,fn($r)=>$r['batch_id']===$batch['id']))[0];check($batchRow['batch_address']==='final-return-address','participant address updates unsent parcel');
+$rows=fixture_data('dispatch.php?page_size=100',null,$token)['rows'];$batchRow=array_values(array_filter($rows,fn($r)=>$r['batch_id']===$batch['id']))[0];check($batchRow['batch_address']==='final-return-address','participant address updates unsent parcel');
 fixture_data('dispatch.php?id='.$batch['id'],['action'=>'send','revision'=>$batchRow['batch_revision'],'sent_date'=>date('Y-m-d'),'tracking_number'=>'LOCAL-TEST'],$token,'PUT');
 $mine=fixture_data('my-pool.php',null,$aliceToken);$mineSource=array_values(array_filter($mine['rows'],fn($r)=>$r['letter_id']===$sourceId))[0];check(!$mineSource['can_edit_address']&&!$mineSource['can_edit_quantity'],'all participant fields locked after return dispatch');
 check(call_api('my-pool.php',['owner'=>'root','letter_id'=>$sourceId,'revision'=>$mineSource['revision'],'return_address'=>'forbidden'],$aliceToken,'PUT')[0]===409,'server enforces return dispatch address lock');
@@ -156,7 +162,7 @@ check($mixedPool['letter']['returned_date']===date('Y-m-d')&&$mixedPool['managed
 check(call_api('unit-receive.php',['package'=>true,'token'=>$mixedSource['public_token'],'unit_ids'=>[$unit['id']],'confirmed'=>true],$token,'POST')[0]===422,'bulk receipt rejects foreign package unit atomically');
 check(call_api('unit-receive.php',['package'=>true,'token'=>$mixedSource['public_token'],'unit_ids'=>[$directUnit['id']],'confirmed'=>true],$token,'POST')[0]===422,'direct item excluded from package bulk receipt');
 $mixedPool=fixture_data('unit-receive.php',['package'=>true,'token'=>$mixedSource['public_token'],'unit_ids'=>array_column($enclosedUnits,'id'),'confirmed'=>true,'finish'=>true],$token,'POST');check($mixedPool['missing_count']===0&&$mixedPool['waiting_count']===0,'direct pieces not counted missing after package close');
-$dispatch=fixture_data('dispatch.php',null,$token);$directRow=array_values(array_filter($dispatch,fn($r)=>$r['id']===$directUnit['id']))[0];check(!$directRow['can_batch']&&$directRow['state']==='direct','direct item cannot enter redistribution');
+$dispatch=fixture_data('dispatch.php?page_size=100',null,$token)['rows'];$directRow=array_values(array_filter($dispatch,fn($r)=>$r['id']===$directUnit['id']))[0];check(!$directRow['can_batch']&&$directRow['state']==='direct','direct item cannot enter redistribution');
 $damaged=$enclosedUnits[0];fixture_data('unit-events.php',['unit_id'=>$damaged['id'],'stage'=>'origin','status'=>'damaged'],$token,'POST');
 $history=fixture_data('unit-events.php?unit_id='.$damaged['id'],null,$token);$damageEvent=$history['events'][0];
 fixture_data('unit-events.php',['unit_id'=>$damaged['id'],'event_id'=>$damageEvent['id'],'status'=>'resend'],$token,'PUT');
