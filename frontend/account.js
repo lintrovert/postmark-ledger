@@ -17,10 +17,22 @@ async function accountRequest(options = {}, retried = false, path = 'account') {
 
 Vue.createApp({
   mixins:[accountVerification,accountAudit],
-  data:()=>({loaded:false,addressBusy:false,retry:false,username:'',email:'',address:'',emailDraft:'',status:'正在读取',
+  data:()=>({requestedPage:location.hash.startsWith('#email')?'email':(new URLSearchParams(location.search).get('section') || 'profile'),loaded:false,addressBusy:false,retry:false,username:'',email:'',address:'',emailDraft:'',status:'正在读取',
     editable:false,credentialBusy:false,messages:{email:'',password:'',sessions:''},errors:{},
     siteUrl:null,siteUrlStatus:'',appearance:{},appearanceReady:false,appearanceBusy:false,appearanceStatus:'',
     sessions:[],sessionsOpen:false,sessionsBusy:false,sessionVersion:0,sessionStatus:''}),
+  computed:{
+    pages(){
+      const items=[{key:'profile',label:'账号与回邮地址'},{key:'email',label:'邮箱验证'},{key:'security',label:'登录安全'}];
+      if(this.siteUrl!==null)items.push({key:'tracking',label:'求戳信物流查询'});
+      items.push({key:'website',label:'网站与页脚'});
+      return items;
+    },
+    section(){
+      if(this.requestedPage==='tracking' && !this.appearanceReady)return 'tracking';
+      return this.pages.some(item=>item.key===this.requestedPage)?this.requestedPage:'profile';
+    }
+  },
   methods:{
     t:message=>QslI18n.t(message),
     formatTime(value,fallback='未记录'){

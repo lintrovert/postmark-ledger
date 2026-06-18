@@ -3,17 +3,21 @@
 <head><script src="/assets/appearance.js"></script>
 <script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>账号设置</title><link rel="stylesheet" href="/assets/styles.css">
+  <title>设置</title><link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/password-policy.js?v=20261113"></script>
   <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/account-verification.js" defer></script><script src="/assets/account-audit.js" defer></script><script src="/assets/tracking-settings.js" defer></script><script src="/assets/account.js" defer></script>
   <script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
 <link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
 <body>
-  <header class="app-header" data-heading="账号设置"></header>
+  <header class="app-header" data-heading="设置"></header>
   <main id="accountApp" v-cloak class="layout account-layout">
   <page-cover></page-cover>
+    <nav class="settings-submenu" aria-label="设置">
+      <a v-for="item in pages" :key="item.key" :href="'account?section='+item.key" :aria-current="section===item.key?'page':null">{{t(item.label)}}</a>
+    </nav>
+    <p class="inline-feedback" role="status" v-if="requestedPage==='tracking' && !appearanceReady && appearanceStatus">{{appearanceStatus}}</p>
 
-    <section class="settings-surface"><h2>账号与回邮地址</h2>
+    <section v-if="section==='profile'" class="settings-surface"><h2>账号与回邮地址</h2>
     <dl class="account-profile"><dt>账号</dt><dd id="accountUsername" v-text="username || '—'"></dd><dt>管理员邮箱</dt><dd id="accountEmail" v-text="email || t('未设置')"></dd></dl>
     <form id="accountForm" @submit.prevent="saveAddress" class="form">
       <fieldset id="accountFields" class="mail-fields" :disabled="addressBusy || !loaded">
@@ -25,12 +29,12 @@
     <button id="accountReload" @click="load" :hidden="!retry" class="text-button" type="button">重新读取</button>
     <p id="credentialAvailability" v-text="loaded && !editable ? t('当前为 Token 或本地开发模式，尚未安装可修改的管理员账号。') : ''" role="status"></p>
     </section>
-    <tracking-settings v-if="siteUrl!==null"></tracking-settings>
-    <section v-if="siteUrl!==null" class="account-settings-section"><h2>网站地址</h2>
+    <tracking-settings v-if="section==='tracking' && siteUrl!==null"></tracking-settings>
+    <section v-if="section==='website' && siteUrl!==null" class="account-settings-section"><h2>网站地址</h2>
       <form class="form" @submit.prevent="saveSiteUrl"><label>网站 URL<input v-model="siteUrl" type="url" required maxlength="255" aria-describedby="siteUrlHint"></label>
       <small id="siteUrlHint">邮箱验证和密码找回邮件中的链接使用此地址。</small><div class="form-actions"><button class="primary-button" :disabled="appearanceBusy">保存网站地址</button></div></form>
       <p v-if="siteUrlStatus" role="status">{{siteUrlStatus}}</p></section>
-    <section class="account-settings-section"><h2>页脚信息</h2>
+    <section v-if="section==='website'" class="account-settings-section"><h2>页脚信息</h2>
       <form id="appearanceForm" @submit.prevent="saveAppearance" class="form"><fieldset id="appearanceFields" class="mail-fields" :disabled="appearanceBusy || !appearanceReady">
         <label>版权声明<input id="copyrightText" v-model="appearance.copyright_text" maxlength="200"></label>
         <label>ICP备案号<input id="icpNumber" v-model="appearance.icp_number" maxlength="100"></label>
@@ -39,7 +43,7 @@
         <div class="form-actions"><button type="submit" class="primary-button">保存页脚信息</button></div>
       </fieldset></form><p id="appearanceStatus" v-text="appearanceStatus" role="status"></p>
     </section>
-    <section class="account-settings-section account-email-card">
+    <section v-if="section==='email'" class="account-settings-section account-email-card">
       <h2>管理员邮箱</h2>
       <div class="email-verification">
         <div class="email-identity">
@@ -68,7 +72,7 @@
       </details>
       <p v-show="messages.email" id="accountEmailStatus" :data-error="errors.email" v-text="messages.email" role="status"></p>
     </section>
-    <section class="account-settings-section">
+    <section v-if="section==='security'" class="account-settings-section">
       <h2>修改密码</h2>
       <form id="accountPasswordForm" @submit.prevent="updateCredentials('password',$event)" class="form">
         <fieldset id="accountPasswordFields" class="mail-fields" :disabled="!editable || credentialBusy">
@@ -80,7 +84,7 @@
       </form>
       <p id="accountPasswordStatus" :data-error="errors.password" v-text="messages.password" role="status" aria-live="polite"></p>
     </section>
-    <section class="account-settings-section">
+    <section v-if="section==='security'" class="account-settings-section">
       <h2>登录安全</h2>
       <form id="accountSessionsForm" @submit.prevent="updateCredentials($event.submitter?.dataset.sessionId?'revoke_session':'revoke_others',$event)" class="form">
         <fieldset id="accountSessionsFields" class="mail-fields" :disabled="!editable || credentialBusy">
@@ -97,7 +101,7 @@
       </form>
       <p id="accountSessionsStatus" :data-error="errors.sessions" v-text="messages.sessions" role="status" aria-live="polite"></p>
     </section>
-    <section class="account-settings-section"><details id="securityEventsDetails" @toggle="$event.target.open && loadAudit(true)"><summary>账号安全记录</summary>
+    <section v-if="section==='security'" class="account-settings-section"><details id="securityEventsDetails" @toggle="$event.target.open && loadAudit(true)"><summary>账号安全记录</summary>
       <button id="securityEventsRefresh" @click="loadAudit(true)" :disabled="auditBusy" class="text-button" type="button">刷新记录</button>
       <p id="securityEventsStatus" v-text="auditStatus" role="status" aria-live="polite"></p>
       <div id="securityEventsList"><div v-for="(event,index) in auditEvents" :key="event.id || index" class="account-session-row"><span>{{eventLabel(event)}}</span><time :datetime="event.created_at">{{formatTime(event.created_at,'时间未知')}}</time></div></div>

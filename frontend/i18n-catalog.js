@@ -1,5 +1,7 @@
 // Missing translations fall back to the Chinese source text.
 window.QSL_TRANSLATIONS = Object.fromEntries([
+["网站与页脚", "Website and footer", "サイトとフッター", "Site et pied de page", "Сайт и нижний колонтитул"],
+["设置", "Settings", "設定", "Paramètres", "Настройки"],
 ["在途","In transit","輸送中","En transit","В пути"],
 ["揽收","Collected","引受","Pris en charge","Принято перевозчиком"],
 ["疑难","Delivery issue","配送上の問題","Incident","Проблема доставки"],
