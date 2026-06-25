@@ -156,7 +156,7 @@ window.PostmarkRecordFields = {
       },
       template: `<fieldset v-for="group in groups" :key="group.title" class="editor-group">
         <legend>{{group.title}}</legend><div class="pm-fields">
-          <component v-if="officeBook && !postcard && group === groups[0]" :is="officeBook" :key="'book'+lookupVersion" @choose="chooseSavedOffice"></component>
+          <component v-if="officeBook && !postcard && group === groups[0]" :is="officeBook" :international="scope==='international'" :key="'book'+lookupVersion" @choose="chooseSavedOffice"></component>
           <label v-if="!postcard && group === groups[0]"><span>寄递范围</span>
             <select name="destination_scope" :value="scope" @change="changeScope($event.target.value)">
               <option v-if="editing" value="existing">沿用原资料</option><option value="domestic">国内</option><option value="international">国际</option>
