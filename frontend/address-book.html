@@ -9,7 +9,7 @@
 <div class="catalog-heading"><h2>{{t('查找网点')}}</h2><span>{{t('已收录 {0} 个',[count])}}</span></div>
 <downloaded-areas :scope="scope" :revision="coverageRevision" @choose="chooseScope">
 </downloaded-areas>
-<form class="catalog-search" @submit.prevent="search(1)"><label><span class="catalog-sr">{{t('查找网点')}}</span><input type="search" v-model="term" maxlength="200" :placeholder="t('输入地区、网点名称、路名或邮编')"></label><button type="submit">搜索</button></form>
+<form class="catalog-search" @submit.prevent="search(1)"><label><span class="catalog-sr">{{t('查找网点')}}</span><input type="search" v-model="term" maxlength="200" :placeholder="t('输入地区、网点名称、路名或邮编')"></label></form>
 <p role="status" class="catalog-feedback">{{t(searchNote) || (matched ? t('找到 {0} 个网点',[matched]) : '')}}</p>
 <ul v-if="rows.length" class="catalog-list"><li v-for="row in rows" :key="row.id">
 <div class="office-entry"><strong>{{row.name}}</strong><small v-if="row.edited">{{t('已人工修订')}}</small><p>{{row.address || row.region}}</p></div>
