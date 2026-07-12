@@ -623,3 +623,4 @@ body .platform-audit.settings-surface { border:1px solid var(--line); }
 #accountApp .tracking-toggle { display:flex; flex-direction:row; align-items:center; gap:.65rem; }
 #accountApp .form-actions { flex-wrap:wrap; align-items:center; gap:.75rem; }
 #accountApp .form-actions .inline-feedback { margin:0; }
+.demo-view :is(#newLetter,#saveLetter,#deleteLetter,#imageForm,#recordImages button) { display:none; }

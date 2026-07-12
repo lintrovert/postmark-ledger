@@ -89,6 +89,10 @@
       const theme = ref(document.documentElement.dataset.theme);
       const syncTheme = event => { theme.value = event.detail; };
       const accountLogin = ref(false), loggingOut = ref(false), logoutError = ref('');
+      const demo = ref(false);
+      const navigation = Vue.computed(() => demo.value
+        ? groups.map(group => group.filter(([route]) => ['letters','postcards','received','address-book','dispatch','shipments'].includes(route))).filter(group => group.length)
+        : groups);
       const expanded = ref(false), navToggle = ref(null);
       const desktop = matchMedia('(min-width: 1101px)');
       const translate = source => { return QslI18n.t(source); };
@@ -124,6 +128,8 @@
         if (!response.ok) return;
         const {data} = await response.json();
         window.QSL_FEATURES = data;
+        demo.value = data.read_only_demo === true;
+        document.body.classList.toggle('demo-view',demo.value);
         name.value = data.site_name || name.value;
         accountLogin.value = !!data.account_login;
         window.QslAppearance?.render(data.footer);
@@ -154,13 +160,14 @@
         desktop.removeEventListener('change', resize);
       });
       return {name, language, theme, toggleTheme:QslAppearance.toggle, accountLogin, loggingOut, logoutError, logout, expanded, navToggle, publicPage, page,
-        hasCover: groups.some(group => group.some(([route]) => route === page)), heading: header.dataset.heading, groups, translate, activePage: page === 'recover' ? 'letters' : page};
+        hasCover: groups.some(group => group.some(([route]) => route === page)), heading: header.dataset.heading, groups:navigation, demo, translate, activePage: page === 'recover' ? 'letters' : page};
     },
     template: `
       <button v-if="!publicPage" ref="navToggle" type="button" id="navigationToggle" class="icon-button navigation-toggle" aria-controls="siteNavigation" :aria-expanded="expanded" :aria-label="translate('主导航')" :title="translate('主导航')" @click="expanded = !expanded">
         <img :src="'/assets/vendor/lucide/navigation/'+(expanded?'X':'Menu')+'.svg'" alt="" width="20" height="20"></button>
       <div :class="{'login-brand': !heading}"><Brand class="site-home-link" :name="name" :title-text="translate('返回主页')" /><h1 v-if="heading && !hasCover">{{translate(heading)}}</h1></div>
       <nav class="header-actions"><a v-if="page === 'register'" href="login">{{translate('登录')}}</a>
+        <span v-if="demo">只读演示</span>
         <button v-if="!publicPage && accountLogin" type="button" class="text-button logout-button" :title="logoutError || translate('退出登录')" :disabled="loggingOut" @click="logout"><img class="logout-icon" src="/assets/vendor/lucide/navigation/LogOut.svg" width="18" height="18" alt=""><span class="logout-label">{{logoutError || translate('退出登录')}}</span></button></nav>
       <div class="site-tools">
         <div class="theme-picker"><button id="themeToggle" class="icon-button theme-choice" type="button" :data-current-theme="theme"

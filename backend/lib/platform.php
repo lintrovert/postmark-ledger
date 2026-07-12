@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/platform-audit.php';
 
 require_once __DIR__.'/member-storage.php';
+require_once __DIR__.'/demo-access.php';
 function platform_db(): PDO {
     static $pdo;
     if ($pdo) return $pdo;
@@ -95,6 +96,9 @@ function platform_context(): void {
     if (!$user || $user['status']!=='active' || !$user['database_name']) json_response(['error'=>'账号尚未启用或已停用。'],403);
     if (!member_storage_matches($user['id'],$user['database_name'])) throw new RuntimeException('Invalid tenant schema');
     $GLOBALS['platform_tenant']=$user;
+    if (postmark_demo_user($user) && !postmark_demo_allows($endpoint,$_SERVER['REQUEST_METHOD']??'GET')) {
+        json_response(['error'=>'演示账号仅可浏览演示数据。'],403);
+    }
     $features=['letters.php'=>'cards','letter-public.php'=>'cards','letter-receive.php'=>'cards','letter-images.php'=>'gallery','letter-mail.php'=>'notifications','letter-mail-settings.php'=>'notifications','settings.php'=>'address','mail-test.php'=>'notifications'];
     $permissions=platform_permissions($user);
     if (isset($features[$endpoint]) && !$permissions[$features[$endpoint]]) json_response(['error'=>'系统管理员已关闭此账号的该项功能。'],403);
@@ -135,7 +139,7 @@ function platform_provision(string $id, string $actor = 'root'): void {
 function platform_registration(array $input, bool $admin = false): array {
     $username=$input['username']??null;$password=$input['password']??null;$email=$input['email']??'';$invite=$input['invite']??'';
     if (!is_string($username)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{2,63}$/D',$username)) throw new InvalidArgumentException('账号须为 3–64 位字母、数字、点、下划线或短横线。');
-    if (strcasecmp($username,$GLOBALS['platform_root_config']['app']['admin_username']??'admin')===0) throw new InvalidArgumentException('账号不可用。');
+    if (postmark_demo_user(['username'=>$username]) || strcasecmp($username,$GLOBALS['platform_root_config']['app']['admin_username']??'admin')===0) throw new InvalidArgumentException('账号不可用。');
     if (!qsl_password_valid($password)) throw new InvalidArgumentException(QSL_PASSWORD_RULE);
     if (!is_string($email)||strlen($email)>254||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))) throw new InvalidArgumentException('邮箱格式不正确。');
     if (!is_string($invite)||strlen($invite)>128) throw new InvalidArgumentException('邀请码格式不正确。');
