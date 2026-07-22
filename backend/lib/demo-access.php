@@ -1,7 +1,27 @@
 <?php
 declare(strict_types=1);
 
-const POSTMARK_DEMO_DIRECTORY = __DIR__.'/../data/demo-offices.sqlite';
+const POSTMARK_DEMO_DIRECTORY = __DIR__.'/../data/demo-offices-synthetic.sqlite';
+
+function postmark_demo_areas(): array {
+    static $areas;
+    if ($areas!==null) return $areas;
+    $areas=[];
+    foreach (['甲','乙','丙','丁'] as $p=>$province) {
+        $prefix=(string)(95+$p);
+        $cities=[];
+        foreach (['一','二','三','四'] as $c=>$city) {
+            $cityPrefix=$prefix.sprintf('%02d',$c+1);
+            $districts=[];
+            foreach (['一','二','三','四'] as $d=>$district) {
+                $districts[$cityPrefix.sprintf('%02d',$d+1)]='模拟第'.$district.'区';
+            }
+            $cities[$cityPrefix.'00']=['name'=>'演示第'.$city.'市','districts'=>$districts];
+        }
+        $areas[$prefix.'0000']=['name'=>'演示'.$province.'省','cities'=>$cities];
+    }
+    return $areas;
+}
 
 function postmark_demo_user(?array $user): bool {
     return strcasecmp((string)($user['username'] ?? ''), 'demo') === 0;

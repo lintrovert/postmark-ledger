@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') exit(1);
 require __DIR__.'/../lib/bootstrap.php';
 require_once __DIR__.'/../lib/postmark-spb.php';
 
-// The published reference directory excludes local edits, source payloads, job state and logs.
+// Only the aggregate count crosses from the official directory into the demo.
 function demo_build_directory(): int {
     spb_install_directory();
     $tmp=tempnam(dirname(POSTMARK_DEMO_DIRECTORY),'demo-catalog-');
@@ -13,14 +13,24 @@ function demo_build_directory(): int {
         $db=new PDO('sqlite:'.$tmp,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
         $db->exec('CREATE TABLE offices(id TEXT PRIMARY KEY,name TEXT NOT NULL,region TEXT NOT NULL,address TEXT NOT NULL,postal_code TEXT NOT NULL)');
         $src=new PDO('sqlite:'.SPB_DATABASE,null,null,[PDO::SQLITE_ATTR_OPEN_FLAGS=>PDO::SQLITE_OPEN_READONLY]);
-        $rows=$src->query('SELECT name,region,address,postal_code FROM offices ORDER BY region,name,id');
+        $count=(int)$src->query('SELECT COUNT(*) FROM offices')->fetchColumn();
+        $districts=[];
+        foreach (postmark_demo_areas() as $province) {
+            foreach ($province['cities'] as $city) {
+                foreach ($city['districts'] as $district) {
+                    $districts[]=[$province['name'].$city['name'].$district,sprintf('99%04d',count($districts)+1)];
+                }
+            }
+        }
         $insert=$db->prepare('INSERT INTO offices VALUES(?,?,?,?,?)');
         $db->beginTransaction();
-        $count=0;
-        while ($row=$rows->fetch(PDO::FETCH_NUM)) {
-            // Occasionally a phone or email appears inside the supplied street text.
-            foreach ([0,2] as $key) $row[$key]=preg_replace('~[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?86[- ]?)?(?:1[3-9]\d{9}|0\d{2,3}[- ]?\d{7,8})~iu','***',$row[$key]);
-            $insert->execute(array_merge(['demo-'.(++$count)],$row));
+        $streets=['样例路','模拟街','展示大道','练习巷'];
+        for ($i=0;$i<$count;$i++) {
+            [$region,$postal]=$districts[$i%count($districts)];
+            $number=intdiv($i,count($districts))+1;
+            $street=$streets[($number-1)%count($streets)];
+            $insert->execute([bin2hex(random_bytes(16)),'演示'.$street.'第'.$number.'邮政所',
+                $region,$region.$street.$number.'号',$postal]);
         }
         $db->commit();
         spb_schema($db);
@@ -33,7 +43,7 @@ function demo_build_directory(): int {
 }
 
 if (($argv[1]??'')==='--refresh-directory') {
-    echo 'Public reference offices: ',demo_build_directory(),PHP_EOL;
+    echo 'Synthetic demo offices: ',demo_build_directory(),PHP_EOL;
     exit;
 }
 if (($argv[1]??'')!=='--create') exit("Use --create with the demo password on stdin, or --refresh-directory.\n");
@@ -88,4 +98,4 @@ try {
     if ($pdo->inTransaction()) $pdo->rollBack();
     throw $error;
 }
-echo "Created isolated read-only demo; reference offices: $count\n";
+echo "Created isolated read-only demo; synthetic offices: $count\n";
