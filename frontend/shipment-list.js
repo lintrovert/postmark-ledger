@@ -146,7 +146,7 @@ window.PostmarkShipmentList = {
           const selected=this.exportScope==='selected'; this.busy=true;
           try {
             let count;
-            if (special){const rows=this.matching.filter(c=>!selected || this.selected.has(c.id)); QslShipmentExport.download(rows); count=rows.length;}
+            if (special){const data=await request('shipments.php?export=1');const visible=new Set(this.matching.map(c=>c.id));const rows=data.cards.filter(c=>visible.has(c.id)&&(!selected||this.selected.has(c.id)));QslShipmentExport.download(rows); count=rows.length;}
             else {
               const query=selected?new URLSearchParams({view:'export',ids:[...this.selected].join(',')}):this.params({view:'export'});
               const data=await request('letters?'+query,false,{download:true});

@@ -95,5 +95,11 @@
   try{await api('letter-images?letter_id='+current.id,{method:'POST',body:data});$('imageForm').reset();await loadImages();}
   catch(error){$('imageStatus').textContent=error.message;}finally{busy=false;$('uploadImage').disabled=false;}
  };
- load().then(async()=>{const value=new URLSearchParams(location.search).get('letter');if(!value)return;try{if(!/^[1-9][0-9]*$/.test(value))throw Error('记录编号无效。');const row=await api('letters?id='+value);if(row.record_kind!==kind)throw Error('此记录属于另一种寄信类型，请打开对应管理页面。');if(!dialog.open)open(row);}catch(e){message(e.message);}});
+ load().then(async()=>{const params=new URLSearchParams(location.search),preset=params.get('preset');
+   if(kind==='postmark' && /^\d+$/.test(preset||'')){
+     try{const r=await api('workdesk?view=preset&id='+preset);if(!r)throw Error('收藏已移除');if(dirty||dialog.open)return;
+       open(null);fields.applyPreset(r);
+     }catch(e){message(e.message);}return;
+   }
+   const value=params.get('letter');if(!value)return;try{if(!/^[1-9][0-9]*$/.test(value))throw Error('记录编号无效。');const row=await api('letters?id='+value);if(row.record_kind!==kind)throw Error('此记录属于另一种寄信类型，请打开对应管理页面。');if(!dialog.open)open(row);}catch(e){message(e.message);}});
 })();

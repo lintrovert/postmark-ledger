@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{t('寄送工作台')}}</title>
+<script src="/assets/appearance.js"></script><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script defer src="/assets/vendor/vue/vue.global.prod.js"></script><script defer src="/assets/site.js"></script><script defer src="/assets/postmark-ui.js"></script><script defer src="/assets/workdesk.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css"></head><body>
+<header class="app-header" data-heading="寄送工作台"></header><main id="workdesk" class="workflow-layout pm-layout" v-cloak>
+<page-cover></page-cover><nav class="settings-submenu"><a v-for="tab in tabs" :href="'workdesk?view='+tab[0]" :aria-current="view===tab[0]?'page':null">{{t(tab[1])}}</a></nav>
+<section class="work-panel">
+<h2>{{t(title)}}</h2>
+<form v-if="view==='tasks'" class="pm-toolbar" @submit.prevent="load(1)"><label>{{t('待办类型')}}<select v-model="kind" @change="load(1)"><option v-for="k in kinds" :value="k[0]">{{t(k[1])}}</option></select></label><label v-if="kind==='late'">{{t('自寄出已满（天）')}}<input type="number" min="1" max="3650" v-model.number="days" required @change="load(1)"></label></form>
+<form v-if="writable && view==='replacements'" class="pm-toolbar" @submit.prevent="link"><label>{{t('原件编码')}}<input v-model.trim="original" required maxlength="200"></label><label>{{t('补件编码')}}<input v-model.trim="replacement" required maxlength="200"></label><button :disabled="busy">{{t('关联补件')}}</button></form>
+<form v-if="view==='history'" class="pm-toolbar" @submit.prevent="load(1)"><label>{{t('邮局名称')}}<input required v-model.trim="office.name"></label><label>{{t('收件地址')}}<input required v-model.trim="office.address"></label><button>{{t('查询')}}</button></form>
+<form v-if="writable && view==='presets'" class="form" @submit.prevent="save"><fieldset class="pm-fields"><label v-for="[k,label,max] in fields">{{t(label)}}<input v-model.trim="office[k]" :maxlength="max" :required="k==='name'||k==='address'"></label></fieldset><div class="form-actions"><button :disabled="busy" class="primary-button">{{t('保存收藏')}}</button><button type="button" @click="clear">{{t('清空')}}</button></div></form>
+<div role="status" class="inline-feedback" v-if="message">{{t(message)}}</div>
+<ul class="catalog-list"><li v-for="r in rows" :key="r.id||r.original||r.label">
+<div class="office-entry"><strong>{{r.label||r.name||r.original||r.seed_name}}</strong><p>{{r.detail||r.address||r.replacement||r.seed_address}}</p>
+<small v-if="view==='tasks' && kind==='late'">{{r.days}} {{t('天')}}</small>
+<small v-if="view==='history'">{{r.sent_date||'—'}} → {{r.returned_date||'—'}} · {{r.days??'—'}} 天 · {{r.images}} 张图片</small>
+<small v-if="view==='replacements'">{{r.display_name||t('自留')}} · {{r.batch_no||t('尚未装包')}} · {{r.sent_date||t('尚未寄出')}} · {{r.delivered_date||t('尚未签收')}}</small>
+</div>
+<div class="office-actions"><a v-if="r.letter_id" :href="'letters?letter='+r.letter_id">{{t('查看信件')}}</a><a v-if="r.batch_token" :href="'dispatch?batch='+r.batch_token">{{t('查看批次')}}</a>
+<template v-if="view==='presets'"><a v-if="writable" :href="'letters?preset='+r.id">{{t('用于新信')}}</a><a :href="'workdesk?view=history&preset='+r.id">{{t('寄送记录')}}</a><a v-if="r.longitude!=null && r.latitude!=null" :href="mapUrl(r)" target="_blank" rel="noopener noreferrer">{{t('查看地图')}}</a><button v-if="writable" @click="office={...r}">{{t('编辑')}}</button><button v-if="writable" @click="remove(r)" :disabled="busy">{{t('取消收藏')}}</button></template>
+</div></li></ul>
+<p v-if="!loading&&!rows.length&&!message">{{t('没有符合条件的记录。')}}</p>
+<nav class="catalog-pager" v-if="page>1||more"><button :disabled="page===1||loading" @click="load(page-1)">{{t('上一页')}}</button><span>{{page}}</span><button :disabled="!more||loading" @click="load(page+1)">{{t('下一页')}}</button></nav>
+</section></main></body></html>

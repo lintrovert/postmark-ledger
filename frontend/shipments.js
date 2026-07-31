@@ -15,7 +15,7 @@
   function node(tag, value, className = '') { const el = document.createElement(tag); el.textContent = value; el.className = className; return el; }
   async function request(path, retried = false, options = {}) {
     {
-      if(path.startsWith('shipments.php')){const query=new URLSearchParams(location.search),units=query.get('units'),batch=query.get('batch');path=batch?'return-print?batch_id='+encodeURIComponent(batch):units?'letter-units-print?letter_id='+encodeURIComponent(units):'letters?view=print';}
+      if(path.startsWith('shipments.php')){const query=new URLSearchParams(location.search),units=query.get('units'),batch=query.get('batch');const exporting=path.endsWith('?export=1');path=batch?'return-print?batch_id='+encodeURIComponent(batch):units?'letter-units-print?letter_id='+encodeURIComponent(units):'letters?view=print';if(exporting)path+='&export=1';}
       if(path.startsWith('notifications.php')){path=path.replace('notifications.php','letter-mail').replace('card_ids=','letter_ids=');if(options.body){const body=JSON.parse(options.body);if(body.card_id!==undefined){body.letter_id=body.card_id;delete body.card_id;}if(body.card_ids){body.letter_ids=body.card_ids;delete body.card_ids;}options={...options,body:JSON.stringify(body)};}}
     }
     const {download=false,...fetchOptions}=options;

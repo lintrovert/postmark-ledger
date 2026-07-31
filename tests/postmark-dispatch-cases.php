@@ -5,7 +5,7 @@ $dispatchPeople=[bin2hex(random_bytes(16)),bin2hex(random_bytes(16))];$dispatchL
 foreach($dispatchPeople as $n=>$person)$pdo->prepare('INSERT INTO postmark_pool_identities(id,email) VALUES(?,?)')->execute([$person,'dispatch-page-'.$n.'@example.test']);
 foreach([32,30,101] as $group=>$quantity){
     $person=$dispatchPeople[$group===2?1:0];
-    $pdo->prepare("INSERT INTO postmark_letters(letter_no,record_kind,institution_name,address,public_token,sent_date,returned_date) VALUES(?,'postmark','分页测试邮局','测试地址',?,'2000-01-01','2000-01-02')")->execute(['DISPATCH-PAGE-'.$group,bin2hex(random_bytes(16))]);$letterId=(int)$pdo->lastInsertId();$dispatchLetters[]=$letterId;
+    $pdo->prepare("INSERT INTO postmark_letters(letter_no,record_kind,institution_name,address,return_address,notes,visitor_message,public_token,sent_date,returned_date) VALUES(?,'postmark','分页测试邮局','测试地址','','','',?,'2000-01-01','2000-01-02')")->execute(['DISPATCH-PAGE-'.$group,bin2hex(random_bytes(16))]);$letterId=(int)$pdo->lastInsertId();$dispatchLetters[]=$letterId;
     $pdo->prepare('INSERT INTO postmark_pool_plans(letter_id,inventory_closed) VALUES(?,1)')->execute([$letterId]);
     $pdo->prepare("INSERT INTO postmark_pool_items(letter_id,name,stamp_name,quantity) VALUES(?,'戳卡','分页戳',?)")->execute([$letterId,$quantity]);$itemId=(int)$pdo->lastInsertId();
     $pdo->prepare('INSERT INTO postmark_pool_members(letter_id,participant_id,email,display_name,return_address) VALUES(?,?,?,?,?)')->execute([$letterId,$person,'dispatch-page-'.($group===2?1:0).'@example.test','分页参与人','分页回信地址']);$poolMember=(int)$pdo->lastInsertId();

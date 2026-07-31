@@ -78,7 +78,7 @@ function pool_save_contents(PDO $pdo,int $id,array $input,array $old,string $cod
         $name=pool_segment($item['name']??null,'载体类型');$stamp=pool_text($item['stamp_name']??$old['letter']['requested_postmark'],160,'戳名');$number=pool_segment($item['stamp_number']??'','戳号',false);$mode=$item['mailing_mode']??'enclosed';if(!in_array($mode,['enclosed','direct'],true)||($mode==='direct'&&!preg_match('/明信片|信封/u',$name)))throw new InvalidArgumentException('只有明信片或信封载体可设为实寄。');$quantity=pool_quantity($item['quantity']??null);$total+=$quantity;
         $key=$stamp.'|'.$number.'|'.$name.'|'.$mode;if(isset($keys[$key]))throw new InvalidArgumentException('同一邮戳和载体不能重复添加。');$keys[$key]=true;$stampNames[$stamp]=$number;
         $itemId=$item['id']??0;if(!is_int($itemId)||($itemId&&!isset($oldItems[$itemId])))throw new InvalidArgumentException('载体编号无效。');
-        if($itemId){$previous=$oldItems[$itemId];if($previous['name']!==$name||$previous['stamp_name']!==$stamp||$previous['stamp_number']!==$number||$previous['mailing_mode']!==$mode)throw new PostmarkConflict('已生成的编码字段不可改名；请删除未寄出的该行后重新添加。');unset($oldItems[$itemId]);}
+        if($itemId){$previous=$oldItems[$itemId];if($quantity<(int)$previous['quantity'] && !postmark_permissions()['remove_records'])throw new InvalidArgumentException('没有删除逐件记录的权限。');if($previous['name']!==$name||$previous['stamp_name']!==$stamp||$previous['stamp_number']!==$number||$previous['mailing_mode']!==$mode)throw new PostmarkConflict('已生成的编码字段不可改名；请删除未寄出的该行后重新添加。');unset($oldItems[$itemId]);}
         $clean[]=['id'=>$itemId,'name'=>$name,'stamp_name'=>$stamp,'stamp_number'=>$number,'mailing_mode'=>$mode,'quantity'=>$quantity];
     }
     if($total>1000)throw new InvalidArgumentException('每封求戳信最多 1000 件。');
@@ -93,6 +93,7 @@ function pool_save_contents(PDO $pdo,int $id,array $input,array $old,string $cod
         if(!array_sum($allocation))throw new InvalidArgumentException('每位参与人至少需要一件。');$cleanMembers[]=['mail_language'=>postmark_mail_language($member['mail_language']??$existingLanguages[$email]??'zh'),'email'=>$email,'name'=>$name,'address'=>$address,'quantities'=>$allocation];
     }
     foreach($totals as $i=>$n)if($n>$clean[$i]['quantity'])throw new InvalidArgumentException('“'.$clean[$i]['name'].'”分配超过总数量。');
+    if($oldItems && !postmark_permissions()['remove_records'])throw new InvalidArgumentException('没有删除明细的权限。');
     foreach($oldItems as $item)$pdo->prepare('DELETE FROM postmark_pool_items WHERE id=?')->execute([$item['id']]);
     $pdo->prepare('DELETE FROM postmark_pool_members WHERE letter_id=?')->execute([$id]);
     $itemUnits=[];

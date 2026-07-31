@@ -33,6 +33,9 @@ try{
         pool_forget_shares($pdo,(int)$id);$pdo->prepare('DELETE FROM postmark_letters WHERE id=?')->execute([$id]);$pdo->commit();json_response(['data'=>['deleted'=>true]]);
     }
     $data=postmark_input($input, $old ?? null);
+    foreach (['sent_date'=>'send_parcels','returned_date'=>'receive_units','delivered_date'=>'receive_units'] as $field=>$permission) {
+        if (($data[$field]??null)!==($old[$field]??null) && !postmark_permissions()[$permission]) { $pdo->rollBack();json_response(['error'=>'没有登记此日期的权限。'],403); }
+    }
     if($method==='PUT'&&$data['record_kind']!==$old['record_kind'])throw new InvalidArgumentException('已有记录类型不可改变，以免二维码用途变化。');
     if($method==='PUT'&&$old['record_kind']==='postmark'){
         $details=pool_read($pdo,(int)$id);

@@ -35,7 +35,9 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
           case 'site':data={site_name:'求戳信管理系统',account_login:true};break;
           case 'account':if(body)Object.assign(account,body);data=account;break;
           case 'account-security':if(body.action==='email')account.email=body.email;data={email:account.email,revoked_sessions:1};break;
-          case 'appearance':data=body || {};break;
+          case 'tracking-settings':data=body || {provider:'',auto_enabled:false,participant_refresh:false,plain_prefixes:'7000,7120',interval_minutes:360};break;
+          case 'appearance':data=body || {site_url:base};break;
+          case 'password-reset':data=body.action==='confirm'?{reauthenticate:true}:{message:'请查收邮件'};break;
           case 'email-verification':if(body?.action==='confirm')account.email_verification={verified:true,pending:false,can_send:false};data=account.email_verification;break;
           case 'account-sessions':data={sessions:[{id:'other',current:false,user_agent:'浏览器',expires_at:'2030-01-01'}]};break;
           case 'security-events':data={events:[{event:'login_success',created_at:'2026-01-01'}],next_cursor:null};break;
@@ -55,18 +57,31 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
       });
       const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),page.url()+' '+width);
       await page.goto(base+'/account'); await page.getByText('示例',{exact:true}).waitFor();
+      await page.locator('.settings-submenu a[href$="=tracking"]').click();
+      await page.getByRole('button',{name:'保存物流设置'}).waitFor();
+      for(const [lang,label] of [['en','Save tracking settings'],['ja','追跡設定を保存'],['fr','Enregistrer les paramètres de suivi'],['ru','Сохранить настройки отслеживания'],['zh','保存物流设置']]){
+        await page.evaluate(code=>QslI18n.setLanguage(code),lang);
+        await page.getByRole('button',{name:label,exact:true}).waitFor();
+      }
+      await page.locator('.settings-submenu a[href$="=website"]').click();
+      await page.getByLabel('网站 URL').fill('https://mail.example.test');await page.getByRole('button',{name:'保存网站地址'}).click();
+      await page.getByText('网站 URL 已保存').waitFor();
+      await page.locator('.settings-submenu a[href$="=profile"]').click();
       await page.locator('#returnAddressInput').fill('新的回邮地址'); await page.locator('#accountForm button').click();
       await page.getByText('回邮地址已保存').waitFor();assert.equal(account.return_address,'新的回邮地址');
-      assert(await page.locator('.email-address').isVisible());
+      await page.locator('.settings-submenu a[href$="=email"]').click();
+      await page.locator('.email-address').waitFor();
       assert(await page.locator('#emailVerificationSend').isVisible());
       assert(await page.locator('#adminEmailInput').isHidden());
       await page.locator('.email-editor summary').click();
       await page.locator('#adminEmailInput').fill('updated@example.test');
       await page.locator('#emailCurrentPassword').fill(fixturePassword('current-account'));await page.locator('#accountEmailForm button').click();
       await page.getByText('管理员邮箱已更新').waitFor();assert.equal(await page.locator('#emailCurrentPassword').inputValue(),'');
-      await page.locator('#emailVerificationCode').fill('sample');await page.locator('#emailVerificationConfirm').click();
-      await page.getByText('邮箱验证成功。').waitFor();assert(await page.locator('#emailVerificationForm').isHidden());
-      await page.locator('#sessionDetails summary').click();await page.getByText('其他登录',{exact:true}).waitFor();
+      await page.locator('#emailVerificationSend').click();await page.getByText(/请查收验证邮件/).waitFor();
+      assert.equal(await page.locator('#emailVerificationCode').count(),0);
+      account.email_verification={verified:true,pending:false,can_send:false};
+      await page.locator('#emailVerificationRefresh').click();await page.getByText('邮箱已验证',{exact:true}).waitFor();
+      await page.locator('.settings-submenu a[href$="=security"]').click();await page.locator('#sessionDetails summary').click();await page.getByText('其他登录',{exact:true}).waitFor();
       await page.locator('#sessionsCurrentPassword').fill(fixturePassword('current-account'));await page.getByRole('button',{name:'退出此登录'}).click();
       await page.locator('#accountSessionsStatus').getByText(/已退出 1/).waitFor();
       await page.locator('#securityEventsDetails summary').click();await page.getByText('登录成功',{exact:true}).waitFor();
@@ -96,6 +111,18 @@ const installPreview = execFileSync(process.env.QSL_PHP || 'D:/xampp/php/php.exe
       await page.locator('#pool_returnTemplateTab').press('ArrowRight');await page.waitForFunction(()=>document.activeElement.id==='postcardTemplateTab');
       assert.equal(await page.locator('#notificationMailTest').isDisabled(),true);await noOverflow();
 
+      let sent=writes.length;
+      await page.goto(base+'/verify-email#token='+'a'.repeat(64));
+      await page.locator('.login-content[data-v-app]').waitFor();
+      assert.equal(writes.length,sent);assert(!page.url().includes('#'));
+      await page.getByRole('button',{name:'确认验证邮箱'}).click();await page.getByText('邮箱已验证，可以返回账号设置。').waitFor();
+      assert.equal(writes.at(-1).body.token.length,64);
+      await page.goto(base+'/password-reset#token='+'B'.repeat(32)+'&account=fixture');
+      await page.locator('#recoveryPassword').fill(fixturePassword('reset-account'));
+      assert.equal(await page.locator('#recoveryCode').count(),0);assert(!page.url().includes('#'));
+      await page.locator('#recoveryPasswordConfirm').fill(fixturePassword('reset-account'));await page.locator('#recoverySubmit').click();
+      await page.getByText(/密码已重置，所有旧会话/).waitFor();
+      assert.equal(writes.at(-1).body.identifier,'fixture');
       assert.equal((await page.goto(base+'/install')).status(),403);
       await page.getByText('安装入口已锁定').waitFor();assert.equal(await page.locator('form').count(),0);
       await page.route(base+'/install',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:installPreview}));

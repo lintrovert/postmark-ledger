@@ -1,7 +1,7 @@
 <?php
 // Uses only the smoke runner's disposable local database.
 $pdo->exec('USE `'.$name.'`');$printIds=[];$printTokens=[];
-$insert=$pdo->prepare("INSERT INTO postmark_letters(letter_no,record_kind,institution_name,address,public_token,sent_date,returned_date,delivered_date,created_at,notes) VALUES(?,?,?,?,?,?,?,?,'2001-01-01 00:00:00',?)");
+$insert=$pdo->prepare("INSERT INTO postmark_letters(letter_no,record_kind,institution_name,address,public_token,sent_date,returned_date,delivered_date,created_at,notes,return_address,visitor_message) VALUES(?,?,?,?,?,?,?,?,'2001-01-01 00:00:00',?,'','')");
 for($i=1;$i<=105;$i++){
     $printTokens[$i]=bin2hex(random_bytes(16));
     $insert->execute(['PRINTCASE-'.$i,$i>=76&&$i<=100?'postcard':'postmark',$i===1?'百分比%和下划线_':'打印收件人 '.$i,'打印测试地址',$printTokens[$i],$i<=25?null:'2001-03-01',$i>=51&&$i<=75?'2001-03-02':null,$i>=76&&$i<=100?'2001-03-02':null,$i===1?" \t=HYPERLINK(\"test\")\r\n第二行":'']);

@@ -4,7 +4,7 @@ const base='http://127.0.0.1:8090';let checks=0;
 function request(url,method='GET'){return new Promise((resolve,reject)=>{const r=http.request(base,{path:url,method},res=>{let body='';res.setEncoding('utf8');res.on('data',c=>body+=c);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body}));});r.on('error',reject);r.end();});}
 (async()=>{
  const home=await request('/');assert.equal(home.status,302);assert.equal(home.headers.location,'/letters');checks++;
- const pages=['letters','postcards','shipments','received','address-book','account','notifications','platform','dispatch','my-pool','parcel','return-parcel','confirm','recover','login','register','password-reset'];
+ const pages=['letters','postcards','shipments','received','address-book','workdesk','account','notifications','platform','dispatch','my-pool','parcel','return-parcel','confirm','recover','login','register','password-reset'];
  const assets=new Set();
  for(const name of pages){const res=await request('/'+name);assert.equal(res.status,200,name);assert.match(res.headers['content-type'],/text\/html/);assert(!/\/(?:backend|frontend)\//.test(res.body),name+' must not expose implementation URL');checks++;
   for(const [,url] of res.body.matchAll(/(?:src|href)="(\/assets\/[^"#]+)"/g))assets.add(url);

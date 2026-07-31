@@ -7,12 +7,9 @@ const {chromium} = require(process.env.QSL_NODE_MODULES ? path.join(process.env.
   const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {
     const page = await browser.newPage();
-    const now = new Date(); const pad = n => String(n).padStart(2, '0');
-    const card = {id: 1, record_no: 'TEST-40X30-DP30P', call_sign: '打印测试', public_token: '0'.repeat(32), status: 'sent', created_at: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`};
-    await page.route('**/backend/api/**', route => route.fulfill({json: {data: route.request().url().includes('site.php') ? {site_name: 'QSL TEST'} : [card]}}));
-    await page.goto('http://127.0.0.1:8090/frontend/shipments.html');
-    await page.evaluate(() => {QSL_CONFIG.publicPage = 'https://example.com/qsl-print-test';});
-    await page.locator('#shipmentRows button').click(); await page.locator('#labelPreset').selectOption('40x30'); await page.locator('#labelDpi').selectOption('300');
+    await page.route('**/api/**',r=>r.fulfill({json:{data:{cards:[],counts:{},page:1,pages:1,total:0,mail_enabled:false}}}));
+    await page.goto('http://127.0.0.1:8090/shipments');
+    await page.locator('#shipmentTestLabel').click(); await page.locator('#labelPreset').selectOption('40x30'); await page.locator('#labelDpi').selectOption('300');
     await page.waitForFunction(() => !document.querySelector('#labelPrint').disabled);
     const out = path.join(os.tmpdir(), 'qsl-label-tests'); fs.mkdirSync(out, {recursive: true});
     const pdf = path.join(out, 'DP30P-40x30-TEST.pdf');

@@ -6,7 +6,7 @@ require __DIR__.'/../backend/lib/installer.php';
 date_default_timezone_set('Asia/Hong_Kong');
 $root=sys_get_temp_dir().'/postmark-test-'.bin2hex(random_bytes(8));
 $name='postmark_test_'.bin2hex(random_bytes(6));$server=null;$checks=0;$failure=false;
-$pdo=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4',getenv('QSL_TEST_DB_USER')?:'root',getenv('QSL_TEST_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$pdo=new PDO('mysql:host=127.0.0.1;port='.(int)(getenv('QSL_TEST_DB_PORT')?:3306).';charset=utf8mb4',getenv('QSL_TEST_DB_USER')?:'root',getenv('QSL_TEST_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 function check(bool $ok,string $label): void {global $checks;if(!$ok)throw new RuntimeException($label);$checks++;}
 function call_api(string $path,?array $data=null,string $token='',string $method='GET',bool $multipart=false,?string $cookies=null): array {
     global $port;
@@ -27,7 +27,7 @@ try {
     copy(__DIR__.'/../backend/cli/sync-tracking.php',$root.'/backend/cli/sync-tracking.php');
     foreach(['super-public.ssh','super-public.pem'] as $file)copy(__DIR__.'/../backend/tenant-config/'.$file,$root.'/backend/tenant-config/'.$file);
     $pdo->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4');
-    $input=['site_name'=>'Local Postmark Test','db_host'=>'127.0.0.1','db_port'=>'3306','db_name'=>$name,'db_username'=>getenv('QSL_TEST_DB_USER')?:'root','db_password'=>getenv('QSL_TEST_DB_PASSWORD')?:'','admin_username'=>'tester','admin_password'=>fixture_password('owner'),'admin_password_confirm'=>fixture_password('owner')];
+    $input=['site_name'=>'Local Postmark Test','db_host'=>'127.0.0.1','db_port'=>getenv('QSL_TEST_DB_PORT')?:'3306','db_name'=>$name,'db_username'=>getenv('QSL_TEST_DB_USER')?:'root','db_password'=>getenv('QSL_TEST_DB_PASSWORD')?:'','admin_username'=>'tester','admin_password'=>fixture_password('owner'),'admin_password_confirm'=>fixture_password('owner')];
     run_install($root,$input);
     check(is_file($root.'/backend/install.lock'),'install lock');
     check(str_contains(file_get_contents($root.'/backend/config.php'),'vault_open('),'config encrypted');
@@ -209,6 +209,17 @@ PHP);
     require __DIR__.'/postmark-print-cases.php';
     require __DIR__.'/postmark-participant-cases.php';
     require __DIR__.'/postmark-tracking-cases.php';
+    require __DIR__.'/postmark-workdesk-cases.php';
+    foreach(['late','missing','pack','ship'] as $kind) {
+        $todo=fixture_data('workdesk.php?view=tasks&kind='.$kind,null,$token);
+        check(is_array($todo['rows']),'workdesk '.$kind);
+    }
+    $preset=['name'=>'预设邮局','address'=>'演示街9号','postal_code'=>'012345','recipient'=>'工作人员','notes'=>'背面加盖','longitude'=>'116.1','latitude'=>'39.2'];
+    fixture_data('workdesk.php',$preset+['action'=>'favorite'],$token,'POST');
+    $favorite=fixture_data('workdesk.php?view=presets',null,$token)['rows'][0];
+    check($favorite['postal_code']==='012345','favorite preserves leading zero');
+    check(fixture_data('workdesk.php?view=presets',null,$aliceToken)['rows']===[],'private presets per member');
+    fixture_data('workdesk.php',['action'=>'unfavorite','id'=>$favorite['id'],'revision'=>$favorite['revision']],$token,'POST');
     $officeName='历史测试邮局%_';
     $officeInsert=$pdo->prepare("INSERT INTO postmark_letters(letter_no,record_kind,institution_name,address,postal_code,return_address,notes,visitor_message,public_token) VALUES(?,?,?,?,?,'','','',?)");
     $addOffice=function(string $kind,string $address,string $postal)use($officeInsert,$officeName){
@@ -240,6 +251,12 @@ PHP);
     check(fixture_data('password-reset.php',$change,'','POST')['reauthenticate'],'link changes password');
     check(call_api('password-reset.php',$change,'','POST')[0]===422,'reset link cannot be reused');
     check(call_api('account.php',null,$aliceToken)[0]===401,'reset revokes old sessions');
+    $memberId=explode('.',$aliceToken)[0];
+    fixture_data('platform.php',['action'=>'permissions','id'=>$memberId,'permissions'=>['remove_records'=>false,'send_parcels'=>false,'print_labels'=>false,'export_records'=>false,'receive_units'=>false]],$token,'POST');
+    $limited=fixture_data('auth.php',['username'=>'alicefixture','password'=>$change['new_password']??$change['password']],'','POST')['token'];
+    foreach([['letters.php?view=export','GET'],['letters.php?view=print','GET'],['letters.php?id=1','DELETE'],['unit-receive.php','POST'],['dispatch.php?id=1','PUT']] as [$path,$method]) {
+        check(call_api($path,$method==='GET'?null:[],$limited,$method)[0]===403,'granular permission '.$path);
+    }
     $invite=fixture_data('platform.php',['action'=>'invite'],$token,'POST',201);
     check(preg_match('/^[a-f0-9]{8}$/D',$invite['code'])===1 && !ctype_digit($invite['code']),'new invitation has eight hexadecimal characters including a letter');
     echo "PASS: $checks local installation / workflow / security checks\n";

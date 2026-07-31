@@ -318,7 +318,7 @@
         this.message='已选择 '+this.selected.size+' 件，继续扫描，最后确认装入。';
       }
     },
-    mounted(){this.findPeople(1); this.load();},
+    async mounted(){this.findPeople(1);await this.load();const token=new URLSearchParams(location.search).get('batch');if(/^[a-f0-9]{32}$/.test(token||''))await this.addScan({package:true,batch:true,token},scanContext);},
     beforeUnmount(){clearTimeout(timer); scanContext++; controller?.abort(); directoryController?.abort(); this.stop();}
   }).component('page-cover', window.PostmarkPageCover).mount('#dispatchApp');
 })();

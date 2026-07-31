@@ -2,6 +2,7 @@ window.PostmarkRecordList = {
   mount(kind, edit) {
     const {ref, shallowRef, computed, onUnmounted} = Vue;
     return Vue.createApp({
+      mixins:[PostmarkLocale],
       setup() {
         const rows = shallowRef([]), search = ref(''), filter = ref('');
         const page = ref(1), pages = ref(1), total = ref(0);
@@ -51,8 +52,8 @@ window.PostmarkRecordList = {
           edit, reload, searchChanged, status:PostmarkUI.status};
       },
       template: `<page-cover>
-        <p :aria-busy="loading">{{loading ? '正在读取…' : failed ? '读取失败' : (search.trim() || filter ? '符合条件 ' : '共 ') + total + ' 封记录'}}</p>
-        <button id="newLetter" class="primary-button" @click="edit()"><span aria-hidden="true">＋</span> {{postcard ? '新增明信片' : '新增求戳信'}}</button>
+        <p :aria-busy="loading">{{loading ? t('正在读取…') : failed ? t('读取失败') : t(search.trim() || filter ? '符合条件 {0} 封' : '共 {0} 封记录',[total])}}</p>
+        <button id="newLetter" class="primary-button" @click="edit()"><span aria-hidden="true">＋</span> {{t(postcard ? '新增明信片' : '新增求戳信')}}</button>
       </page-cover>
       <div class="pm-toolbar record-tools">
         <label class="pm-search">搜索<input id="search" type="search" maxlength="200" placeholder="编号、名称、邮戳或单号" :value="search" @input="searchChanged" @compositionend="searchChanged"></label>

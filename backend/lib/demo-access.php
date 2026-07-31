@@ -41,6 +41,7 @@ function postmark_demo_allows(string $endpoint, string $method): bool {
         return in_array(read_json()['action'] ?? '', ['spb-search', 'address-book'], true);
     }
     if ($method !== 'GET') return false;
+    if ($endpoint==='workdesk.php') return in_array($_GET['view']??'tasks',['tasks','history','presets','preset','replacements'],true);
     return in_array($endpoint, ['site.php', 'letters.php', 'letter-pool.php', 'letter-images.php',
         'dispatch.php', 'unit-events.php', 'letter-units-print.php', 'return-print.php',
         'settings.php', 'office-directory.php'], true);

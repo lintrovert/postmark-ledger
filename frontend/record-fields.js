@@ -88,6 +88,7 @@ window.PostmarkRecordFields = {
           }
           if (field.name === 'address') void lookupAddress();
         }
+        function applyPreset(row){chooseSavedOffice(row);draft.recipient_name=row.recipient;nameEdited=!!row.recipient;draft.notes=row.notes;onEdit();}
         function changeScope(value) {
           scope.value = value;
           postalRequest++;
@@ -152,7 +153,7 @@ window.PostmarkRecordFields = {
           if (!row.postal_code) void lookupAddress();
           onEdit();
         }
-        return {groups, saved, tracking:window.PostmarkTracking, draft, postcard, editing, scope, postalNote, changeScope, fieldEdited, returnLocked, errorFor, firstInvalid, reset, finishField, chooseOffice, chooseSavedOffice, lookupVersion, mapVersion, officeLookup:window.PostmarkOfficeLookup, officeBook:window.PostmarkOfficeBook};
+        return {groups, saved, tracking:window.PostmarkTracking, draft, postcard, editing, scope, postalNote, changeScope, fieldEdited, returnLocked, errorFor, firstInvalid, reset, finishField, chooseOffice, chooseSavedOffice, applyPreset, lookupVersion, mapVersion, officeLookup:window.PostmarkOfficeLookup, officeBook:window.PostmarkOfficeBook};
       },
       template: `<fieldset v-for="group in groups" :key="group.title" class="editor-group">
         <legend>{{group.title}}</legend><div class="pm-fields">

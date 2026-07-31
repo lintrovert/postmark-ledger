@@ -19,7 +19,7 @@ function platform_policy(): array {
     $row=platform_db()->query('SELECT registration_open,invites_enabled,invite_days FROM qsl_platform_settings WHERE id=1')->fetch();
     return $row ?: ['registration_open'=>0,'invites_enabled'=>1,'invite_days'=>7];
 }
-function platform_features(): array {return ['cards'=>'求戳信与明信片','gallery'=>'图片图库','notifications'=>'邮件通知','address'=>'回邮地址'];}
+function platform_features(): array {return ['cards'=>'求戳信与明信片','gallery'=>'图片图库','notifications'=>'邮件通知','address'=>'回邮地址','manage_records'=>'录入及编辑','remove_records'=>'删除记录','receive_units'=>'逐件核收','send_parcels'=>'登记寄出','print_labels'=>'寄送打印','export_records'=>'导出记录'];}
 function platform_permissions(array $user): array {
     $stored=json_decode($user['permissions']??'null',true);
     return array_replace(array_fill_keys(array_keys(platform_features()),true),is_array($stored)?$stored:[]);
@@ -101,6 +101,19 @@ function platform_context(): void {
     }
     $features=['letters.php'=>'cards','letter-public.php'=>'cards','letter-receive.php'=>'cards','letter-images.php'=>'gallery','letter-mail.php'=>'notifications','letter-mail-settings.php'=>'notifications','settings.php'=>'address','mail-test.php'=>'notifications'];
     $permissions=platform_permissions($user);
+    $method=$_SERVER['REQUEST_METHOD']??'GET';
+    $actionPermission=match($endpoint){
+        'letters.php'=>match($method){'POST','PUT'=>'manage_records','DELETE'=>'remove_records',default=>match($_GET['view']??''){'export'=>'export_records','print'=>'print_labels',default=>null}},
+        'letter-images.php'=>match($method){'POST'=>'manage_records','DELETE'=>'remove_records',default=>null},
+        'unit-delete.php'=>'remove_records',
+        'letter-print-mark.php','letter-units-print.php','return-print.php'=>'print_labels',
+        'letter-receive.php','unit-receive.php','unit-events.php'=>$method==='GET'?null:'receive_units',
+        'letter-pool.php'=>$method==='PUT'?'manage_records':null,
+        'dispatch.php'=>match($method){'POST'=>'manage_records','PUT'=>(read_json()['action']??'')==='cancel'?'remove_records':'send_parcels',default=>null},
+        default=>null
+    };
+    if (in_array($endpoint,['letter-units-print.php','return-print.php'],true) && isset($_GET['export']) && !$permissions['export_records']) json_response(['error'=>'没有导出权限。'],403);
+    if ($actionPermission && !$permissions[$actionPermission]) json_response(['error'=>'此账号没有所需操作权限。'],403);
     if (isset($features[$endpoint]) && !$permissions[$features[$endpoint]]) json_response(['error'=>'系统管理员已关闭此账号的该项功能。'],403);
     if ($endpoint==='account.php' && ($_SERVER['REQUEST_METHOD']??'GET')==='PUT' && !$permissions['address']) json_response(['error'=>'回邮地址设置权限已关闭。'],403);
     $config=&$GLOBALS['config'];

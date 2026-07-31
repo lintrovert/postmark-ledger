@@ -23,6 +23,7 @@ function qsl_schema_manifest(): array
         'tracking.sql'=>['postmark_tracking_settings'=>'id,provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes,credentials','postmark_tracking_cache'=>'letter_id,fingerprint,attempted,updated,delivered,result,last_error'],
         'dispatch.sql'=>['postmark_dispatch_batches'=>'id,carrier,batch_no,participant_id,display_name,email,return_address,status,sent_date,tracking_number,revision,public_token,delivered_date,created_at','postmark_dispatch_entries'=>'unit_id,batch_id'],
         'tracking-legs.sql'=>['postmark_return_tracking'=>'letter_id,fingerprint,attempted,updated,delivered,result,last_error','postmark_batch_tracking'=>'batch_id,fingerprint,attempted,updated,delivered,result,last_error'],
+        'workdesk.sql'=>['postmark_office_presets'=>'id,office_key,name,address,postal_code,recipient,notes,longitude,latitude,revision','postmark_replacements'=>'original_id,replacement_id'],
     ];
 }
 

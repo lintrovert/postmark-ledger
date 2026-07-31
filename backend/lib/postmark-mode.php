@@ -26,4 +26,4 @@ function postmark_local_guard(array $config): void {
     if(!postmark_database_allowed($host))throw new RuntimeException('当前环境不允许连接此数据库。');
     if(PHP_SAPI!=='cli')postmark_request_guard();
 }
-function postmark_permissions(): array {return empty($GLOBALS['platform_tenant'])?array_fill_keys(['cards','gallery','notifications','address'],true):platform_permissions($GLOBALS['platform_tenant']);}
+function postmark_permissions(): array {return empty($GLOBALS['platform_tenant'])?array_fill_keys(array_keys(platform_features()),true):platform_permissions($GLOBALS['platform_tenant']);}

@@ -9,7 +9,7 @@
   const token = () => PostmarkSession.token();
   const groups = [
     [['letters','求戳信记录','LayoutList'], ['postcards','明信片','Mail'], ['shipments','寄送与打印','Send']],
-    [['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['notifications','邮件模板','Mail']],
+    [['workdesk','寄送工作台','LayoutList'], ['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['notifications','邮件模板','Mail']],
     [['platform','账号平台','Users'], ['dispatch','分类与寄出','Send'], ['my-pool','我的参与','Users']],
     [['account','设置','Settings']]
   ];
@@ -28,8 +28,9 @@
   header.dataset.i18nSkip = '';
 
   window.PostmarkPageCover = {
+    mixins:[PostmarkLocale],
     setup() { return {heading: header.dataset.heading}; },
-    template: '<section class="ledger-cover"><div class="ledger-intro"><h1>{{heading}}</h1><slot></slot></div><div class="postal-art" aria-hidden="true"><i class="postal-back"></i><i class="postal-front"><b></b></i><i class="postal-cancel"></i></div></section>'
+    template: '<section class="ledger-cover"><div class="ledger-intro"><h1>{{t(heading)}}</h1><slot></slot></div><div class="postal-art" aria-hidden="true"><i class="postal-back"></i><i class="postal-front"><b></b></i><i class="postal-cancel"></i></div></section>'
   };
 
   const Brand = {
@@ -91,7 +92,7 @@
       const accountLogin = ref(false), loggingOut = ref(false), logoutError = ref('');
       const demo = ref(false);
       const navigation = Vue.computed(() => demo.value
-        ? groups.map(group => group.filter(([route]) => ['letters','postcards','received','address-book','dispatch','shipments'].includes(route))).filter(group => group.length)
+        ? groups.map(group => group.filter(([route]) => ['letters','postcards','received','address-book','dispatch','shipments','workdesk'].includes(route))).filter(group => group.length)
         : groups);
       const expanded = ref(false), navToggle = ref(null);
       const desktop = matchMedia('(min-width: 1101px)');
@@ -167,7 +168,7 @@
         <img :src="'/assets/vendor/lucide/navigation/'+(expanded?'X':'Menu')+'.svg'" alt="" width="20" height="20"></button>
       <div :class="{'login-brand': !heading}"><Brand class="site-home-link" :name="name" :title-text="translate('返回主页')" /><h1 v-if="heading && !hasCover">{{translate(heading)}}</h1></div>
       <nav class="header-actions"><a v-if="page === 'register'" href="login">{{translate('登录')}}</a>
-        <span v-if="demo">只读演示</span>
+        <span v-if="demo">{{translate('只读演示')}}</span>
         <button v-if="!publicPage && accountLogin" type="button" class="text-button logout-button" :title="logoutError || translate('退出登录')" :disabled="loggingOut" @click="logout"><img class="logout-icon" src="/assets/vendor/lucide/navigation/LogOut.svg" width="18" height="18" alt=""><span class="logout-label">{{logoutError || translate('退出登录')}}</span></button></nav>
       <div class="site-tools">
         <div class="theme-picker"><button id="themeToggle" class="icon-button theme-choice" type="button" :data-current-theme="theme"
