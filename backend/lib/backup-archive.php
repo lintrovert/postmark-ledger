@@ -67,7 +67,7 @@ final class QslBackupWriter {
         if(strlen($plain)>67108864)throw new RuntimeException('BACKUP_RECORD_TOO_LARGE');
         $cipher=sodium_crypto_secretstream_xchacha20poly1305_push($this->state,$plain,'QSLBK1',$final?SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL:SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE);
         backup_write_bytes($this->file,pack('N',strlen($cipher)).$cipher);
-        if($final){if(!fflush($this->file))throw new RuntimeException('BACKUP_WRITE_FAILED');$this->finished=true;}
+        if($final){if(!fflush($this->file)||(function_exists('fsync')&&!fsync($this->file)))throw new RuntimeException('BACKUP_WRITE_FAILED');$this->finished=true;}
     }
 
     public function __destruct() {

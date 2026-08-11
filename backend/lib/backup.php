@@ -13,9 +13,10 @@ function backup_tables(): array {
     return $tables;
 }
 
-function backup_schema_id(string $root): string {
+function backup_schema_id(string $root,bool $legacy=false): string {
     $hash=hash_init('sha256');
     foreach(array_keys(qsl_schema_manifest()) as $file){
+        if ($legacy && $file==='workdesk.sql') continue;
         $sql=@file_get_contents($root.'/database/'.$file);
         if(!is_string($sql))throw new RuntimeException('BACKUP_SCHEMA_FILES_MISSING');
         hash_update($hash,$file."\0".str_replace("\r\n","\n",$sql));
@@ -77,12 +78,30 @@ function backup_columns_match(array $left, array $right): bool {
     return $byName($left)===$byName($right);
 }
 
+function backup_directory_snapshots(string $root,string $temp): array {
+    $snapshots=[];
+    foreach (['spb-offices.sqlite','demo-offices-synthetic.sqlite'] as $name) {
+        $source=$root.'/backend/data/'.$name;
+        if (is_link($source)) throw new RuntimeException('BACKUP_DIRECTORY_SYMLINK');
+        if (!is_file($source)) continue;
+        $db=new PDO('sqlite:'.$source,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $path=$temp.'/'.$name;
+        $db->exec('PRAGMA busy_timeout=10000');
+        $db->exec('VACUUM INTO '.$db->quote($path));
+        $snapshots[$name]=['size'=>filesize($path),'sha256'=>hash_file('sha256',$path)];
+    }
+    return $snapshots;
+}
+
 function backup_create(string $root, string $output, #[SensitiveParameter] string $password): array {
     $root=realpath($root)?:throw new RuntimeException('BACKUP_ROOT_INVALID');qsl_key_integrity($root);
     $output=backup_new_path($output,$root);backup_require_crypto();
     $lease=new QslOperationsLock($root,true);$files=backup_files($root);$config=require $root.'/backend/config.php';
     $pdo=backup_connection($config['db']);$rootDb=$config['db']['database'];backup_identifier($rootDb);
-    $writer=null;$created=false;
+    $writer=null;
+    $pending=$output.'.'.bin2hex(random_bytes(12)).'.partial';
+    $temp=sys_get_temp_dir().'/postmark-snapshot-'.bin2hex(random_bytes(16));
+    if (!mkdir($temp,0700)) throw new RuntimeException('BACKUP_SNAPSHOT_FAILED');
     try {
         $pdo->exec('USE '.backup_identifier($rootDb));
         if(qsl_schema_pending($pdo))throw new RuntimeException('BACKUP_SCHEMA_UPGRADE_REQUIRED');
@@ -117,10 +136,21 @@ function backup_create(string $root, string $output, #[SensitiveParameter] strin
             }
             if((int)$pdo->query('SELECT COUNT(*) FROM qsl_platform_invites WHERE code_cipher IS NOT NULL')->fetchColumn()>0&&!isset($files['backend/tenant-config/.invite-key.php']))throw new RuntimeException('BACKUP_INVITE_KEY_MISSING');
         }
-        $writer=new QslBackupWriter($output,$password);$created=true;
+        $writer=new QslBackupWriter($pending,$password);
         $manifest=['type'=>'manifest','format'=>1,'created_at'=>gmdate('c'),'schema'=>backup_schema_id($root),'root_database'=>$rootDb,'databases'=>$databases,'files'=>array_keys($files),'tables'=>$tables];
+        $manifest['directories']=backup_directory_snapshots($root,$temp);
         $writer->record($manifest);
         foreach($files as $path=>$bytes)$writer->record(['type'=>'file','path'=>$path,'sha256'=>hash('sha256',$bytes),'data'=>base64_encode($bytes)]);
+        foreach ($manifest['directories'] as $name=>$meta) {
+            $handle=fopen($temp.'/'.$name,'rb');
+            try {
+                for ($offset=0;$offset<$meta['size'];$offset+=strlen($chunk)) {
+                    $chunk=fread($handle,1048576);
+                    if ($chunk===false || $chunk==='') throw new RuntimeException('BACKUP_DIRECTORY_READ');
+                    $writer->record(['type'=>'directory_chunk','name'=>$name,'offset'=>$offset,'data'=>base64_encode($chunk)]);
+                }
+            } finally {fclose($handle);}
+        }
         $rows=0;
         foreach($databases as $database){
             backup_select_storage($pdo,$rootDb,$database);
@@ -135,11 +165,12 @@ function backup_create(string $root, string $output, #[SensitiveParameter] strin
         }
         foreach($files as $path=>$bytes)if(@file_get_contents($root.'/'.$path)!==$bytes)throw new RuntimeException('BACKUP_CONFIG_CHANGED');
         $writer->record(['type'=>'end','rows'=>$rows,'tables'=>count($databases)*count($tables)],true);unset($writer);$pdo->commit();
-        $report=backup_verify($output,$password,$root);
+        $report=backup_verify($pending,$password,$root);
+        if(!@link($pending,$output))throw new RuntimeException(file_exists($output)?'BACKUP_DESTINATION_EXISTS':'BACKUP_PUBLISH_FAILED');
         return ['databases'=>count($databases),'tables'=>$report['tables'],'rows'=>$report['rows'],'files'=>count($files),'archive'=>$output];
     } catch(Throwable $error){
-        if($pdo->inTransaction())$pdo->rollBack();unset($writer);if($created)@unlink($output);throw $error;
-    }
+        if($pdo->inTransaction())$pdo->rollBack();unset($writer);throw $error;
+    } finally {if (is_file($pending)) unlink($pending);foreach (glob($temp.'/*.sqlite')?:[] as $f) unlink($f);rmdir($temp);}
 }
 
 function backup_key_bytes(string $php): string {
@@ -184,12 +215,19 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
     foreach(backup_records($input,$password) as $record){
         $type=$record['type']??'';
         if($manifest===null){
-            if($type!=='manifest'||($record['format']??null)!==1||($record['schema']??'')!==backup_schema_id($root)||($record['tables']??[])!==backup_tables())throw new RuntimeException('BACKUP_SCHEMA_VERSION_MISMATCH');
+            $tables=backup_tables();
+            $legacy=($record['schema']??'')===backup_schema_id($root,true);
+            if ($legacy) $tables=array_values(array_diff($tables,array_keys(qsl_schema_manifest()['workdesk.sql'])));
+            if($type!=='manifest'||($record['format']??null)!==1||($record['schema']??'')!==backup_schema_id($root,$legacy)||($record['tables']??[])!==$tables)throw new RuntimeException('BACKUP_SCHEMA_VERSION_MISMATCH');
             $dbs=$record['databases']??null;$paths=$record['files']??null;
             if(!is_array($dbs)||!array_is_list($dbs)||count($dbs)<1||count($dbs)>10000||count(array_unique($dbs))!==count($dbs)||$dbs[0]!==($record['root_database']??null)||!is_array($paths)||!array_is_list($paths)||count($paths)>20000||count(array_unique($paths))!==count($paths))throw new RuntimeException('BACKUP_MANIFEST_INVALID');
             foreach($dbs as $i=>$db){if(!is_string($db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');backup_identifier($db);if($i>0&&!preg_match('/^(?:postmark_u_|member_)[a-f0-9]{32}$/D',$db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');}
             foreach($paths as $path)if(!is_string($path)||!backup_file_allowed($path))throw new RuntimeException('BACKUP_FILE_PATH_INVALID');
             foreach(['backend/config.php','backend/install.lock','frontend/config.js','backend/tenant-config/super-public.pem','backend/tenant-config/super-public.ssh'] as $path)if(!in_array($path,$paths,true))throw new RuntimeException('BACKUP_REQUIRED_FILE_MISSING');
+            $directories=$record['directories']??[];
+            if (!is_array($directories) || array_diff(array_keys($directories),['spb-offices.sqlite','demo-offices-synthetic.sqlite'])) throw new RuntimeException('BACKUP_DIRECTORY_INVALID');
+            foreach ($directories as $meta) if(!is_array($meta)||!is_int($meta['size']??null)||$meta['size']<=0||!is_string($meta['sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$meta['sha256'])) throw new RuntimeException('BACKUP_DIRECTORY_INVALID');
+            $offset=0;$digest=hash_init('sha256');
             $manifest=$record;
         }elseif($fileIndex<count($manifest['files'])){
             if($type!=='file'||($record['path']??'')!==$manifest['files'][$fileIndex]||!is_string($record['data']??null))throw new RuntimeException('BACKUP_FILE_ORDER_INVALID');
@@ -201,6 +239,16 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
             if($record['path']==='backend/config.php'||preg_match('~^backend/tenant-config/[A-Za-z0-9][A-Za-z0-9_-]*\.php$~D',$record['path']))$configs[$record['path']]=backup_config_envelope($bytes,$record['path']);
             $fileIndex++;
             if($fileIndex===count($manifest['files']))backup_verify_configs($configs,$runtime,$root);
+        }elseif ($directories) {
+            $name=array_key_first($directories);
+            if ($type!=='directory_chunk'||($record['name']??null)!==$name||($record['offset']??null)!==$offset) throw new RuntimeException('BACKUP_DIRECTORY_ORDER');
+            $chunk=base64_decode($record['data']??'',true);
+            if ($chunk===false || strlen($chunk)!==min(1048576,$directories[$name]['size']-$offset)) throw new RuntimeException('BACKUP_DIRECTORY_SIZE');
+            $offset+=strlen($chunk);hash_update($digest,$chunk);
+            if ($offset===$directories[$name]['size']) {
+                if (!hash_equals($directories[$name]['sha256'],hash_final($digest))) throw new RuntimeException('BACKUP_DIRECTORY_HASH');
+                unset($directories[$name]);$offset=0;$digest=hash_init('sha256');
+            }
         }elseif($type==='table'&&$table===null){
             $expectedDb=$manifest['databases'][intdiv($tableIndex,count($manifest['tables']))]??null;$expectedTable=$manifest['tables'][$tableIndex%count($manifest['tables'])];
             if(($record['database']??null)!==$expectedDb||($record['table']??null)!==$expectedTable||!is_array($record['columns']??null)||!array_is_list($record['columns'])||!count($record['columns'])||count($record['columns'])>256)throw new RuntimeException('BACKUP_TABLE_ORDER_INVALID');
@@ -242,7 +290,7 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
     try {
         foreach($manifest['databases'] as $database){if(member_table_prefix($database)!=='')continue;$s=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$s->execute([$database]);if($s->fetchColumn()!==false)throw new RuntimeException('RESTORE_DATABASE_EXISTS');}
         if(!mkdir($directory,0700))throw new RuntimeException('RESTORE_DIRECTORY_CREATE_FAILED');$directories[]=$directory;
-        foreach(['backend','frontend','backend/tenant-config'] as $relative){$path=$directory.'/'.$relative;if(!mkdir($path,0700))throw new RuntimeException('RESTORE_DIRECTORY_CREATE_FAILED');$directories[]=$path;}
+        foreach(['backend','frontend','backend/tenant-config','backend/data'] as $relative){$path=$directory.'/'.$relative;if(!mkdir($path,0700))throw new RuntimeException('RESTORE_DIRECTORY_CREATE_FAILED');$directories[]=$path;}
         foreach($manifest['databases'] as $database){
             if(member_table_prefix($database)===''){$pdo->exec('CREATE DATABASE '.backup_identifier($database).' CHARACTER SET utf8mb4');$created[]=$database;}
             backup_select_storage($pdo,$manifest['root_database'],$database);ensure_qsl_schema($pdo,$root);
@@ -256,6 +304,14 @@ function backup_restore(string $root, string $input, #[SensitiveParameter] strin
             }elseif($record['type']==='file'){
                 $path=$directory.'/'.$record['path'];$handle=@fopen($path,'xb');if(!$handle)throw new RuntimeException('RESTORE_FILE_CREATE_FAILED');$files[]=$path;
                 try{@chmod($path,0600);backup_write_bytes($handle,base64_decode($record['data'],true));if(!fflush($handle))throw new RuntimeException('RESTORE_FILE_WRITE_FAILED');}finally{fclose($handle);}
+            }elseif ($record['type']==='directory_chunk') {
+                $path=$directory.'/backend/data/'.$record['name'];
+                $first=$record['offset']===0;
+                $handle=fopen($path,$first?'xb':'ab');
+                if (!$handle) throw new RuntimeException('RESTORE_FILE_CREATE_FAILED');
+                if ($first) {$files[]=$path;chmod($path,0600);}
+                try { backup_write_bytes($handle,base64_decode($record['data'],true));if(!fflush($handle))throw new RuntimeException('RESTORE_FILE_WRITE_FAILED'); }
+                finally {fclose($handle);}
             }elseif($record['type']==='table'){
                 backup_select_storage($pdo,$manifest['root_database'],$record['database']);$current=$record;
                 if($record['auto_increment']!==null)$sequences[]=[$record['database'],$record['table'],$record['auto_increment']];

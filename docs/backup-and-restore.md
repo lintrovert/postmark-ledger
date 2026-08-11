@@ -43,12 +43,12 @@ Linux 尝试对密码/密文及私有配置设置 0600，恢复公钥和运行�
 
 ## 创建与校验
 
-以下在项目根目录执行，示例私密目录 `/srv/qsl-private` 和备份目录 `/srv/qsl-backups` 需预先建立并限制访问：
+以下在项目根目录执行，示例私密目录 `/srv/postmark-private` 和备份目录 `/srv/postmark-backups` 需预先建立并限制访问：
 
 ```sh
-php backend/cli/backup.php keygen --password-file=/srv/qsl-private/backup-password.txt
-php -d memory_limit=256M backend/cli/backup.php create --file=/srv/qsl-backups/site.qslbackup --password-file=/srv/qsl-private/backup-password.txt
-php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/site.qslbackup --password-file=/srv/qsl-private/backup-password.txt
+php backend/cli/backup.php keygen --password-file=/srv/postmark-private/backup-password.txt
+php -d memory_limit=256M backend/cli/backup.php create --file=/srv/postmark-backups/site.qslbackup --password-file=/srv/postmark-private/backup-password.txt
+php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/postmark-backups/site.qslbackup --password-file=/srv/postmark-private/backup-password.txt
 ```
 
 本机 Windows PowerShell 的等价入口：
@@ -76,7 +76,7 @@ php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/s
 {
   "host": "127.0.0.1",
   "port": 3306,
-  "username": "qsl_restore",
+  "username": "postmark_restore",
   "password": ""
 }
 ```
@@ -84,7 +84,7 @@ php -d memory_limit=256M backend/cli/backup.php verify --file=/srv/qsl-backups/s
 可选 `ssl_ca` 指向可信 CA 文件，开启证书校验；不要将此 JSON 放进网站目录。数据库名称从备份清单读取，不支持借恢复重命名或合并账号库。
 
 ```sh
-php -d memory_limit=256M backend/cli/backup.php restore --file=/srv/qsl-backups/site.qslbackup --password-file=/srv/qsl-private/backup-password.txt --target-config=/srv/qsl-private/restore-target.json --files-dir=/srv/qsl-recovered --apply
+php -d memory_limit=256M backend/cli/backup.php restore --file=/srv/postmark-backups/site.qslbackup --password-file=/srv/postmark-private/backup-password.txt --target-config=/srv/postmark-private/restore-target.json --files-dir=/srv/postmark-recovered --apply
 ```
 
 恢复使用程序自带 SQL 创建表，仅通过参数化 INSERT 写数据，不执行备份提供的 CREATE/DROP SQL。外键保持开启，核对字段、行数及自增序列；数据恢复失败则回滚，并仅尝试删除本次创建的新数据库/文件。MySQL DDL 不能完整事务回滚，网络中断或权限变化可能阻碍清理；`RESTORE_FAILED_CLEANUP_REQUIRED` 表示需人工检查目标，不能当作已成功恢复。
@@ -124,3 +124,5 @@ public/ 是唯一站点公开目录，frontend/ 保存页面与资源源文件�
 `tests/backup-smoke.php` 使用三个临时库，涵盖已启用、待审核、已删除账号、多 MiB 二进制图片、UTF-8 文本、原始配置密文、独立密码、丢失当前运行密钥后的备份校验、密钥生成及 CLI 创建/校验/恢复、HTTP 拒绝、维护互斥、已有目标拒绝、外键失败清理、自增序列和会话失效。还覆盖错误密码、篡改、截断、越界路径和错误恢复密钥。2026-11-17 共 155 项通过。新增逐表数据一致性检查覆盖所有 postmark 表，以及恢复后的缺失／实寄统计、已打印编码锁、跨信件总包二维码和公开信息隐私；失败路径覆盖图片及装包外键错误后的新库／暂存目录清理。不会改动正式业务库。
 
 此演练使用随机命名的临时本机数据库，没有为当前正式本地数据生成离线备份。真实断电、进程强制终止、磁盘故障及任意数据库跨版本恢复仍未验证。
+
+## 地址簿与跨版本恢复
