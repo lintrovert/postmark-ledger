@@ -6,6 +6,7 @@
   let controller,batchController,detailController,timer,scanQueue=Promise.resolve();
   const scanned=new Set();
   Vue.createApp({
+    mixins:[PostmarkLocale],
     data:()=>({labels, records:new Map(), busy:false, pending:0, verified:null, loading:false,
       page:1,pages:1,search:'',state:'',applied:{q:'',state:''},message:'',counts:'',scanMessage:'',
       batches:[],batchPage:1,batchPages:1,batchTotal:0,batchBusy:false,batchError:'',openBatch:'',batchUnits:[],
@@ -55,7 +56,7 @@
         this.$refs.scanInput.focus();this.$refs.scanInput.scrollIntoView({block:'center'});
       },
       endBatchScan(){this.stop();this.scanTarget=null;this.scanMessage='';},
-      discard(){return !this.dirty || confirm('放弃本页未保存的修改？');},
+      discard(){return !this.dirty || confirm(this.t('放弃本页未保存的修改？'));},
       cancelSearch(){clearTimeout(timer);},
       searchChanged(event){if (!event.isComposing){clearTimeout(timer); timer=setTimeout(this.filter,250);}},
       filter(){
@@ -81,9 +82,9 @@
             batchController?.abort();detailController?.abort();this.batches=[];this.batchUnits=[];this.openBatch='';
             this.scanTarget=null;scanned.clear();this.stop();
           }
-          const empty=this.applied.q || this.applied.state ? '暂无符合条件的参与记录。' : '邮箱已验证，暂无匹配记录。';
-          this.message=!data.verified?'请先验证账号邮箱，再查看参与记录。':(data.rows.length?'':empty)+'用户 ID：'+data.user_id;
-          this.counts=data.verified?'本次查询共 '+data.total+' 封来源信件 · '+data.unit_total+' 件':'';
+          const empty=this.applied.q || this.applied.state ? '暂无符合条件的参与记录。用户 ID：{0}' : '邮箱已验证，暂无匹配记录。用户 ID：{0}';
+          this.message=!data.verified?'请先验证账号邮箱，再查看参与记录。':[data.rows.length?'用户 ID：{0}':empty,data.user_id];
+          this.counts=data.verified?['本次查询共 {0} 封来源信件 · {1} 件',data.total,data.unit_total]:'';
           for (const row of data.rows) this.records.set(key(row),{key:key(row),row,open:false,detail:null,unitPage:1,
             reading:false,turning:false,dirty:false,controller:null,error:'',feedback:'',address:'',quantities:{}});
           const reads=restore.map(({key,unitPage})=>{
@@ -97,7 +98,7 @@
       },
       toggle(ctx){
         if (!ctx.open) return this.openDetails(ctx);
-        if (ctx.dirty && !confirm('放弃这封信未保存的修改并收起？')) return;
+        if (ctx.dirty && !confirm(this.t('放弃这封信未保存的修改并收起？'))) return;
         ctx.controller?.abort(); ctx.open=false; ctx.dirty=false; ctx.detail=null;
       },
       accept(ctx,row){
@@ -180,7 +181,7 @@
           if (!target && scanned.has(id)){this.scanMessage=scan.batch?'该总包已扫描，无新增签收。':'已扫描，不重复计数，继续扫描。'; return;}
           if (scan.package){
             if (!scan.batch) throw Error('这是原求戳总包，请扫描寄回总包或属于您的单件。');
-            const question=target?'确认已收到 '+target.batch_no+' 的全部 '+target.unit_count+' 件？':'这是寄回总包，是否确认全部装入件已收到？';
+            const question=target?this.t('确认已收到 {0} 的全部 {1} 件？',[target.batch_no,target.unit_count]):this.t('这是寄回总包，是否确认全部装入件已收到？');
             if (!confirm(question)){this.scanMessage='已取消签收。';return;}
           }
           const input={owner:scan.owner,token:scan.token,batch:scan.batch,confirmed:true};
@@ -188,7 +189,7 @@
           const result=await api('participant-receive',{method:'POST',body:JSON.stringify(input)});
           if(this.handoff===value)this.clearHandoff();
           if(target)this.scanTarget=null;
-          scanned.add(id); this.scanMessage=result.message;
+          scanned.add(id); this.scanMessage=result.received>0?['已签收 {0} 件。',result.received]:result.message;
           const restore=[...this.records.values()].filter(c=>c.open).map(c=>({key:c.key,unitPage:c.unitPage}));
           await this.fetchPage(restore,true);
         });

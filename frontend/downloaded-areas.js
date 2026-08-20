@@ -1,4 +1,5 @@
 window.PostmarkDownloadedAreas = {
+  mixins:[PostmarkLocale],
   props: {scope: {type:String, default:'all'}, revision: {type:Number, default:0}},
   emits:['choose'],
   data:()=>({path:[], children:[], loading:false, error:'', request:null}),
@@ -18,32 +19,33 @@ window.PostmarkDownloadedAreas = {
       finally{if(!active.signal.aborted)this.loading=false;}
     }
   },
-  template:`<section class="downloaded-browser" aria-label="已收录地区">
-    <div class="area-heading"><strong>已收录地区</strong>
-      <nav aria-label="区域路径"><template v-for="(part,index) in path" :key="part.scope">
+  template:`<section class="downloaded-browser" :aria-label="t('已收录地区')">
+    <div class="area-heading"><strong>{{t('已收录地区')}}</strong>
+      <nav :aria-label="t('区域路径')"><template v-for="(part,index) in path" :key="part.scope">
         <span v-if="index" aria-hidden="true">/</span>
-        <button v-if="part.scope!==scope" type="button" @click="$emit('choose',part.scope)">{{part.name}}</button>
-        <b v-else aria-current="location">{{part.name}}</b>
+        <button v-if="part.scope!==scope" type="button" @click="$emit('choose',part.scope)">{{part.scope==='all'?t('全国'):part.name}}</button>
+        <b v-else aria-current="location">{{part.scope==='all'?t('全国'):part.name}}</b>
       </template></nav><slot></slot>
     </div>
-    <p v-if="loading" role="status">正在读取区域…</p>
-    <p v-else-if="error" role="status">{{error}} <button type="button" @click="load">重试</button></p>
+    <p v-if="loading" role="status">{{t('正在读取区域…')}}</p>
+    <p v-else-if="error" role="status">{{t(error)}} <button type="button" @click="load">{{t('重试')}}</button></p>
     <div v-else-if="children?.length" class="area-choices">
       <button type="button" v-for="child in children" :key="child.scope" @click="$emit('choose',child.scope)">
         {{child.name}} <span>{{child.count}}</span><i aria-hidden="true">›</i>
       </button>
     </div>
-    <p v-else-if="scope==='all'">暂无已收录地区</p>
+    <p v-else-if="scope==='all'">{{t('暂无已收录地区')}}</p>
   </section>`
 };
 
 window.PostmarkCatalogPager = {
+  mixins:[PostmarkLocale],
   props:['page','total','busy'],
   emits:['turn'],
-  template:`<nav v-if="total" class="catalog-pager" aria-label="网点翻页">
-    <span>显示 {{(page-1)*10+1}}–{{Math.min(page*10,total)}} 条，共 {{total}} 条</span>
-    <div v-if="total>10"><button type="button" aria-label="上一页" :disabled="busy || page<=1" @click="$emit('turn',page-1)">‹</button>
+  template:`<nav v-if="total" class="catalog-pager" :aria-label="t('网点翻页')">
+    <span>{{t('显示 {0}–{1} 条，共 {2} 条',[(page-1)*10+1,Math.min(page*10,total),total])}}</span>
+    <div v-if="total>10"><button type="button" :aria-label="t('上一页')" :disabled="busy || page<=1" @click="$emit('turn',page-1)">‹</button>
       <b>{{page}} / {{Math.ceil(total/10)}}</b>
-      <button type="button" aria-label="下一页" :disabled="busy || page*10>=total" @click="$emit('turn',page+1)">›</button></div>
+      <button type="button" :aria-label="t('下一页')" :disabled="busy || page*10>=total" @click="$emit('turn',page+1)">›</button></div>
   </nav>`
 };

@@ -55,6 +55,7 @@ window.PostmarkLocale = {
   data:()=>({viewLanguage:QslI18n.language}),
   methods:{
     t(source,values=[]){return QslI18n.inLanguage(source,this.viewLanguage,values);},
+    noticeText(value){return Array.isArray(value)?this.t(value[0],value.slice(1)):this.t(value||'');},
     changeViewLanguage(event){this.viewLanguage=event.detail;}
   },
   mounted(){window.addEventListener('qsl-language-change',this.changeViewLanguage);},

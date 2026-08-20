@@ -1,59 +1,59 @@
 <!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我的参与</title><script src="/assets/appearance.js"></script>
-<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css"><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/unit-events-ui.js"></script><script src="/assets/tracking.js" defer></script><script src="/assets/my-pool.js" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body><header class="app-header" data-heading="我的参与"></header><main id="participationApp" class="pm-layout workflow-layout" v-cloak>
-  <page-cover><p>使用参加求戳时的邮箱完成验证，即可查看分配给您的实物。</p></page-cover>
+<script defer src="/assets/vendor/vue/vue.global.prod.js"></script><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css"><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js?v=20261202-packing-locale"></script><script src="/assets/i18n.js?v=20261202-packing-locale"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js" defer></script><script src="/assets/date-time.js"></script><script src="/assets/postmark-ui.js"></script><script src="/assets/unit-scanner.js"></script><script src="/assets/unit-events-ui.js"></script><script src="/assets/tracking.js" defer></script><script src="/assets/my-pool.js?v=20261202-packing-locale" defer></script><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head><body><header class="app-header" data-heading="我的参与"></header><main data-i18n-skip id="participationApp" class="pm-layout workflow-layout" v-cloak>
+  <page-cover><p>{{t('使用参加求戳时的邮箱完成验证，即可查看分配给您的实物。')}}</p></page-cover>
 
-  <section class="work-panel"><h2>参与记录</h2>
-    <div class="pm-toolbar"><label class="pm-search">搜索信件编号／戳名／实物编码<input id="myPoolSearch" type="search" maxlength="200" v-model="search" :disabled="locked" @input="searchChanged" @compositionstart="cancelSearch" @compositionend="searchChanged"></label>
-      <label>含有实物状态<select id="myPoolState" v-model="state" :disabled="locked" @change="filter"><option value="">全部</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label>
-      <button id="myPoolRefresh" type="button" :disabled="locked || loading" @click="load()">刷新</button></div>
-    <div :class="{'verification-notice': verified === false}"><p id="myPoolStatus" role="status">{{message}}</p><a id="verifyPoolEmail" class="settings-link" href="account?section=email" :hidden="verified!==false">前往账号设置验证邮箱</a></div></section>
-  <section class="work-panel"><h2>参与人签收工具</h2><p v-if="scanTarget">正在签收 {{scanTarget.batch_no}} · 共 {{scanTarget.unit_count}} 件 <button type="button" :disabled="locked" @click="endBatchScan">退出本批扫码</button></p><p v-else>收到寄回总包后，扫一次包上的二维码并确认，即可签收整批。实寄件可扫单件码签收。</p>
-    <form id="participantScanForm" class="pm-toolbar" @submit.prevent="submitScan"><label class="pm-search">二维码链接<input ref="scanInput" id="participantScan" name="code" autocomplete="off" required :readonly="!!handoff" :disabled="busy || !verified"></label>
-      <button type="submit" :disabled="busy || packagePending || !verified">{{handoff?'确认签收总包':'扫描签收'}}</button><button v-if="handoff" type="button" :disabled="locked" @click="clearHandoff();scanMessage=''">改扫其他码</button><template v-else><button id="participantCamera" type="button" :disabled="locked || !verified" @click="camera">连续扫码</button><button id="participantStop" type="button" @click="stop">停止</button></template></form>
-    <video ref="video" id="participantVideo" data-scanner hidden playsinline muted></video><p id="participantScanStatus" role="status">{{scanMessage}}</p></section>
+  <section class="work-panel"><h2>{{t('参与记录')}}</h2>
+    <div class="pm-toolbar"><label class="pm-search">{{t('搜索信件编号／戳名／实物编码')}}<input id="myPoolSearch" type="search" maxlength="200" v-model="search" :disabled="locked" @input="searchChanged" @compositionstart="cancelSearch" @compositionend="searchChanged"></label>
+      <label>{{t('含有实物状态')}}<select id="myPoolState" v-model="state" :disabled="locked" @change="filter"><option value="">{{t('全部')}}</option><option v-for="(label,key) in labels" :key="key" :value="key">{{t(label)}}</option></select></label>
+      <button id="myPoolRefresh" type="button" :disabled="locked || loading" @click="load()">{{t('刷新')}}</button></div>
+    <div :class="{'verification-notice': verified === false}"><p id="myPoolStatus" role="status">{{noticeText(message)}}</p><a id="verifyPoolEmail" class="settings-link" href="account?section=email" :hidden="verified!==false">{{t('前往账号设置验证邮箱')}}</a></div></section>
+  <section class="work-panel"><h2>{{t('参与人签收工具')}}</h2><p v-if="scanTarget">{{t('正在签收 {0} · 共 {1} 件',[scanTarget.batch_no,scanTarget.unit_count])}} <button type="button" :disabled="locked" @click="endBatchScan">{{t('退出本批扫码')}}</button></p><p v-else>{{t('收到寄回总包后，扫一次包上的二维码并确认，即可签收整批。实寄件可扫单件码签收。')}}</p>
+    <form id="participantScanForm" class="pm-toolbar" @submit.prevent="submitScan"><label class="pm-search">{{t('二维码链接')}}<input ref="scanInput" id="participantScan" name="code" autocomplete="off" required :readonly="!!handoff" :disabled="busy || !verified"></label>
+      <button type="submit" :disabled="busy || packagePending || !verified">{{t(handoff?'确认签收总包':'扫描签收')}}</button><button v-if="handoff" type="button" :disabled="locked" @click="clearHandoff();scanMessage=''">{{t('改扫其他码')}}</button><template v-else><button id="participantCamera" type="button" :disabled="locked || !verified" @click="camera">{{t('连续扫码')}}</button><button id="participantStop" type="button" @click="stop">{{t('停止')}}</button></template></form>
+    <video ref="video" id="participantVideo" data-scanner hidden playsinline muted></video><p id="participantScanStatus" role="status">{{noticeText(scanMessage)}}</p></section>
   <section v-if="verified" class="work-panel participant-batches" aria-labelledby="participantBatchTitle">
-    <div class="participant-batch-heading"><h2 id="participantBatchTitle">我的寄回批次</h2>
-      <button type="button" class="text-button" :disabled="locked || batchBusy" @click="readBatches()">刷新批次</button></div>
-    <p v-if="batchError" role="alert">{{batchError}}</p>
-    <p v-else-if="batchBusy && !batches.length" role="status">正在读取寄回批次…</p>
-    <p v-else-if="!batches.length">暂无寄回批次。</p>
+    <div class="participant-batch-heading"><h2 id="participantBatchTitle">{{t('我的寄回批次')}}</h2>
+      <button type="button" class="text-button" :disabled="locked || batchBusy" @click="readBatches()">{{t('刷新批次')}}</button></div>
+    <p v-if="batchError" role="alert">{{noticeText(batchError)}}</p>
+    <p v-else-if="batchBusy && !batches.length" role="status">{{t('正在读取寄回批次…')}}</p>
+    <p v-else-if="!batches.length">{{t('暂无寄回批次。')}}</p>
     <article v-for="batch in batches" :key="batchKey(batch)" class="return-batch">
       <h3><button type="button" class="return-toggle" :aria-expanded="openBatch===batchKey(batch)" :aria-controls="'contents-'+batchKey(batch)" @click="toggleBatch(batch)">
-        <span>{{batch.batch_no}}<small>{{batchStatus(batch)}} · {{batch.received_count}} / {{batch.unit_count}} 件已签收</small></span>
+        <span>{{batch.batch_no}}<small>{{t(batchStatus(batch))}} · {{t('{0} / {1} 件已签收',[batch.received_count,batch.unit_count])}}</small></span>
       </button></h3>
       <div v-if="openBatch===batchKey(batch)" class="return-detail" :id="'contents-'+batchKey(batch)">
-        <dl class="participant-parcel-meta"><dt>实际寄出日期</dt><dd>{{batch.dispatch_date || '尚未寄出'}}</dd><dt>寄回单号</dt><dd>{{batch.tracking_number || '未填写'}}</dd><dt>发起人 ID</dt><dd>{{batch.owner}}</dd></dl>
+        <dl class="participant-parcel-meta"><dt>{{t('实际寄出日期')}}</dt><dd>{{batch.dispatch_date || t('尚未寄出')}}</dd><dt>{{t('寄回单号')}}</dt><dd>{{batch.tracking_number || t('未填写')}}</dd><dt>{{t('发起人 ID')}}</dt><dd>{{batch.owner}}</dd></dl>
         <letter-tracking v-if="batch.dispatch_date" leg="batch" :owner="batch.owner" :batch-no="batch.batch_no" participant></letter-tracking>
-        <h4>装入明细 · {{batch.unit_count}} 件</h4>
-        <p v-if="unitsBusy" role="status">正在读取装入明细…</p>
-        <p v-else-if="unitsError" role="alert">{{unitsError}} <button type="button" @click="readBatchUnits(batch)">重试明细</button></p>
+        <h4>{{t('装入明细 · {0} 件',[batch.unit_count])}}</h4>
+        <p v-if="unitsBusy" role="status">{{t('正在读取装入明细…')}}</p>
+        <p v-else-if="unitsError" role="alert">{{noticeText(unitsError)}} <button type="button" @click="readBatchUnits(batch)">{{t('重试明细')}}</button></p>
         <ul v-else class="return-units"><li v-for="unit in batchUnits" :key="unit.unit_id">
-          <strong>{{unit.code}}</strong><small>{{[unit.name,unit.letter_no,labels[unit.state]].filter(Boolean).join(' · ')}}</small>
+          <strong>{{unit.code}}</strong><small>{{[unit.name,unit.letter_no,t(labels[unit.state]||unit.state||'')].filter(Boolean).join(' · ')}}</small>
         </li></ul>
-        <button v-if="batch.dispatch_date && batch.received_count<batch.unit_count" type="button" class="primary-button" :disabled="locked" @click="startBatchScan(batch)">扫总包码签收本批</button>
+        <button v-if="batch.dispatch_date && batch.received_count<batch.unit_count" type="button" class="primary-button" :disabled="locked" @click="startBatchScan(batch)">{{t('扫总包码签收本批')}}</button>
       </div>
     </article>
-    <nav v-if="batchPages>1" class="pm-toolbar workflow-pager" aria-label="寄回批次分页">
-      <button type="button" :disabled="locked || batchBusy || batchPage<=1" @click="readBatches(batchPage-1)">上一页批次</button>
-      <span>{{batchPage}} / {{batchPages}} 页 · 共 {{batchTotal}} 批</span>
-      <button type="button" :disabled="locked || batchBusy || batchPage>=batchPages" @click="readBatches(batchPage+1)">下一页批次</button>
+    <nav v-if="batchPages>1" class="pm-toolbar workflow-pager" :aria-label="t('寄回批次分页')">
+      <button type="button" :disabled="locked || batchBusy || batchPage<=1" @click="readBatches(batchPage-1)">{{t('上一页批次')}}</button>
+      <span>{{t('{0} / {1} 页 · 共 {2} 批',[batchPage,batchPages,batchTotal])}}</span>
+      <button type="button" :disabled="locked || batchBusy || batchPage>=batchPages" @click="readBatches(batchPage+1)">{{t('下一页批次')}}</button>
     </nav>
   </section>
-  <p id="myPoolCounts" class="workflow-summary">{{counts}}</p>
-  <div class="pm-toolbar workflow-pager" v-show="verified && pages > 1" aria-label="参与记录分页"><button id="myPoolPrev" :disabled="locked || loading || page<=1" @click="turn(-1)">上一页</button><span id="myPoolPage">第 {{page}} / {{pages}} 页</span><button id="myPoolNext" :disabled="locked || loading || page>=pages" @click="turn(1)">下一页</button></div>
+  <p id="myPoolCounts" class="workflow-summary">{{noticeText(counts)}}</p>
+  <div class="pm-toolbar workflow-pager" v-show="verified && pages > 1" :aria-label="t('参与记录分页')"><button id="myPoolPrev" :disabled="locked || loading || page<=1" @click="turn(-1)">{{t('上一页')}}</button><span id="myPoolPage">{{t('第 {0} / {1} 页',[page,pages])}}</span><button id="myPoolNext" :disabled="locked || loading || page>=pages" @click="turn(1)">{{t('下一页')}}</button></div>
   <div id="myPoolRecords"><section v-for="ctx in records.values()" :key="ctx.key" :data-record-key="ctx.key" class="pm-pool-card">
-    <h2 class="pm-wide">{{ctx.row.letter_no}} · {{ctx.row.requested_postmark}}</h2><p class="pm-wide">发起人 ID：{{ctx.row.owner}}</p>
-    <p class="pm-wide">共 {{ctx.row.unit_count}} 件 · 缺失 {{ctx.row.missing_count}} 件 · 已寄回 {{ctx.row.sent_count}} 件 · 已签收 {{ctx.row.delivered_count}} 件</p>
-    <p class="pm-wide">求戳信寄出：{{ctx.row.sent_date || '尚未寄出'}}；预计寄回：{{ctx.row.expected_send_date || '待安排'}}</p>
-    <button type="button" class="text-button" :aria-expanded="ctx.open" :disabled="locked" @click="toggle(ctx)">{{ctx.open ? '收起明细' : '查看明细／修改资料'}}</button>
+    <h2 class="pm-wide">{{ctx.row.letter_no}} · {{ctx.row.requested_postmark}}</h2><p class="pm-wide">{{t('发起人 ID：{0}',[ctx.row.owner])}}</p>
+    <p class="pm-wide">{{t('共 {0} 件 · 缺失 {1} 件 · 已寄回 {2} 件 · 已签收 {3} 件',[ctx.row.unit_count,ctx.row.missing_count,ctx.row.sent_count,ctx.row.delivered_count])}}</p>
+    <p class="pm-wide">{{t('求戳信寄出：{0}；预计寄回：{1}',[ctx.row.sent_date||t('尚未寄出'),ctx.row.expected_send_date||t('待安排')])}}</p>
+    <button type="button" class="text-button" :aria-expanded="ctx.open" :disabled="locked" @click="toggle(ctx)">{{t(ctx.open?'收起明细':'查看明细／修改资料')}}</button>
     <div class="pm-wide" :hidden="!ctx.open" :inert="locked"><template v-if="ctx.open">
-      <p v-if="ctx.reading">正在读取明细…</p><template v-else-if="ctx.error"><p>{{ctx.error}}</p><button type="button" @click="openDetails(ctx)">重试明细</button></template>
+      <p v-if="ctx.reading">{{t('正在读取明细…')}}</p><template v-else-if="ctx.error"><p>{{noticeText(ctx.error)}}</p><button type="button" @click="openDetails(ctx)">{{t('重试明细')}}</button></template>
       <template v-else-if="ctx.detail"><letter-tracking v-if="ctx.row.sent_date" :letter-id="ctx.row.letter_id" :owner="ctx.row.owner" participant></letter-tracking><letter-tracking v-if="ctx.row.sent_date" leg="return" :letter-id="ctx.row.letter_id" :owner="ctx.row.owner" participant></letter-tracking><form class="pm-fields" @input="ctx.dirty=true" @submit.prevent="save(ctx)">
-        <label class="pm-wide">回信地址<textarea v-model="ctx.address" rows="2" maxlength="2000" required :disabled="!ctx.row.can_edit_address"></textarea></label>
+        <label class="pm-wide">{{t('回信地址')}}<textarea v-model="ctx.address" rows="2" maxlength="2000" required :disabled="!ctx.row.can_edit_address"></textarea></label>
         <label v-for="item in ctx.row.items" :key="item.item_id">{{item.name}}<input type="number" min="0" max="1000" step="1" required v-model.number="ctx.quantities[item.item_id]" :disabled="!ctx.row.can_edit_quantity"></label>
-        <button class="primary-button" type="submit" :disabled="!ctx.row.can_edit_address">保存我的地址／数量</button><p class="pm-wide" role="status">{{ctx.feedback}}</p></form>
-        <div v-if="ctx.detail.unit_pages>1" class="pm-toolbar workflow-pager" :inert="ctx.turning"><button :disabled="ctx.unitPage<=1" @click="turnUnits(ctx,-1)">实物上一页</button><span>实物第 {{ctx.unitPage}} / {{ctx.detail.unit_pages}} 页</span><button :disabled="ctx.unitPage>=ctx.detail.unit_pages" @click="turnUnits(ctx,1)">实物下一页</button></div>
-        <div v-for="unit in ctx.detail.units" :key="unit.unit_id" class="pm-unit" :class="{'pm-missing':unit.state==='missing'}"><strong>{{unit.code}}</strong><span>{{[labels[unit.state],unit.batch_no,unit.dispatch_date,unit.tracking_number].filter(Boolean).join(' · ')}}</span>
-          <button class="text-button" type="button" @click="history(ctx,unit)">状态／历史</button></div><p v-if="!ctx.detail.units.length">尚未分配实物</p>
+        <button class="primary-button" type="submit" :disabled="!ctx.row.can_edit_address">{{t('保存我的地址／数量')}}</button><p class="pm-wide" role="status">{{noticeText(ctx.feedback)}}</p></form>
+        <div v-if="ctx.detail.unit_pages>1" class="pm-toolbar workflow-pager" :inert="ctx.turning"><button :disabled="ctx.unitPage<=1" @click="turnUnits(ctx,-1)">{{t('实物上一页')}}</button><span>{{t('实物第 {0} / {1} 页',[ctx.unitPage,ctx.detail.unit_pages])}}</span><button :disabled="ctx.unitPage>=ctx.detail.unit_pages" @click="turnUnits(ctx,1)">{{t('实物下一页')}}</button></div>
+        <div v-for="unit in ctx.detail.units" :key="unit.unit_id" class="pm-unit" :class="{'pm-missing':unit.state==='missing'}"><strong>{{unit.code}}</strong><span>{{[t(labels[unit.state]||unit.state||''),unit.batch_no,unit.dispatch_date,unit.tracking_number].filter(Boolean).join(' · ')}}</span>
+          <button class="text-button" type="button" @click="history(ctx,unit)">{{t('状态／历史')}}</button></div><p v-if="!ctx.detail.units.length">{{t('尚未分配实物')}}</p>
       </template></template></div></section></div>
 </main></body></html>

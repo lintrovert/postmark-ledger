@@ -61,6 +61,13 @@ try{for(const width of [1440,320]){
  await card(12).locator('textarea').fill('保存第十二封');await card(11).locator('textarea').fill('第十一封尚未保存');await card(12).getByRole('button',{name:'保存我的地址／数量'}).click();await loaded();
  assert.equal(await card(11).locator('textarea').inputValue(),'第十一封尚未保存');assert.equal(await card(12).locator('textarea').inputValue(),'保存第十二封');assert.equal(writes[0].edit.letter_id,12);checks++;
  approve=false;await page.locator('#myPoolNext').click();assert.match(await page.locator('#myPoolPage').textContent(),/1 \/ 3/);assert.equal(await card(11).locator('textarea').inputValue(),'第十一封尚未保存');checks++;
+ const draft=await card(11).locator('textarea').inputValue(), writesBefore=writes.length;
+ for(const [lang,summary] of [['en','Results: 12 source letters · 12 items'],['ja','検索結果：元の手紙12通 · 12点'],['fr','Résultats : 12 lettres sources · 12 objets'],['ru','Результат: писем 12, предметов 12'],['zh','本次查询共 12 封来源信件 · 12 件']]){
+   await page.evaluate(code=>QslI18n.setLanguage(code),lang);
+   await page.locator('#myPoolCounts').getByText(summary,{exact:true}).waitFor();
+   assert.equal(await card(11).locator('textarea').inputValue(),draft);
+   assert.equal(writes.length,writesBefore);
+ }
  await scan(1);assert.match(await page.locator('#participantScanStatus').textContent(),/请先保存/);assert.equal(writes.filter(w=>w.receipt).length,0);checks++;
  await card(11).getByRole('button',{name:'状态／历史'}).click();assert.match(await card(11).textContent(),/请先保存本封/);assert.equal(await page.locator('#unitEventsDialog').count(),0);checks++;
  saveFail=true;await card(11).getByRole('button',{name:'保存我的地址／数量'}).click();await loaded();assert.equal(await card(11).locator('textarea').inputValue(),'第十一封尚未保存');assert.match(await card(11).textContent(),/资料已更新/);checks++;saveFail=false;

@@ -85,10 +85,11 @@
     }
   };
   Vue.createApp({
+    mixins:[PostmarkLocale],
     components:{BatchBrowser:batchBrowser,WorkflowPager:{
-      props:['meta','locked','noun'], emits:['turn'],
-      template:`<div class="pm-toolbar workflow-pager"><button :disabled="locked || meta.page<=1" @click="$emit('turn',meta.page-1)">上一页</button>
-      <span>第 {{meta.page}} / {{meta.pages}} 页 · 共 {{meta.total}} {{noun}}</span><button :disabled="locked || meta.page>=meta.pages" @click="$emit('turn',meta.page+1)">下一页</button></div>`
+      mixins:[PostmarkLocale],props:['meta','locked','noun'], emits:['turn'],
+      template:`<div class="pm-toolbar workflow-pager"><button :disabled="locked || meta.page<=1" @click="$emit('turn',meta.page-1)">{{t('上一页')}}</button>
+      <span>{{t(noun==='件'?'第 {0} / {1} 页 · 共 {2} 件':'第 {0} / {1} 页 · 共 {2} 个批次',[meta.page,meta.pages,meta.total])}}</span><button :disabled="locked || meta.page>=meta.pages" @click="$emit('turn',meta.page+1)">{{t('下一页')}}</button></div>`
     }},
     data:() => ({
       labels, list:emptyPage(), batchList:emptyPage(), counts:emptyCounts(), rows:[], batchRows:[],
@@ -103,8 +104,8 @@
       addresses(){return [...new Set(this.picked.map(row=>row.return_address))];},
       hint(){
         if (!this.selected.size) return '';
-        return '已选 '+this.selected.size+' 件，来自 '+new Set(this.picked.map(row=>row.letter_id)).size+' 封信（含其他页）。'+
-          (this.addresses.length>1 ? '所选件的地址不一致，请核对并明确填写本批地址。' : '');
+        return this.t('已选 {0} 件，来自 {1} 封信（含其他页）。',[this.selected.size,new Set(this.picked.map(row=>row.letter_id)).size])+
+          (this.addresses.length>1 ? this.t('所选件的地址不一致，请核对并明确填写本批地址。') : '');
       },
     },
     watch:{picked(){
@@ -124,7 +125,7 @@
       togglePerson(person){
         if(this.busy)return;
         if(this.participant===person.participant_id){this.expanded=!this.expanded;return;}
-        if(this.selected.size && !confirm('切换参与人会清空当前已选件，继续切换？'))return;
+        if(this.selected.size && !confirm(this.t('切换参与人会清空当前已选件，继续切换？')))return;
         this.participant=person.participant_id; this.expanded=true; this.filters();
       },
       selectParticipant(row){
@@ -145,8 +146,8 @@
           this.directoryQuery=text;
           this.directoryPage=result.page;
           this.directoryPages=result.pages;
-          this.directoryMessage=result.total?'名单第 '+result.page+' / '+result.pages+' 页，共 '+result.total+' 人':'没有找到匹配的参与人';
-        } catch(error){if (!active.signal.aborted) {this.directoryFailed=true;this.directoryMessage=error.message+' 请重新查找。';}}
+          this.directoryMessage=result.total?['名单第 {0} / {1} 页，共 {2} 人',result.page,result.pages,result.total]:'没有找到匹配的参与人';
+        } catch(error){if (!active.signal.aborted) {this.directoryFailed=true;this.directoryMessage=error.message;}}
         finally {if (!active.signal.aborted) this.directoryBusy=false;}
       },
       async load(){
@@ -215,7 +216,7 @@
       async packed(count,batches){
         this.batchPage=1; this.batchToken=''; this.addressPanel=false; this.addressEdited=false; this.address=''; this.quickAddresses=[]; this.selected.clear();
         const loaded=await this.load();
-        this.message='已装入 '+count+' 件，已建立 '+batches+' 个待寄批次。'+(loaded?'':'请刷新列表查看。');
+        this.message=[loaded?'已装入 {0} 件，已建立 {1} 个待寄批次。':'已装入 {0} 件，已建立 {1} 个待寄批次。请刷新列表查看。',count,batches];
         if(this.grouped)await this.findPeople(this.directoryPage,this.directoryQuery);
         await this.$refs.returns.refresh();
       },
@@ -234,7 +235,7 @@
         if(!address)throw Error('请填写本批回信地址。');
         if(rows){await this.pack(rows,address);return;}
         const person=this.people.find(p=>p.participant_id===this.participant);
-        if((!this.grouped || person?.ready_count!==total) && !confirm('将全部 '+total+' 件分成 '+result.batches+' 个待寄批次，确认装入？'))return;
+        if((!this.grouped || person?.ready_count!==total) && !confirm(this.t('将全部 {0} 件分成 {1} 个待寄批次，确认装入？',[total,result.batches])))return;
         const saved=await api('dispatch',{method:'POST',body:JSON.stringify({action:'pack_all',participant:this.participant,digest:result.digest,return_address:address})});
         await this.packed(saved.count,saved.batch_count);
       });},
@@ -246,7 +247,7 @@
       changeBatch(batch,details,question,success){
         const browser=this.$refs.returns;
         return this.run(async()=>{
-          if(!confirm(question))return;
+          if(!confirm(this.noticeText(question)))return;
           const row=batch.row;
           browser.feedback='';browser.errorBatch=null;
           try{
@@ -254,7 +255,7 @@
           }catch(error){
             browser.errorBatch=row.batch_id;browser.feedback=error.message;return;
           }
-          browser.drafts.delete(row.batch_id);browser.feedback=row.batch_no+' '+success;
+          browser.drafts.delete(row.batch_id);browser.feedback=[success,row.batch_no];
           await this.load();
           if(this.grouped)await this.findPeople(this.directoryPage,this.directoryQuery);
           await browser.refresh();
@@ -263,15 +264,15 @@
       sendBatch(batch,form){
         const date=PostmarkDateTime.parse(form.elements.date.value,true)?.date;
         if(!date){
-          form.elements.date.setCustomValidity('请填写有效日期，例如 20261119。');
+          form.elements.date.setCustomValidity(this.t('请填写有效日期，例如 20261119。'));
           form.elements.date.reportValidity();
           return;
         }
         return this.changeBatch(batch,{action:'send',sent_date:date,tracking_number:form.elements.tracking.value,carrier:form.elements.carrier.value},
-          '确认这 '+batch.units.length+' 件已经实际寄出？登记后参与人不能再修改资料。','已登记寄出。');
+          ['确认这 {0} 件已经实际寄出？登记后参与人不能再修改资料。',batch.units.length],'{0} 已登记寄出。');
       },
       cancelBatch(batch){
-        return this.changeBatch(batch,{action:'cancel'},'取消这个尚未寄出的批次？物品会回到待安排列表。','已取消，装入的件已回到待寄列表。');
+        return this.changeBatch(batch,{action:'cancel'},'取消这个尚未寄出的批次？物品会回到待安排列表。','{0} 已取消，装入的件已回到待寄列表。');
       },
       stop(){PostmarkScanner.stop();},
       camera(){PostmarkScanner.camera(document.getElementById('dispatchVideo'),this.scan,text=>{this.message=text;});},
@@ -301,7 +302,7 @@
           if(!this.participant && !this.selected.size)this.selectParticipant(row);
           this.expanded=true; this.batchPage=1;
           if(this.grouped)this.$refs.returns.showScan(result);else this.batchToken=scan.token;
-          if (this.grouped || await this.load()) {this.message='已停止扫描，显示总包 '+row.batch_no+'，共 '+result.rows.length+' 件。';
+          if (this.grouped || await this.load()) {this.message=['已停止扫描，显示总包 {0}，共 {1} 件。',row.batch_no,result.rows.length];
             await this.$nextTick();document.getElementById('dispatchBatches').scrollIntoView({block:'start'});}
           return;
         }
@@ -315,7 +316,7 @@
           this.selectParticipant(row); this.page=this.batchPage=1; this.batchToken='';
           if (!await this.load()) return;
         }
-        this.message='已选择 '+this.selected.size+' 件，继续扫描，最后确认装入。';
+        this.message=['已选择 {0} 件，继续扫描，最后确认装入。',this.selected.size];
       }
     },
     async mounted(){this.findPeople(1);await this.load();const token=new URLSearchParams(location.search).get('batch');if(/^[a-f0-9]{32}$/.test(token||''))await this.addScan({package:true,batch:true,token},scanContext);},

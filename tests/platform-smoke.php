@@ -6,7 +6,7 @@ function platform_check(bool $ok,string $message): void {if(!$ok)throw new Runti
 $name='qsl_platform_test_'.bin2hex(random_bytes(5));$root=sys_get_temp_dir().'/'.$name;$server=null;
 $pdo=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4',getenv('QSL_TEST_DB_USER')?:'root',getenv('QSL_TEST_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function platform_http(string $path,?array $data=null,string $token='root-fixture',string $method='GET'): array {
- global $port;$curl=curl_init('http://127.0.0.1:'.$port.'/backend/api/'.$path);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>20,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-Admin-Token: '.$token]]);if($data!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($data));$body=curl_exec($curl);$code=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);return [$code,json_decode((string)$body,true),$body];
+ global $port;$curl=curl_init('http://127.0.0.1:'.$port.'/api/'.preg_replace('/\.php(?=\?|$)/','',$path));curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>20,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-Admin-Token: '.$token]]);if($data!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($data));$body=curl_exec($curl);$code=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);return [$code,json_decode((string)$body,true),$body];
 }
 try {
  $pdo->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4');
@@ -16,19 +16,17 @@ try {
  $config=['db'=>['host'=>'127.0.0.1','port'=>3306,'database'=>$name,'username'=>getenv('QSL_TEST_DB_USER')?:'root','password'=>getenv('QSL_TEST_DB_PASSWORD')?:''],'app'=>['admin_token'=>'root-fixture','admin_username'=>'rootadmin'],'mail'=>['enabled'=>false]];
  file_put_contents($root.'/backend/config.php','<?php return '.var_export($config,true).';');
  file_put_contents($root.'/backend/tenant-config/.vault-runtime.php','<?php return '.var_export(base64_encode(random_bytes(32)),true).';');
- $config['wavelog']=['site_url'=>'https://root.example.test','base_url'=>'https://root.example.test/api/v2','token'=>'wl2_root_fixture','callsign'=>'ROOT'];
- file_put_contents($root.'/backend/config.php','<?php return '.var_export($config,true).';');
- file_put_contents($root.'/backend/oqrs.config.php','<?php return '.var_export(['enabled'=>true,'station_ids'=>[1,2],'database'=>['host'=>'127.0.0.1','port'=>3306,'database'=>'root_remote_fixture','username'=>'fixture','password'=>fixture_password('service-account')]],true).';');
+ mkdir($root.'/public',0700,true);copy(__DIR__.'/../public/index.php',$root.'/public/index.php');copy(__DIR__.'/../dev-router.php',$root.'/dev-router.php');
  $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
- $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
+ $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root.'/public',$root.'/dev-router.php'],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);
  for($i=0;$i<30;$i++){if(platform_http('platform.php')[0]===200)break;usleep(100000);}
  platform_check(platform_http('platform.php',null,'bad')[0]===401,'Unauthenticated platform access');
  platform_check(platform_http('site.php?session=1',null,'')[0]===401,'Anonymous session probe accepted');
  platform_check(platform_http('site.php?session=1',null,'bad')[0]===401,'Invalid session probe accepted');
  platform_check(platform_http('site.php?session=1')[1]['data']['authenticated']===true,'Root session probe failed');
- $account=['username'=>'member_a','password'=>fixture_password('initial-account'),'email'=>'a@example.test','callsign'=>'VR2ABC'];
+ $account=['username'=>'member_a','password'=>fixture_password('initial-account'),'email'=>'a@example.test','display_name'=>'测试成员'];
  foreach(['abcdef1','abcdefghijkl','12345678'] as $weak){$bad=array_replace($account,['password'=>$weak]);platform_check(platform_http('platform.php',['action'=>'create']+$bad,'root-fixture','POST')[0]===422,'Weak admin-created password accepted');platform_check(platform_http('register.php',$bad,'','POST')[0]===422,'Weak registration password accepted');}
- $pdo->exec('DELETE FROM `'.$name.'`.qsl_oqrs_rate_limits');
+ $pdo->exec('DELETE FROM `'.$name.'`.postmark_request_limits');
  $a=platform_http('platform.php',['action'=>'create']+$account,'root-fixture','POST');platform_check($a[0]===201,'Create A: '.$a[2]);$aId=$a[1]['data']['id'];
  $account['username']='member_b';$b=platform_http('platform.php',['action'=>'create']+$account,'root-fixture','POST');platform_check($b[0]===201,'Create B');$bId=$b[1]['data']['id'];
  $login=platform_http('auth.php',['username'=>'member_a','password'=>$account['password']],'','POST');platform_check($login[0]===200,'Login A: '.$login[2]);$aToken=$login[1]['data']['token'];
@@ -41,11 +39,12 @@ try {
  platform_check($aEvents[0]===200&&count($aEvents[1]['data']['events'])===2,'Security records selected wrong account');
  platform_check($bEvents[0]===200&&count($bEvents[1]['data']['events'])===1,'Security records crossed tenant boundary');
  $stmt=$pdo->prepare('SELECT database_name,install_version FROM `'.$name.'`.qsl_platform_users WHERE id=?');$stmt->execute([$aId]);$verifyOwner=$stmt->fetch();
- $verificationCode=strtoupper(bin2hex(random_bytes(8)));
- $pdo->prepare('INSERT INTO `'.$verifyOwner['database_name'].'`.admin_email_verifications (install_version,challenge_email_hash,challenge_auth_version,challenge_hash,expires_at) VALUES (?,?,?,?,?)')
+ require_once __DIR__.'/../backend/lib/schema.php';
+ $aDb=member_connection($config['db'],$verifyOwner['database_name']);$verificationCode=bin2hex(random_bytes(32));
+ $aDb->prepare('INSERT INTO admin_email_verifications (install_version,challenge_email_hash,challenge_auth_version,challenge_hash,expires_at) VALUES (?,?,?,?,?)')
      ->execute([$verifyOwner['install_version'],hash('sha256','a@example.test'),$verifyOwner['install_version'],hash('sha256',$verificationCode),time()+600]);
- platform_check(platform_http('email-verification.php',['action'=>'confirm','code'=>$verificationCode],$bToken,'POST')[0]===422,'Cross-tenant email code accepted');
- $verified=platform_http('email-verification.php?tenant='.$bId,['action'=>'confirm','code'=>$verificationCode,'tenant_id'=>$bId],$aToken,'POST');
+ platform_check(platform_http('email-verification.php',['action'=>'confirm','token'=>$verificationCode],$bToken,'POST')[0]===422,'Cross-tenant email code accepted');
+ $verified=platform_http('email-verification.php?tenant='.$bId,['action'=>'confirm','token'=>$verificationCode,'tenant_id'=>$bId],$aToken,'POST');
  platform_check($verified[0]===200&&$verified[1]['data']['verified'],'Email verification chose wrong tenant');
  platform_check(platform_http('email-verification.php',null,$bToken)[1]['data']['verified']===false,'Email verification leaked across tenants');
  platform_check(platform_http('email-verification.php',null,'root-fixture')[0]===409,'Static token email verification allowed');
@@ -74,58 +73,27 @@ try {
  $invalidFooter['police_url']='https://beian.mps.gov.cn/#/query/webSearch';platform_check(platform_http('appearance.php',$invalidFooter,$aToken,'PUT')[0]===200,'Official footer URL rejected');
  platform_check(platform_http('platform.php',['action'=>'registration','enabled'=>true],$aToken,'POST')[0]===403,'Member escalated to root');
  platform_check(platform_http('platform.php',['action'=>'invite'],$aToken,'POST')[0]===403,'Ordinary member invited');
- $card=platform_http('cards.php',['call_sign'=>'VR2ABC','address'=>'Private address','sent_date'=>'2026-01-01'],$aToken,'POST');platform_check($card[0]===201,'Create private card: '.$card[2]);$card=$card[1]['data'];
+ $card=platform_http('letters.php',['record_kind'=>'postcard','institution_name'=>'测试收件人','postcard_subject'=>'示例主题','address'=>'Private address','sent_date'=>'2026-01-01'],$aToken,'POST');platform_check($card[0]===201,'Create private card: '.$card[2]);$card=$card[1]['data'];
  platform_check($card['tenant_id']===$aId,'Missing QR tenant');
- platform_check(platform_http('cards.php',null,$bToken)[1]['data']===[],'Cross-tenant list leak');
- platform_check(platform_http('cards.php?id='.$card['id'],null,$bToken)[0]===404,'Cross-tenant card ID leak');
- platform_check(platform_http('cards.php?tenant='.$aId,null,$bToken)[1]['data']===[],'Forged tenant query changed authenticated context');
- platform_check(platform_http('shipments.php?tenant='.$aId,null,$bToken)[1]['data']['cards']===[],'Unified shipment list crossed tenant boundary');
- platform_check(platform_http('notifications.php?action=status&card_ids='.$card['id'].'&tenant='.$aId,null,$bToken)[1]['data']['rows']===[],'Mail status crossed tenant boundary');
- platform_check(platform_http('shipments.php',null,$aToken)[1]['data']['cards'][0]['tenant_id']===$aId,'Unified member QR must retain tenant routing');
- platform_check(platform_http('shipments.php',['action'=>'prepare','plans'=>[['id'=>1,'revision'=>1]]],$bToken,'POST')[0]===422,'Unconfigured tenant can prepare another request');
- $schemaA='qsl_u_'.$aId;
- $pdo->exec("INSERT INTO `".$schemaA."`.qsl_qso_receipts(source,remote_source,qso_id,call_sign,qso_time,station_id,received,incoming_received_at,incoming_grid) VALUES(REPEAT('a',64),REPEAT('b',64),7,'VR2ABC','2026-01-01',1,1,'2026-01-02','OL78')");
- $pdo->exec("INSERT INTO `".$schemaA."`.qsl_qso_images(receipt_id,image_data,thumbnail,width,height) VALUES(1,'private-qso-photo','private-qso-thumb',1,1)");
- platform_check(platform_http('received.php',null,$aToken)[1]['data']['cards'][0]['kind']==='qso','Member QSO gallery missing');
- platform_check(platform_http('received.php?tenant='.$aId,null,$bToken)[1]['data']['cards']===[],'QSO gallery crossed tenant boundary');
- platform_check(platform_http('card-images.php?id=qso:1',null,$aToken)[2]==='private-qso-photo','Member QSO image unavailable');
- platform_check(platform_http('card-images.php?id=qso:1&tenant='.$aId,null,$bToken)[0]===404,'QSO photo crossed tenant boundary');
- platform_check(platform_http('card-images.php?id=qso:1',null,$bToken,'DELETE')[1]['data']['deleted']===false,'Cross-member QSO photo deleted');
+ platform_check(platform_http('letters.php',null,$bToken)[1]['data']===[],'Cross-tenant list leak');
+ platform_check(platform_http('letters.php?id='.$card['id'],null,$bToken)[0]===422,'Cross-tenant card ID leak');
+ platform_check(platform_http('letters.php?tenant='.$aId,null,$bToken)[1]['data']===[],'Forged tenant query changed authenticated context');
+ platform_check(platform_http('letters.php?view=print&tenant='.$aId,null,$bToken)[1]['data']['cards']===[],'Unified shipment list crossed tenant boundary');
+ platform_check(platform_http('letter-mail.php?letter_ids='.$card['id'].'&tenant='.$aId,null,$bToken)[1]['data']['rows']===[],'Mail status crossed tenant boundary');
+ platform_check(platform_http('letters.php?view=print',null,$aToken)[1]['data']['cards'][0]['tenant_id']===$aId,'Unified member QR must retain tenant routing');
+ $aDb->prepare("INSERT INTO postmark_images(letter_id,image_data,thumbnail,width,height) VALUES(?,'private-photo','private-thumb',1,1)")->execute([$card['id']]);
+ platform_check(platform_http('letter-images.php?id=1',null,$aToken)[2]==='private-photo','Member fixture photo unavailable');
+ platform_check(platform_http('letter-images.php?id=1',null,$bToken)[0]===404,'Member photo crossed tenant boundary');
  platform_http('platform.php',['action'=>'permissions','id'=>$aId,'permissions'=>['gallery'=>false]],'root-fixture','POST');
- platform_check(platform_http('card-images.php?id=qso:1',null,$aToken)[0]===403,'Disabled gallery still serves QSO image');
+ platform_check(platform_http('letter-images.php?id=1',null,$aToken)[0]===403,'Disabled gallery still serves QSO image');
  platform_http('platform.php',['action'=>'permissions','id'=>$aId,'permissions'=>['gallery'=>true]],'root-fixture','POST');
- platform_check(platform_http('cards.php',null,$bId.'.'.substr($aToken,33))[0]===401,'Token prefix forgery accepted');
- $public='public.php?token='.$card['public_token'];
+ platform_check(platform_http('letters.php',null,$bId.'.'.substr($aToken,33))[0]===401,'Token prefix forgery accepted');
+ $public='letter-public.php?token='.$card['public_token'];
  platform_check(platform_http($public.'&tenant='.$aId,null,'')[0]===200,'Public QR route failed');
  platform_check(platform_http($public.'&tenant='.$bId,null,'')[0]===404,'Public QR cross-tenant leak');
  platform_check(platform_http($public,null,'')[0]===404,'Tenant card leaked via legacy public route');
  platform_http('settings.php',['return_address'=>'Owner A'],$aToken,'PUT');
  platform_check(platform_http('settings.php',null,$bToken)[1]['data']['return_address']==='','Shared address leaked');
- platform_check(platform_http('oqrs.php',null,$aToken)[0]!==200,'Inherited root OQRS');
- platform_check(platform_http('site.php',null,$aToken)[1]['data']['wavelog_available']===false,'Unconfigured navigation exposed');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved'],'bad','POST')[0]===401,'Unauthenticated diagnostics');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved'],$aToken,'POST')[0]===422,'Unconfigured diagnostics accepted');
- $own=['action'=>'save','mode'=>'own','confirm_replace'=>true,'site_url'=>'https://member.example.test','token'=>'wl2_member_private_token','host'=>'db.example.test','port'=>3306,'database'=>'member_wavelog','username'=>'private_db_user','password'=>fixture_password('member-service'),'station_ids'=>'9','callsign'=>'VR2ABC'];
- platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===200,'Own integration save');
- $encrypted=$pdo->query("SELECT envelope FROM `".$name."`.qsl_integrations WHERE owner='".$aId."'")->fetchColumn();
- platform_check(!str_contains($encrypted,fixture_password('member-service'))&&!str_contains($encrypted,'private_db_user')&&!str_contains($encrypted,'member_private_token'),'Plaintext credentials stored');
- platform_check(platform_http('site.php',null,$aToken)[1]['data']['wavelog_available']===true,'Configured navigation hidden');
- $redacted=platform_http('integration.php?owner='.$aId)[2];platform_check(!str_contains($redacted,'private_db_')&&!str_contains($redacted,'member.example.test')&&!str_contains($redacted,'envelope'),'Root read member credentials');
- platform_check(platform_http('integration.php?owner='.$aId,null,$bToken)[0]===403,'Cross-user credential metadata read');
- platform_check(platform_http('integration.php',['action'=>'test','source'=>'saved','owner'=>$aId],$bToken,'POST')[0]===403,'Cross-user diagnostic access');
- $invalidDraft=$own;$invalidDraft['action']='test';$invalidDraft['source']='draft';$invalidDraft['host']='127.0.0.1';
- platform_check(platform_http('integration.php',$invalidDraft,$aToken,'POST')[0]===422,'Draft diagnostics private-address bypass');
- platform_check($pdo->query("SELECT envelope FROM `".$name."`.qsl_integrations WHERE owner='".$aId."'")->fetchColumn()===$encrypted,'Diagnostic changed saved credentials');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'1'],$bToken,'POST')[0]===403,'Member shared root Wavelog');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'99'],'root-fixture','POST')[0]===422,'Root station scope bypass');
- platform_check(platform_http('integration.php',['action'=>'share','owner'=>$aId,'station_ids'=>'1'],'root-fixture','POST')[0]===200,'Root sharing own Wavelog');
- platform_check(platform_http('integration.php',null,$aToken)[1]['data']['mode']==='shared','Share mode absent');
- platform_check(platform_http('integration.php',['action'=>'export'],$aToken,'POST')[0]===403,'Member exported vault');
- $export=platform_http('integration.php',['action'=>'export'],'root-fixture','POST');platform_check($export[0]===200&&!str_contains($export[2],'runtime')&&!str_contains($export[2],fixture_password('member-service')),'Export leaks runtime key or plaintext');
- platform_check(platform_http('integration.php',['action'=>'save','owner'=>$aId,'mode'=>'none','confirm_replace'=>true],'root-fixture','POST')[0]===200,'Root override failed');
- platform_check(platform_http('wavelog.php',null,$aToken)[0]===404,'Disabled integration API still available');
- $own['host']='127.0.0.1';platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===422,'Private network accepted for member');
- $own['host']='db.example.test';$own['mode']='requested';platform_check(platform_http('integration.php',$own,$aToken,'POST')[0]===200,'Shared integration request');
  platform_http('platform.php',['action'=>'grant_invite','id'=>$aId,'enabled'=>true],'root-fixture','POST');
  $invite=platform_http('platform.php',['action'=>'invite'],$aToken,'POST');platform_check($invite[0]===201,'Authorized invitation failed');$code=$invite[1]['data']['code'];
  $account['username']='invited';$account['invite']=$code;$account['password']='1234567!';
@@ -138,25 +106,25 @@ try {
  $invite=platform_http('platform.php',['action'=>'invite'],$aToken,'POST')[1]['data']['code'];
  platform_http('platform.php',['action'=>'grant_invite','id'=>$aId,'enabled'=>false],'root-fixture','POST');
  $account['username']='revoked';$account['invite']=$invite;platform_check(platform_http('register.php',$account,'','POST')[0]===422,'Revoked issuer invite accepted');
- platform_http('platform.php',['action'=>'disable','id'=>$aId],'root-fixture','POST');platform_check(platform_http('cards.php',null,$aToken)[0]===403,'Disabled user kept access');
+ platform_http('platform.php',['action'=>'disable','id'=>$aId],'root-fixture','POST');platform_check(platform_http('letters.php',null,$aToken)[0]===403,'Disabled user kept access');
  platform_check(platform_http('site.php?session=1',null,$aToken)[0]===403,'Disabled session probe accepted');
- platform_http('platform.php',['action'=>'enable','id'=>$aId],'root-fixture','POST');platform_check(platform_http('cards.php',null,$aToken)[0]===401,'Reenabled account resurrected session');
+ platform_http('platform.php',['action'=>'enable','id'=>$aId],'root-fixture','POST');platform_check(platform_http('letters.php',null,$aToken)[0]===401,'Reenabled account resurrected session');
  platform_check(platform_http('site.php?session=1',null,$aToken)[0]===401,'Revoked session probe accepted');
  $list=platform_http('platform.php')[1]['data'];
  platform_check(count($list['invites'])===2 && $list['invites'][0]['code']!==null,'Admin invite visibility/decryption');
  $used=array_values(array_filter($list['invites'],fn($i)=>$i['used_by']))[0];
- platform_check($used['issuer_name']==='member_a' && $used['recipient_callsign']==='VR2ABC','Invite attribution missing');
+ platform_check($used['issuer_name']==='member_a' && $used['recipient_display_name']==='测试成员','Invite attribution missing');
  platform_check(platform_http('platform.php',['action'=>'delete_invite','token_hash'=>$used['token_hash']],$bToken,'POST')[0]===403,'Other member deleted invite');
  platform_check(platform_http('platform.php',['action'=>'permissions','id'=>$bId,'permissions'=>['cards'=>false]],$bToken,'POST')[0]===403,'Member changed permissions');
  platform_http('platform.php',['action'=>'permissions','id'=>$bId,'permissions'=>['cards'=>false]],'root-fixture','POST');
- platform_check(platform_http('cards.php',null,$bToken)[0]===403,'Disabled feature allowed');
- platform_check(platform_http('shipments.php',null,$bToken)[0]===403,'Disabled shipment feature allowed');
+ platform_check(platform_http('letters.php',null,$bToken)[0]===403,'Disabled feature allowed');
+ platform_check(platform_http('letters.php?view=print',null,$bToken)[0]===403,'Disabled shipment feature allowed');
  platform_check(platform_http('account.php',null,$bToken)[0]===200,'Feature switch blocked entire account');
  platform_http('platform.php',['action'=>'permissions','id'=>$bId,'permissions'=>['cards'=>true]],'root-fixture','POST');
  $new=platform_http('platform.php',['action'=>'invite'],'root-fixture','POST')[1]['data']['code'];$hash=hash('sha256',$new);
  platform_http('platform.php',['action'=>'invite_policy','enabled'=>false,'days'=>2],'root-fixture','POST');
  $account['username']='paused_invite';$account['invite']=$new;
- $pdo->exec('DELETE FROM `'.$name.'`.qsl_oqrs_rate_limits');
+ $pdo->exec('DELETE FROM `'.$name.'`.postmark_request_limits');
  platform_check(platform_http('register.php',$account,'','POST')[0]===422,'Global invitation stop bypassed');
  platform_http('platform.php',['action'=>'invite_policy','enabled'=>true,'days'=>2],'root-fixture','POST');
  platform_http('platform.php',['action'=>'ban_invite','token_hash'=>$hash],'root-fixture','POST');
@@ -166,9 +134,9 @@ try {
  platform_http('platform.php',['action'=>'delete_invite','token_hash'=>$hash],'root-fixture','POST');
  platform_check(platform_http('register.php',$account,'','POST')[0]===422,'Deleted invite used');
  platform_check(platform_http('platform.php',['action'=>'ban','id'=>$bId,'until'=>gmdate('Y-m-d\TH:i',time()+86400)],'root-fixture','POST')[0]===200,'Temporary ban failed');
- platform_check(platform_http('cards.php',null,$bToken)[0]===403,'Banned user kept access');
+ platform_check(platform_http('letters.php',null,$bToken)[0]===403,'Banned user kept access');
  $pdo->exec("UPDATE `".$name."`.qsl_platform_users SET ban_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE) WHERE id='".$bId."'");
- platform_check(platform_http('cards.php',null,$bToken)[0]===401,'Ban expiry revived old session');
+ platform_check(platform_http('letters.php',null,$bToken)[0]===401,'Ban expiry revived old session');
  platform_check(platform_http('auth.php',['username'=>'member_b','password'=>fixture_password('initial-account')],'','POST')[0]===200,'Expired ban did not lift');
  platform_check(platform_http('platform.php',['action'=>'delete_user','id'=>$bId,'confirm_username'=>'wrong'],'root-fixture','POST')[0]===422,'Deletion confirmation ignored');
  platform_check(platform_http('platform.php',['action'=>'delete_user','id'=>$bId,'confirm_username'=>'member_b'],'root-fixture','POST')[0]===200,'Delete user failed');
@@ -186,7 +154,7 @@ try {
  platform_check(count(array_filter($actions,fn($action)=>$action==='ban_expired'))===1,'Ban expiry audit missing or duplicated');
  foreach(['create','register','approve','invite','use_invite','invite_policy','registration','ban','delete_user','permissions','grant_invite','enable','disable','invite_expiry','ban_invite','unban_invite','delete_invite'] as $expected)platform_check(in_array($expected,$actions,true),'Missing audit action: '.$expected);
  $serialized=json_encode($allAudit);
- foreach([fixture_password('initial-account'),'root-fixture',fixture_password('member-service'),'wl2_member_private_token',$code,$new,$aToken,$bToken] as $secret)platform_check(!str_contains($serialized,$secret),'Secret in audit');
+ foreach([fixture_password('initial-account'),'root-fixture',$code,$new,$aToken,$bToken] as $secret)platform_check(!str_contains($serialized,$secret),'Secret in audit');
  $filter=platform_http('platform-audit.php?action=permissions&user='.$aId)[1]['data'];platform_check(count($filter['items'])===2&&array_unique(array_column($filter['items'],'actor'))===['root'],'Only authorized gallery switches should be audited');
  $deleted=platform_http('platform-audit.php?action=delete_user&user='.$bId)[1]['data']['items'];
  platform_check(count($deleted)===1&&$deleted[0]['target_name']==='member_b','Deleted account lost audit or rejected operation audited');
@@ -209,10 +177,9 @@ try {
  $keyPath=$root.'/backend/tenant-config/super-public.ssh';$originalKey=file_get_contents($keyPath);file_put_contents($keyPath,str_replace('skey-8apqqd83','tampered',$originalKey));
  $blocked=platform_http('platform.php');platform_check($blocked[0]===503&&$blocked[1]['code']==='QSL_KEY_INTEGRITY_FAILED','Modified key did not stop HTTP execution');
  file_put_contents($keyPath,$originalKey);platform_check(platform_http('platform.php')[0]===200,'Original key restoration did not recover');
- echo "PASS: tenant isolation, invitations/bans/permissions, encrypted credentials, root write-only overrides, scoped root sharing, redacted exports, feature gating, public-key HTTP fail-closed/recovery. Local fixtures only.\n";
+ echo "PASS: tenant isolation, invitations/bans/permissions, scoped postcard records and photos, member print views, feature gating, public-key HTTP fail-closed/recovery. Local fixtures only.\n";
 } catch(Throwable $e) {echo file_get_contents($root.'/server.log');throw $e;} finally {
  if(is_resource($server)){proc_terminate($server);proc_close($server);}
- try {foreach($pdo->query('SELECT id FROM `'.$name.'`.qsl_platform_users') as $row)if(preg_match('/^[a-f0-9]{32}$/D',$row['id']))$pdo->exec('DROP DATABASE IF EXISTS `qsl_u_'.$row['id'].'`');}catch(Throwable $e){}
  $pdo->exec('DROP DATABASE IF EXISTS `'.$name.'`');
  if(is_dir($root)&&strpos(realpath($root),realpath(sys_get_temp_dir()).DIRECTORY_SEPARATOR.'qsl_platform_test_')===0){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST)as$item)$item->isDir()?rmdir($item->getPathname()):unlink($item->getPathname());rmdir($root);}
 }

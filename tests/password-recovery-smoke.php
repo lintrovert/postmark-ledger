@@ -11,7 +11,7 @@ $auto=in_array('--auto',$argv,true);
 if($auto)$root.=" path & 测试's";
 $pdo=new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4',getenv('QSL_TEST_DB_USER')?:'root',getenv('QSL_TEST_DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function recovery_http(string $api,?array $data=null,string $token='',string $method='POST'): array {
- global $port;$curl=curl_init('http://127.0.0.1:'.$port.'/backend/api/'.$api);
+ global $port;$curl=curl_init('http://127.0.0.1:'.$port.'/api/'.preg_replace('/\.php(?=\?|$)/','',$api));
  curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>10,CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-Admin-Token: '.$token]]);
  if($data!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($data));
  $body=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_HTTP_CODE);curl_close($curl);return [$status,json_decode((string)$body,true),(string)$body];
@@ -31,16 +31,17 @@ function recovery_fresh(string $username,string $email,string $owner='root'): st
  recovery_check($result[0]===200,'Request failed');
  $worker=recovery_worker();recovery_check($worker['sent']>=1,'Code not sent by worker');
  $messages=file($root.'/mail.jsonl',FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES);$mail=json_decode(end($messages),true);
- recovery_check($mail[0]===$email&&preg_match('/[A-F0-9]{4}(?:-[A-F0-9]{4}){7}/',$mail[2],$matches)===1,'Wrong mail or missing reset code');
+ recovery_check($mail[0]===$email&&preg_match('/(?<=#token=)[A-F0-9]{32}/',$mail[2],$matches)===1,'Wrong mail or missing reset code');
  return $matches[0];
 }
 function recovery_confirm_http(string $code,string $username='rootadmin',string $email='root@example.test',?string $password=null): array {
  $password ??= fixture_password('reset-default');
- return recovery_http('password-reset.php',['action'=>'confirm','username'=>$username,'email'=>$email,'code'=>$code,'new_password'=>$password,'new_password_confirm'=>$password]);
+ return recovery_http('password-reset.php',['action'=>'confirm','username'=>$username,'email'=>$email,'token'=>$code,'new_password'=>$password,'new_password_confirm'=>$password]);
 }
 try {
  $pdo->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4');$pdo->exec('USE `'.$name.'`');ensure_qsl_schema($pdo,dirname(__DIR__));
  foreach(['backend/api','backend/lib','backend/cli','database'] as $dir){mkdir($root.'/'.$dir,0700,true);foreach(glob(__DIR__.'/../'.$dir.'/*') as $file)if(is_file($file))copy($file,$root.'/'.$dir.'/'.basename($file));}
+ mkdir($root.'/public',0700,true);copy(__DIR__.'/../public/index.php',$root.'/public/index.php');copy(__DIR__.'/../dev-router.php',$root.'/dev-router.php');
  copy_vault_fixture($root);vault_initialize($root,$pdo);
  $password=fixture_password('initial-account');$version=bin2hex(random_bytes(32));
  $config=['db'=>['host'=>'127.0.0.1','port'=>3306,'database'=>$name,'username'=>getenv('QSL_TEST_DB_USER')?:'root','password'=>getenv('QSL_TEST_DB_PASSWORD')?:''],
@@ -50,7 +51,7 @@ try {
  file_put_contents($root.'/backend/config.php','<?php return '.var_export($config,true).';');
  file_put_contents($root.'/backend/lib/mailer.php','<?php function send_site_mail($to,$subject,$body){file_put_contents(__DIR__."/../../attempts.jsonl","attempt\n",FILE_APPEND);if(is_file(__DIR__."/../../mail-delay"))usleep((int)file_get_contents(__DIR__."/../../mail-delay")*1000);if(is_file(__DIR__."/../../mail-fail"))throw new RuntimeException("fixture");file_put_contents(__DIR__."/../../mail.jsonl",json_encode([$to,$subject,$body])."\n",FILE_APPEND);}');
  $socket=stream_socket_server('tcp://127.0.0.1:0');$port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
- $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);fclose($pipes[0]);
+ $server=proc_open([PHP_BINARY,'-S','127.0.0.1:'.$port,'-t',$root.'/public',$root.'/dev-router.php'],[['pipe','r'],['file',$root.'/server.log','a'],['file',$root.'/server.log','a']],$pipes,$root);fclose($pipes[0]);
  for($i=0;$i<30;$i++){if(recovery_http('site.php',null,'','GET')[0]===200)break;usleep(100000);}
  $login=recovery_http('auth.php',['username'=>'rootadmin','password'=>$password]);recovery_check($login[0]===200,'Root login');$token=$login[1]['data']['token'];
  $request=['action'=>'request','username'=>'rootadmin','email'=>'root@example.test'];
@@ -67,13 +68,13 @@ try {
  catch(RuntimeException $error){recovery_check(strpos($error->getMessage(),'加密邮件')!==false,'Wrong missing-key guard');}
  finally {file_put_contents($runtime,$savedRuntime);chmod($runtime,0400);}
  $payload=vault_open('recovery-mail:root:reset:'.$version,$row['envelope'],null,$root);
- preg_match('/[A-F0-9]{4}(?:-[A-F0-9]{4}){7}/',$payload['body'],$match);$code=$match[0];
+ preg_match('/(?<=#token=)[A-F0-9]{32}/',$payload['body'],$match);$code=$match[0];
  recovery_check(strpos(json_encode($row),$code)===false,'Code in plaintext queue');
  $beforeHash=$pdo->query('SELECT token_hash FROM qsl_password_resets')->fetchColumn();
  recovery_check(recovery_http('password-reset.php',$request)[2]===$generic[2]&&$pdo->query('SELECT token_hash FROM qsl_password_resets')->fetchColumn()===$beforeHash,'Cooldown replaced code or leaked account');
  recovery_check(recovery_worker()['sent']===1,'Queued send');
  recovery_check(recovery_confirm_http($code,'rootadmin','root@example.test',$password)[0]===422,'Same password accepted');
- $bad=['action'=>'confirm','username'=>'rootadmin','email'=>'root@example.test','code'=>$code,'new_password'=>'short','new_password_confirm'=>'short'];
+ $bad=['action'=>'confirm','username'=>'rootadmin','email'=>'root@example.test','token'=>$code,'new_password'=>'short','new_password_confirm'=>'short'];
  foreach(['short','abcdef1','abcdefghijkl','12345678'] as $weak){$bad['new_password']=$bad['new_password_confirm']=$weak;recovery_check(recovery_http('password-reset.php',$bad)[0]===422,'Weak password accepted');}
  $pdo->exec("CREATE TRIGGER recovery_audit_failure BEFORE INSERT ON admin_security_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'");
  recovery_check(recovery_confirm_http($code)[0]===503,'Audit failure accepted password reset');
@@ -110,11 +111,12 @@ try {
  recovery_check(recovery_worker(1)['failed']===1,'SMTP failure missed');
  recovery_check((int)$pdo->query('SELECT attempts FROM qsl_recovery_mail')->fetchColumn()===1,'Retry attempt missing');
  unlink($root.'/mail-fail');$pdo->exec('UPDATE qsl_recovery_mail SET next_attempt=0');recovery_check(recovery_worker()['sent']===1,'Retry failed');
- $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>fixture_password('member'),'email'=>'member@example.test','callsign'=>'TEST'],$token);
+ $created=recovery_http('platform.php',['action'=>'create','username'=>'member_a','password'=>fixture_password('member'),'email'=>'member@example.test','display_name'=>'测试成员'],$token);
  recovery_check($created[0]===201,'Create member: '.$created[2]);$member=$created[1]['data']['id'];
  $memberRow=$pdo->query('SELECT * FROM qsl_platform_users WHERE id='.$pdo->quote($member))->fetch();$memberDatabases[]=$memberRow['database_name'];
  $memberLogin=recovery_http('auth.php',['username'=>'member_a','password'=>fixture_password('member')]);recovery_check($memberLogin[0]===200,'Member login');$memberToken=$memberLogin[1]['data']['token'];
- $pdo->prepare('INSERT INTO `'.$memberRow['database_name'].'`.admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,UTC_TIMESTAMP())')->execute([$memberRow['install_version'],hash('sha256','member@example.test')]);
+ $memberDb=member_connection($config['db'],$memberRow['database_name']);
+ $memberDb->prepare('INSERT INTO admin_email_verifications (install_version,verified_email_hash,verified_at) VALUES (?,?,UTC_TIMESTAMP())')->execute([$memberRow['install_version'],hash('sha256','member@example.test')]);
  $memberCode=recovery_fresh('member_a','member@example.test',$member);
  recovery_check(recovery_confirm_http($memberCode)[0]===422,'Member code accepted for root');
  $pdo->prepare("UPDATE qsl_platform_users SET status='banned' WHERE id=?")->execute([$member]);
@@ -140,7 +142,7 @@ try {
   recovery_check($free,'Automatic worker did not finish before cleanup');
  }
  if(is_resource($server)){proc_terminate($server);proc_close($server);}
- foreach($memberDatabases as $database)if(preg_match('/^qsl_u_[a-f0-9]{32}$/D',$database))$pdo->exec('DROP DATABASE IF EXISTS `'.$database.'`');
+ foreach($memberDatabases as $database)if(preg_match('/^postmark_u_[a-f0-9]{32}$/D',$database))$pdo->exec('DROP DATABASE IF EXISTS `'.$database.'`');
  $pdo->exec('DROP DATABASE IF EXISTS `'.$name.'`');
  if(is_dir($root)){$files=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);foreach($files as $file){@chmod($file->getPathname(),0700);$file->isDir()?rmdir($file->getPathname()):unlink($file->getPathname());}rmdir($root);}
 }

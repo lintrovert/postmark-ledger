@@ -1,4 +1,5 @@
 Vue.createApp({
+  mixins:[PostmarkLocale],
   setup() {
     const busy = Vue.ref(false), error = Vue.ref('');
     const changed = sessionStorage.getItem('qsl_password_changed') === '1';
@@ -13,7 +14,7 @@ Vue.createApp({
         const response = await fetch(base+'/auth', {method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({username:form.querySelector('#username').value.trim(),password:form.querySelector('#password').value,remember_browser:form.querySelector('#rememberBrowser').checked})});
         const result = await response.json();
-        if (!response.ok) throw Error(result.error || QslI18n.t('登录失败'));
+        if (!response.ok) throw Error(result.error || '登录失败');
         PostmarkSession.save(result.data);
         const next = new URLSearchParams(location.search).get('return') || sessionStorage.getItem('qsl_login_return');
         sessionStorage.removeItem('qsl_login_return');

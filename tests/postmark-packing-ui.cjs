@@ -89,6 +89,13 @@ async function exercise(browser,width){
   await alice.locator('#dispatchStatus').getByText(/参与人不匹配/).waitFor();
   assert.equal(await page.evaluate(()=>stops),0);
   await alice.locator('#dispatchAddress').fill('手填回信地址');
+  const beforeWrites=writes.length;
+  for(const [lang,expected] of [['en','Participant mismatch. Item not added.'],['ja','参加者が異なるため追加できません。'],['fr','Participant différent. Objet non ajouté.'],['ru','Другой участник. Предмет не добавлен.'],['zh','参与人不匹配，未装入。']]){
+    await page.evaluate(code=>QslI18n.setLanguage(code),lang);
+    await alice.locator('#dispatchStatus').getByText(expected,{exact:true}).waitFor();
+    assert.equal(await alice.locator('#dispatchAddress').inputValue(),'手填回信地址');
+    assert.equal(writes.length,beforeWrites);
+  }
   await alice.locator('.pack-person-toggle').click();await page.evaluate(()=>framesToScan.push('测试戳卡-1'));
   await page.waitForFunction(()=>document.querySelector('#dispatchAddressHint').textContent.includes('已选 2 件'));
   await alice.locator('.pack-person-toggle').click();
@@ -143,8 +150,10 @@ async function exercise(browser,width){
   const send=returns.getByRole('button',{name:'登记已寄出'});
   await send.click();await returns.getByRole('alert').getByText('登记失败，请重试。').waitFor();
   assert.equal(await returns.getByLabel('单号（选填）').inputValue(),'SAVED-DRAFT');
+  await returns.getByLabel('寄回物流公司').selectOption('ups');
+  assert(await returns.getByLabel('寄回单号').evaluate(e=>e.required));
   await send.click();await returns.locator('.return-sent').getByText(/2026-11-19 · SAVED-DRAFT/).waitFor();
-  assert.deepEqual(writes[3],{action:'send',revision:1,sent_date:'2026-11-19',tracking_number:'SAVED-DRAFT'});
+  assert.deepEqual(writes[3],{action:'send',revision:1,sent_date:'2026-11-19',tracking_number:'SAVED-DRAFT',carrier:'ups'});
   assert.equal(await returns.locator('input[name=tracking]').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);await page.close();
