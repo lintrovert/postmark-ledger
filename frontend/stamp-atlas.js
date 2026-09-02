@@ -1,0 +1,90 @@
+(() => {
+  const api=PostmarkUI.api;
+  const guest=location.pathname==='/stamp-map';
+  const readAtlas=(q,options={})=>api('stamp-atlas?'+q+(guest?'&public=1':''),guest?{...options,publicRequest:true,credentials:'omit'}:options);
+  const categories=[
+    ['office_kind','网点类型',['邮政支局','邮政所','邮政代办所','主题邮局','临时邮局','集邮门市部','其他']],
+    ['stamp_kind','邮戳类别',['普通日戳','风景日戳','纪念邮戳','主题邮局日戳','临时日戳','其他']],
+    ['device','戳具类型',['回墨','储墨','光敏','钢戳','胶戳','机盖','其他']]
+  ];
+  const filters=()=>({scope:'',country:'',province:'',city:'',district:'',office_kind:'',stamp_kind:'',device:'',query:''});
+  const blank=()=>({scope:'domestic',country:'',province:'',city:'',district:'',office_name:'',office_kind:'',address:'',postal_code:'',stamp_name:'',stamp_no:'',stamp_kind:'',device:'',upper_ring:'',lower_ring:'',longitude:'',latitude:''});
+  const AreaFields={props:['model','areas'],emits:['change'],methods:{
+    pick(key,value){this.model[key]=value;if(key==='province')this.model.city='';if(key!=='district')this.model.district='';this.$emit('change');}
+  },template:`<label>省份<select :value="model.province" @change="pick('province',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas" :value="id">{{v.name}}</option></select></label>
+  <label>城市<select :disabled="!model.province" :value="model.city" @change="pick('city',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas[model.province]?.cities" :value="id">{{v.name}}</option></select></label>
+  <label>区县<select :disabled="!model.city" :value="model.district" @change="pick('district',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas[model.province]?.cities[model.city]?.districts" :value="id">{{[v].flat()[0]}}</option></select></label>`};
+  const AssetView={props:['path','label'],emits:['open'],data:()=>({url:'',error:'',request:null}),watch:{path:{immediate:true,handler:'read'}},beforeUnmount(){this.clear();},methods:{
+    clear(){this.request?.abort();if(this.url)URL.revokeObjectURL(this.url);this.url='';},
+    async read(){this.clear();this.error='';const req=this.request=new AbortController();try{
+      const response=await fetch('/api/stamp-atlas?'+this.path,{credentials:guest?'omit':'same-origin',headers:guest?{}:{'X-Admin-Token':PostmarkSession.token()},cache:'no-store',signal:req.signal});
+      if(!response.ok)throw Error((await response.json()).error||'图片未载入');
+      const blob=await response.blob();if(!req.signal.aborted)this.url=URL.createObjectURL(blob);
+    }catch(e){if(!req.signal.aborted)this.error=e.message;}}
+  },template:`<div class="atlas-asset"><button v-if="url && path.includes('image=thumb')" class="atlas-thumb" @click="$emit('open')" :aria-label="'查看戳图：'+label"><img :src="url" :alt="label"></button><img v-else-if="url" :src="url" :alt="label"><small v-else-if="error">{{error}} <button @click="read">重试</button></small></div>`};
+  Vue.createApp({components:{AreaFields,AssetView,PageCover:PostmarkPageCover},
+    data:()=>({guest,guestOpen:false,categories,areas:{},filter:filters(),view:'shared',
+      states:{private:'仅自己可见',pending:'待审核',approved:'已共享',rejected:'已退回'},rows:[],page:1,more:false,editable:false,removable:false,gallery:false,admin:false,loading:false,error:'',feedback:'',
+      form:null,busy:false,file:null,editError:'',choices:[],lookupNote:'',picture:null,locationCard:null,showMap:true,mapPath:'',request:null,lookupRequest:null,timer:null}),
+    computed:{views(){const v=[['shared','共享邮戳'],['mine','我的邮戳']];if(guest)return [v[0]];if(this.admin)v.push(['review','投稿审核']);return v;},mapped(){return this.rows.some(r=>r.longitude!=null);}},
+    watch:{picture(r){if(r)this.$nextTick(()=>this.$refs.viewer.showModal());}},
+    methods:{
+      place(r){if(r.scope==='international')return r.country||'中国大陆以外';const p=this.areas[r.province],c=p?.cities[r.city];return [...new Set([p?.name,c?.name,[c?.districts[r.district]].flat()[0]].filter(Boolean))].join(' / ')||'中国大陆';},
+      embed(r){return 'https://www.amap.com/ssr/embed/place?'+new URLSearchParams({lng:r.longitude,lat:r.latitude,name:r.office_name||r.stamp_name,zoom:16,platform:'pc'});},
+      amap(r){return 'https://uri.amap.com/marker?'+new URLSearchParams({position:r.longitude+','+r.latitude,name:r.office_name||r.stamp_name,coordinate:'gaode'});},
+      resetRegion(r){r.province=r.city=r.district=r.country='';},
+      search(){clearTimeout(this.timer);this.request?.abort();this.timer=setTimeout(()=>this.load(1),220);},
+      switchView(v){this.view=v;this.feedback='';this.load(1);},
+      assetPath(r,size){return new URLSearchParams({view:this.view,id:r.id,image:size,revision:r.revision,...(guest?{public:'1'}:{})}).toString();},
+      async load(page){
+        clearTimeout(this.timer);this.request?.abort();const req=this.request=new AbortController();
+        this.loading=true;this.rows=[];this.more=false;this.error='';this.locationCard=null;
+        const q=new URLSearchParams({...this.filter,view:this.view,page});
+        try{const d=await readAtlas(q,{signal:req.signal});if(req.signal.aborted)return;
+          Object.assign(this,{admin:d.admin,guestOpen:d.guest_open,editable:d.editable,removable:d.removable,gallery:d.gallery,rows:d.rows,page,more:d.more,mapPath:q+'&map=1'+(guest?'&public=1':'')});
+          if(!d.rows.length && page>1)return this.load(page-1);
+        }catch(e){if(!req.signal.aborted)this.error=e.message;}finally{if(!req.signal.aborted)this.loading=false;}
+      },
+      edit(r){this.form=r?{...r}:blank();this.file=null;this.editError='';this.clearLookup();this.$nextTick(()=>this.$refs.editor.showModal());},
+      cancelEditor(e){if(this.busy)e.preventDefault();else this.clearLookup();},
+      close(){this.clearLookup();this.$refs.editor.close();this.form=null;this.file=null;},
+      changeScope(){this.resetRegion(this.form);this.form.longitude=this.form.latitude='';this.clearLookup();},
+      clearLookup(){this.lookupRequest?.abort();this.choices=[];this.lookupNote='';},
+      async lookup(kind){this.clearLookup();const f=this.form,req=this.lookupRequest=new AbortController(),scope=f.district?'d:'+f.city+':'+f.district:f.city?'c:'+f.city:f.province||'all';
+        if(kind==='map'&&!f.office_name){this.lookupNote='请先填写邮局名称。';return;}
+        const payload=kind==='map'?{keyword:f.office_name,city:this.areas[f.province]?.cities[f.city]?.name||''}:{action:'spb-search',scope,query:f.office_name,page:1};
+        this.lookupNote='正在查询…';try{const d=await api('post-offices',{method:'POST',body:JSON.stringify(payload),signal:req.signal});if(req.signal.aborted)return;
+          this.choices=Array.isArray(d)?d:d.rows;this.lookupNote=this.choices.length?'请选择相符网点，可继续手动修改。':'没有匹配网点，可手动填写。';
+        }catch(e){if(!req.signal.aborted)this.lookupNote=e.message;}
+      },
+      choose(r){const f=this.form,parts=(r.location||'').split(',');f.office_name=r.name;f.address=r.address||'';f.postal_code=r.postal_code||'';
+        f.longitude=parts[0]||'';f.latitude=parts[1]||'';
+        const text=r.region||r.address||'';
+        const prov=Object.entries(this.areas).find(([,a])=>text.startsWith(a.name));
+        if(prov){f.province=prov[0];const city=Object.entries(prov[1].cities).find(([,a])=>text.includes(a.name));f.city=city?.[0]||'';
+          f.district=Object.entries(city?.[1]?.districts||{}).find(([,names])=>[names].flat().some(n=>text.includes(n)))?.[0]||'';}
+        if(/支局$/.test(r.name))f.office_kind='邮政支局';else if(/邮政所$/.test(r.name))f.office_kind='邮政所';this.clearLookup();
+      },
+      async save(){if(this.busy)return;if(this.file?.size>8*1024*1024){this.editError='图片最多 8 MB。';return;}
+        this.busy=true;this.editError='';const body=new FormData();for(const k of Object.keys(blank()))body.append(k,this.form[k]??'');
+        if(this.form.id){body.append('id',this.form.id);body.append('revision',this.form.revision);}
+        if(this.file)body.append('photo',this.file);
+        try{await api('stamp-atlas',{method:'POST',body});this.close();this.filter=filters();this.view='mine';this.feedback='已提交审核。通过后可查看戳图和资料。';await this.load(1);}
+        catch(e){this.editError=e.message;}finally{this.busy=false;}
+      },
+      async togglePublic(){if(this.busy||!confirm(this.guestOpen?'关闭访客地图？':'允许未登录访客查看所有已审核通过的戳图和网点资料？'))return;
+        this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action:'policy',guest_open:!this.guestOpen})});await this.load(1);}
+        catch(e){this.feedback=e.message;}finally{this.busy=false;}
+      },
+      async action(action,r){if(this.busy||!confirm(({delete:'删除这枚邮戳及其共享副本？',approve:'确认共享此投稿？',reject:'退回此投稿？',revoke:'撤下此邮戳？访客和普通用户将无法查看。'})[action]))return;
+        this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:r.id,revision:r.revision})});this.feedback='操作已保存。';await this.load(this.page);}
+        catch(e){this.feedback=e.message;}finally{this.busy=false;}
+      }
+    },
+    async mounted(){try{this.areas=await readAtlas('areas=1');await this.load(1);
+        const id=new URLSearchParams(location.search).get('office');
+        if(id && this.editable){const r=await api('workdesk?'+new URLSearchParams({view:'office',id}));if(r){this.edit();this.choose({...r,region:r.address});}}
+      }catch(e){this.error=e.message;}},
+    beforeUnmount(){clearTimeout(this.timer);this.request?.abort();this.clearLookup();}
+  }).mount('#atlas');
+})();

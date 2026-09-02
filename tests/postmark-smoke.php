@@ -209,6 +209,7 @@ PHP);
     require __DIR__.'/postmark-print-cases.php';
     require __DIR__.'/postmark-participant-cases.php';
     require __DIR__.'/postmark-tracking-cases.php';
+    require __DIR__.'/postmark-atlas-cases.php';
     require __DIR__.'/postmark-workdesk-cases.php';
     foreach(['late','missing','pack','ship'] as $kind) {
         $todo=fixture_data('workdesk.php?view=tasks&kind='.$kind,null,$token);

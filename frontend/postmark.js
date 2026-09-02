@@ -101,5 +101,15 @@
        open(null);fields.applyPreset(r);
      }catch(e){message(e.message);}return;
    }
+   const stamp=params.get('stamp');
+   if(kind==='postmark' && /^[a-f0-9]{32}$/.test(stamp||'')){
+     try {
+       const view=params.get('view')==='mine'?'mine':'shared';
+       const {rows}=await api('stamp-atlas?'+new URLSearchParams({view,id:stamp}));if(!rows.length)throw Error('邮戳不存在或尚未共享。');
+       if(dirty||dialog.open)return;const r=rows[0];open(null);fields.changeScope(r.scope);
+       fields.draft.destination_country=r.country;fields.draft.institution_name=r.office_name;
+       fields.draft.address=r.address;fields.draft.postal_code=r.postal_code;fields.draft.requested_postmark=r.stamp_name+(r.stamp_no?'（'+r.stamp_no+'）':'');markEdited();
+     }catch(e){message(e.message);}return;
+   }
    const value=params.get('letter');if(!value)return;try{if(!/^[1-9][0-9]*$/.test(value))throw Error('记录编号无效。');const row=await api('letters?id='+value);if(row.record_kind!==kind)throw Error('此记录属于另一种寄信类型，请打开对应管理页面。');if(!dialog.open)open(row);}catch(e){message(e.message);}});
 })();

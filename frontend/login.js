@@ -21,7 +21,7 @@ Vue.createApp({
         const requestReturn = typeof next==='string' && /^(?:recover|my-pool)\?token=[a-f0-9]{32}(?:&tenant=[a-f0-9]{32})?$/.test(next);
         const receiptReturn = typeof next==='string' && /^(?:letters|postcards)\?letter=[1-9][0-9]*$/.test(next);
         const mailReturn = typeof next === 'string' && /^notifications\?kind=(?:pool_return|postcard)$/.test(next);
-        window.location.replace(requestReturn || receiptReturn || mailReturn || typeof next==='string'&&/^shipments\?(?:units|batch)=[1-9][0-9]*$/.test(next) || ['received', 'account', 'shipments', 'notifications', 'postcards', 'my-pool', 'dispatch', 'workdesk', 'address-book', 'platform'].includes(next) ? next : 'letters');
+        window.location.replace(requestReturn || receiptReturn || mailReturn || typeof next==='string'&&/^shipments\?(?:units|batch)=[1-9][0-9]*$/.test(next) || ['received', 'account', 'shipments', 'notifications', 'postcards', 'my-pool', 'dispatch', 'stamp-atlas', 'workdesk', 'address-book', 'platform'].includes(next) ? next : 'letters');
       } catch (err) { error.value = err.message; }
       finally { busy.value = false; }
     }

@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邮戳地图</title>
+<script src="/assets/appearance.js"></script><script defer src="/assets/vendor/vue/vue.global.prod.js"></script><script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script><script src="/assets/browser-session.js"></script><script defer src="/assets/site.js"></script><script defer src="/assets/postmark-ui.js"></script><script defer src="/assets/stamp-atlas.js"></script>
+<link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css"><link rel="stylesheet" href="/assets/stamp-atlas.css"></head>
+<body><header class="app-header" data-heading="邮戳地图"></header><main id="atlas" v-cloak data-i18n-skip class="workflow-layout pm-layout">
+<page-cover><button v-if="editable" class="primary-button" @click="edit()">＋ 录入邮戳</button></page-cover>
+<nav v-if="!guest" class="settings-submenu" aria-label="资料范围"><button v-for="v in views" :aria-pressed="view===v[0]" @click="switchView(v[0])">{{v[1]}}</button></nav>
+<section class="work-panel" v-if="admin"><div class="atlas-heading"><strong>访客地图 · {{guestOpen?'已开放':'已关闭'}}</strong><button type="button" :disabled="busy" @click="togglePublic">{{guestOpen?'关闭公开地图':'开放公开地图'}}</button></div><a v-if="guestOpen" href="/stamp-map">打开访客地图</a></section>
+<section class="work-panel"><div class="atlas-grid"><label>范围<select v-model="filter.scope" @change="resetRegion(filter);load(1)"><option value="">全部地区</option><option value="domestic">中国大陆</option><option value="international">中国大陆以外</option></select></label>
+<area-fields v-if="filter.scope!=='international'" :model="filter" :areas="areas" @change="load(1)"></area-fields>
+<label v-else>国家／地区<input v-model.trim="filter.country" @input="search"></label>
+<label v-for="[key,label,list] in categories">{{label}}<input :list="'options-'+key" v-model.trim="filter[key]" @input="search" placeholder="全部"></label>
+<label>关键词<input type="search" maxlength="160" v-model.trim="filter.query" @input="search" placeholder="戳名、戳号、戳文或网点"></label></div></section>
+<datalist v-for="[key,label,list] in categories" :id="'options-'+key"><option v-for="v in list" :value="v"></option></datalist>
+<section class="work-panel" aria-live="polite"><div class="atlas-heading"><h2>{{view==='review'?'待审核投稿':'邮戳分布'}}</h2><button v-if="mapped" @click="showMap=!showMap">{{showMap?'收起地图':'查看本页地图'}}</button></div>
+<div v-if="showMap && locationCard" class="atlas-location"><div class="atlas-heading"><strong>{{locationCard.office_name||locationCard.stamp_name}}</strong><button @click="locationCard=null">返回本页分布</button></div><iframe :src="embed(locationCard)" :title="locationCard.stamp_name+'的位置'" referrerpolicy="no-referrer"></iframe></div>
+<asset-view v-else-if="showMap && mapped" :path="mapPath" label="本页已定位邮戳的高德地图"></asset-view>
+<p v-if="feedback" class="inline-feedback" role="status">{{feedback}}</p><p v-if="error" role="alert">{{error}} <button @click="load(page)">重试</button></p>
+<p v-else-if="loading">正在查询…</p><p v-else-if="!rows.length" class="workspace-empty">{{view==='mine'?'还没有符合条件的个人邮戳。':'当前范围暂无符合条件的邮戳。'}}</p>
+<div class="atlas-cards"><article v-for="(r,index) in rows" :key="r.id">
+<template v-if="view==='mine' && r.visibility!=='approved'"><h3>{{r.visibility==='rejected'?'未通过审核':'审核中'}}</h3><p>{{r.updated_at}}</p><button v-if="editable && removable" @click="action('delete',r)">撤回投稿</button></template><template v-else>
+<asset-view v-if="r.has_photo==1 && gallery" :path="assetPath(r,'thumb')" :label="r.stamp_name+'戳图'" @open="picture=r"></asset-view>
+<h3><span v-if="r.longitude!=null" class="atlas-pin">{{String.fromCharCode(65+index)}}</span>{{r.stamp_name}} <small v-if="r.stamp_no">（{{r.stamp_no}}）</small></h3>
+<p>{{[r.stamp_kind,r.device,r.office_kind].filter(Boolean).join(' · ')}}</p><p>{{place(r)}} {{r.office_name}}</p><p v-if="r.address">{{r.address}} {{r.postal_code}}</p>
+<dl v-if="r.upper_ring||r.lower_ring"><template v-if="r.upper_ring"><dt>上环戳文</dt><dd>{{r.upper_ring}}</dd></template><template v-if="r.lower_ring"><dt>下环戳文</dt><dd>{{r.lower_ring}}</dd></template></dl>
+<div class="office-actions"><button v-if="r.longitude!=null" @click="locationCard=r;showMap=true;$nextTick(()=>$el.querySelector('.atlas-location')?.scrollIntoView({block:'nearest'}))">地图查看</button><a v-if="r.longitude!=null" :href="amap(r)" target="_blank" rel="noopener noreferrer">高德定位</a><a v-if="!guest && view!=='review'" :href="'letters?stamp='+r.id+'&view='+view">用于求戳信</a><template v-if="view==='mine'"><small>{{states[r.visibility]}}</small><button v-if="editable" @click="edit(r)">编辑</button><button v-if="editable && removable" @click="action('delete',r)">删除</button></template><button v-if="admin && view==='shared'" @click="action('revoke',r)">撤下共享</button><template v-if="view==='review'"><button @click="action('approve',r)">通过</button><button @click="action('reject',r)">退回</button></template></div>
+</template></article></div><nav v-if="more||page>1" class="catalog-pager"><button :disabled="loading||page<=1" @click="load(page-1)">上一页</button>第 {{page}} 页<button :disabled="loading||!more" @click="load(page+1)">下一页</button></nav></section>
+<dialog ref="editor" class="pm-dialog atlas-editor" @cancel="cancelEditor"><form v-if="form" @submit.prevent="save"><div class="atlas-heading"><h2>{{form.id?'编辑邮戳':'录入邮戳'}}</h2><button type="button" :disabled="busy" @click="close">关闭</button></div>
+<fieldset :disabled="busy"><legend>戳面资料</legend><div class="atlas-grid">
+<label>戳名 *<input v-model.trim="form.stamp_name" required maxlength="160"></label><label>戳号／标号<input v-model.trim="form.stamp_no" maxlength="60" placeholder="如 01，按戳面原样填写"></label>
+<label v-for="[key,label,list] in categories" v-show="key!=='office_kind'">{{label}}<input :list="'options-'+key" v-model.trim="form[key]" :placeholder="key==='device'?'可用顿号分隔多种特征':'也可自行填写'" maxlength="60"></label>
+<label>上环戳文<input v-model.trim="form.upper_ring" maxlength="180"></label><label>下环戳文<input v-model.trim="form.lower_ring" maxlength="180"></label>
+<label v-if="gallery">戳图（选填，最多 8 MB）<input type="file" accept="image/jpeg,image/png,image/webp" @change="file=$event.target.files[0]||null"></label></div></fieldset>
+<fieldset :disabled="busy"><legend>所在地</legend><div class="atlas-grid"><label>范围<select aria-label="所在范围" v-model="form.scope" @change="changeScope"><option value="domestic">中国大陆</option><option value="international">中国大陆以外（含港澳台）</option></select></label>
+<area-fields v-if="form.scope==='domestic'" :model="form" :areas="areas" @change="clearLookup"></area-fields><label v-else>国家／地区（选填）<input v-model.trim="form.country" maxlength="100"></label>
+<label>邮局／机构<input v-model.trim="form.office_name" maxlength="160" @input="clearLookup"></label><label>网点类型<input list="options-office_kind" maxlength="60" v-model.trim="form.office_kind"></label>
+<label>地址（选填）<input v-model.trim="form.address" maxlength="500"></label><label>邮编（选填）<input v-model.trim="form.postal_code" maxlength="20"></label></div>
+<template v-if="form.scope==='domestic'"><div class="pm-toolbar"><button type="button" @click="lookup('directory')">查邮局地址簿</button><button type="button" @click="lookup('map')">高德查位置</button></div>
+<ul v-if="choices.length" class="catalog-list"><li v-for="r in choices"><button type="button" @click="choose(r)">{{r.name}} · {{r.address||r.region}}</button></li></ul><small role="status">{{lookupNote}}</small>
+<details :open="form.longitude!=null && form.longitude!==''"><summary>地图坐标（高德，可手填）</summary><div class="atlas-grid"><label>经度<input type="number" step="any" min="-180" max="180" v-model="form.longitude"></label><label>纬度<input type="number" step="any" min="-90" max="90" v-model="form.latitude"></label></div></details></template>
+</fieldset><p>提交后进入审核。通过前，个人列表只显示审核状态。</p>
+<p v-if="editError" class="inline-feedback" role="alert">{{editError}}</p><div class="form-actions"><button class="primary-button" :disabled="busy">{{busy?'保存中…':'提交审核'}}</button></div></form></dialog>
+<dialog ref="viewer" class="pm-dialog atlas-editor" @close="picture=null"><button @click="$refs.viewer.close()">关闭</button><asset-view v-if="picture" :path="assetPath(picture,'full')" :label="picture.stamp_name"></asset-view></dialog>
+</main></body></html>

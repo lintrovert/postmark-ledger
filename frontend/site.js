@@ -1,7 +1,7 @@
 (() => {
   const { createApp, ref, nextTick, watchEffect, onMounted, onUnmounted } = Vue;
   const page = location.pathname.split('/').pop() || 'letters';
-  const standalone = ['parcel','return-parcel','install'].includes(page);
+  const standalone = ['parcel','return-parcel','install','stamp-map'].includes(page);
   const publicPage = standalone || ['confirm','login','register','password-reset','verify-email'].includes(page);
   const header = document.querySelector('.app-header');
   const pageTitle = document.title;
@@ -9,7 +9,7 @@
   const token = () => PostmarkSession.token();
   const groups = [
     [['letters','求戳信记录','LayoutList'], ['postcards','明信片','Mail'], ['shipments','寄送与打印','Send']],
-    [['workdesk','寄送工作台','LayoutList'], ['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['notifications','邮件模板','Mail']],
+    [['stamp-atlas','邮戳地图','Image'], ['workdesk','寄送工作台','LayoutList'], ['address-book','邮局地址簿','Mail'], ['received','图片图库','Image'], ['notifications','邮件模板','Mail']],
     [['platform','账号平台','Users'], ['dispatch','分类与寄出','Send'], ['my-pool','我的参与','Users']],
     [['account','设置','Settings']]
   ];

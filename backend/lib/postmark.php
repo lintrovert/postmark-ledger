@@ -27,7 +27,8 @@ function postmark_input(array $input, ?array $previous = null): array {
         if (!is_string($returnCarrier) || !isset(tracking_carriers()[$returnCarrier])) throw new InvalidArgumentException('请选择回邮物流公司。');
         $out['return_carrier']=$returnCarrier;
         $out['notification_email'] = '';
-        $scope = $input['destination_scope'] ?? '';
+        $scope = $input['destination_scope'] ?? ($previous['destination_scope']??'');
+        if ($scope==='existing') $scope=$previous['destination_scope']??'existing';
         if (!array_key_exists('recipient_name', $input)) {
             $out['recipient_name'] = $previous['recipient_name'] ?? ($scope === 'domestic' ? '工作人员' : '');
         }
@@ -54,14 +55,14 @@ function postmark_shape(array $row): array {
     if(!empty($GLOBALS['platform_tenant']['id']))$row['tenant_id']=$GLOBALS['platform_tenant']['id'];return $row;
 }
 function postmark_get(PDO $pdo,int $id,bool $lock=false): array {
-    $s=$pdo->prepare('SELECT * FROM postmark_letters WHERE id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$row=$s->fetch();if(!$row)throw new InvalidArgumentException('求戳信记录不存在。');return postmark_shape($row);
+    $s=$pdo->prepare('SELECT l.*,d.scope AS destination_scope,d.country AS destination_country FROM postmark_letters l LEFT JOIN postmark_destinations d ON d.letter_id=l.id WHERE l.id=?'.($lock?' FOR UPDATE':''));$s->execute([$id]);$row=$s->fetch();if(!$row)throw new InvalidArgumentException('求戳信记录不存在。');return postmark_shape($row);
 }
 function postmark_missing_sql(): string {
     return "SELECT 1 FROM postmark_units u JOIN postmark_pool_items i ON i.id=u.item_id WHERE u.letter_id=l.id AND i.mailing_mode='enclosed' AND (u.origin_status='lost' OR (u.origin_status='pending' AND EXISTS(SELECT 1 FROM postmark_pool_plans p WHERE p.letter_id=l.id AND p.inventory_closed=1)))";
 }
 function postmark_list_sql(): string {
     $missing=str_replace('SELECT 1 FROM postmark_units','SELECT COUNT(*) FROM postmark_units',postmark_missing_sql());
-    return "SELECT l.*,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id) AS unit_count,(SELECT COUNT(*) FROM postmark_units u JOIN postmark_pool_items i ON i.id=u.item_id WHERE u.letter_id=l.id AND i.mailing_mode='enclosed' AND u.origin_status<>'received') AS unreceived_count,($missing) AS missing_count FROM postmark_letters l LEFT JOIN postmark_notifications n ON n.letter_id=l.id";
+    return "SELECT l.*,d.scope AS destination_scope,d.country AS destination_country,n.status AS notification_status,n.last_error AS notification_error,n.language AS notification_language,n.sent_at AS notification_sent_at,(SELECT COUNT(*) FROM postmark_units u WHERE u.letter_id=l.id) AS unit_count,(SELECT COUNT(*) FROM postmark_units u JOIN postmark_pool_items i ON i.id=u.item_id WHERE u.letter_id=l.id AND i.mailing_mode='enclosed' AND u.origin_status<>'received') AS unreceived_count,($missing) AS missing_count FROM postmark_letters l LEFT JOIN postmark_destinations d ON d.letter_id=l.id LEFT JOIN postmark_notifications n ON n.letter_id=l.id";
 }
 function postmark_list(PDO $pdo,string $kind=''): array {
     $s=$pdo->prepare(postmark_list_sql().($kind!==''?' WHERE l.record_kind=?':'').' ORDER BY l.created_at DESC,l.id DESC');$s->execute($kind!==''?[$kind]:[]);return array_map('postmark_shape',$s->fetchAll());

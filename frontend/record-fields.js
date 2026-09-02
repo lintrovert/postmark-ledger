@@ -67,7 +67,8 @@ window.PostmarkRecordFields = {
           saved.value = row;
           postalRequest++;
           editing.value = !!row;
-          scope.value = row ? 'existing' : 'domestic';
+          scope.value = row ? (row.destination_scope || 'existing') : 'domestic';
+          draft.destination_country=row?.destination_country||'';
           nameEdited = !!row;
           postalNote.value = '';
           lookupVersion.value++;
@@ -91,6 +92,7 @@ window.PostmarkRecordFields = {
         function applyPreset(row){chooseSavedOffice(row);draft.recipient_name=row.recipient;nameEdited=!!row.recipient;draft.notes=row.notes;onEdit();}
         function changeScope(value) {
           scope.value = value;
+          if(value==='international' && draft.destination_country==='中国大陆')draft.destination_country='';
           postalRequest++;
           if (!nameEdited) draft.recipient_name = value === 'domestic' ? '工作人员' : '';
           if (value === 'international' && fromLookup.delete('postal_code')) {
@@ -160,8 +162,8 @@ window.PostmarkRecordFields = {
           <component v-if="officeBook && !postcard && group === groups[0]" :is="officeBook" :international="scope==='international'" :key="'book'+lookupVersion" @choose="chooseSavedOffice"></component>
           <label v-if="!postcard && group === groups[0]"><span>寄递范围</span>
             <select name="destination_scope" :value="scope" @change="changeScope($event.target.value)">
-              <option v-if="editing" value="existing">沿用原资料</option><option value="domestic">国内</option><option value="international">国际</option>
-            </select></label><label v-for="field in group.fields" :key="field.name" :class="{'pm-wide':field.lines}">
+              <option v-if="editing && !saved?.destination_scope" value="existing">沿用原资料</option><option value="domestic">中国大陆</option><option value="international">中国大陆以外（含港澳台）</option>
+            </select></label><label v-if="!postcard && group===groups[0] && scope==='international'">国家／地区（选填）<input name="destination_country" v-model.trim="draft.destination_country" maxlength="100" autocomplete="country-name"></label><label v-for="field in group.fields" :key="field.name" :class="{'pm-wide':field.lines}">
             <span :id="field.name+'-label'">{{t(field.label)}}<span v-if="field.required" class="field-required" aria-hidden="true"> *</span></span>
             <textarea @input="fieldEdited(field.name)" @blur="finishField(field)" v-if="field.lines" v-model="draft[field.name]" :name="field.name" :rows="field.lines" :maxlength="field.max"
               :aria-labelledby="field.name+'-label'" :aria-invalid="errorFor(field.name) ? 'true' : null" :aria-describedby="errorFor(field.name) ? field.name+'-error' : null"></textarea>

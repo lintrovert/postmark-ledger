@@ -13,10 +13,10 @@ function backup_tables(): array {
     return $tables;
 }
 
-function backup_schema_id(string $root,bool $legacy=false): string {
+function backup_schema_id(string $root,array $omit=[]): string {
     $hash=hash_init('sha256');
     foreach(array_keys(qsl_schema_manifest()) as $file){
-        if ($legacy && $file==='workdesk.sql') continue;
+        if (in_array($file,$omit,true)) continue;
         $sql=@file_get_contents($root.'/database/'.$file);
         if(!is_string($sql))throw new RuntimeException('BACKUP_SCHEMA_FILES_MISSING');
         hash_update($hash,$file."\0".str_replace("\r\n","\n",$sql));
@@ -216,9 +216,13 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
         $type=$record['type']??'';
         if($manifest===null){
             $tables=backup_tables();
-            $legacy=($record['schema']??'')===backup_schema_id($root,true);
-            if ($legacy) $tables=array_values(array_diff($tables,array_keys(qsl_schema_manifest()['workdesk.sql'])));
-            if($type!=='manifest'||($record['format']??null)!==1||($record['schema']??'')!==backup_schema_id($root,$legacy)||($record['tables']??[])!==$tables)throw new RuntimeException('BACKUP_SCHEMA_VERSION_MISMATCH');
+            $omit=[];
+            foreach (['atlas.sql','workdesk.sql'] as $addition) {
+                if (($record['schema']??'')===backup_schema_id($root,$omit)) break;
+                $omit[]=$addition;
+                $tables=array_values(array_diff($tables,array_keys(qsl_schema_manifest()[$addition])));
+            }
+            if($type!=='manifest'||($record['format']??null)!==1||($record['schema']??'')!==backup_schema_id($root,$omit)||($record['tables']??[])!==$tables)throw new RuntimeException('BACKUP_SCHEMA_VERSION_MISMATCH');
             $dbs=$record['databases']??null;$paths=$record['files']??null;
             if(!is_array($dbs)||!array_is_list($dbs)||count($dbs)<1||count($dbs)>10000||count(array_unique($dbs))!==count($dbs)||$dbs[0]!==($record['root_database']??null)||!is_array($paths)||!array_is_list($paths)||count($paths)>20000||count(array_unique($paths))!==count($paths))throw new RuntimeException('BACKUP_MANIFEST_INVALID');
             foreach($dbs as $i=>$db){if(!is_string($db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');backup_identifier($db);if($i>0&&!preg_match('/^(?:postmark_u_|member_)[a-f0-9]{32}$/D',$db))throw new RuntimeException('BACKUP_MANIFEST_INVALID');}

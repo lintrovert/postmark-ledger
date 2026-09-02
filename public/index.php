@@ -16,6 +16,8 @@ if($path==='/'){
     header('Location: '.(is_file($project.'/backend/config.php')?'/letters':'/install'),true,302);exit;
 }
 $pages=['letters'=>'index','postcards'=>'postcards','shipments'=>'shipments','received'=>'received','account'=>'account','notifications'=>'notifications','platform'=>'platform','dispatch'=>'dispatch','my-pool'=>'my-pool','parcel'=>'parcel','return-parcel'=>'return-parcel','confirm'=>'confirm','recover'=>'recover','login'=>'login','register'=>'register','verify-email'=>'verify-email','password-reset'=>'password-reset'];
+$pages['stamp-map']='stamp-atlas';
+$pages['stamp-atlas']='stamp-atlas';
 $pages['address-book']='address-book';
 $pages['workdesk']='workdesk';
 if(isset($pages[substr($path,1)])){

@@ -1,0 +1,113 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/spb-areas.php';
+
+function atlas_text(array $input,string $key,int $limit): string {
+    $value=$input[$key]??'';
+    if (!is_string($value)||str_contains($value,"\0")||mb_strlen($value)>$limit) throw new InvalidArgumentException('字段内容无效或过长：'.$key);
+    return trim($value);
+}
+function atlas_place(array $input): array {
+    $p=atlas_text($input,'province',6);$c=atlas_text($input,'city',6);$d=atlas_text($input,'district',6);
+    $areas=spb_areas();
+    if (($p!==''&&!isset($areas[$p]))||($c!==''&&!isset($areas[$p]['cities'][$c]))||($d!==''&&!isset($areas[$p]['cities'][$c]['districts'][$d]))) throw new InvalidArgumentException('省市区县不匹配。');
+    return ['province'=>$p,'city'=>$c,'district'=>$d];
+}
+function atlas_category(string $value): string {
+    return match($value) {
+        '景戳','风景戳','风景日戳（景戳）'=>'风景日戳',
+        '日戳'=>'普通日戳',
+        default=>$value
+    };
+}
+function atlas_devices(string $value): string {
+    $tags=preg_split('~[、,，/]+~u',$value,-1,PREG_SPLIT_NO_EMPTY);
+    $tags=array_map(static fn($tag)=>trim($tag)==='回魔'?'回墨':trim($tag),$tags);
+    return implode('、',array_unique(array_filter($tags,'strlen')));
+}
+function atlas_data(array $input): array {
+    $data=[];
+    foreach (['scope'=>16,'country'=>100,'office_kind'=>60,'office_name'=>160,'address'=>500,'postal_code'=>20,'stamp_name'=>160,'stamp_no'=>60,'stamp_kind'=>60,'device'=>60,'upper_ring'=>180,'lower_ring'=>180] as $key=>$limit) $data[$key]=atlas_text($input,$key,$limit);
+    if ($data['stamp_name']===''||!in_array($data['scope'],['domestic','international'],true))throw new InvalidArgumentException('请填写戳名，并选择所在范围。');
+    $data['office_kind']=match($data['office_kind']){'支局'=>'邮政支局','所'=>'邮政所',default=>$data['office_kind']};
+    $data['stamp_kind']=atlas_category($data['stamp_kind']);
+    $data['device']=atlas_devices($data['device']);
+    $domestic=$data['scope']==='domestic';
+    if($domestic)$data['country']='中国大陆';
+    $data+=atlas_place($domestic?$input:[]);
+    foreach (['longitude'=>180,'latitude'=>90] as $key=>$limit) {
+        $v=$domestic?($input[$key]??''):'';
+        if ($v!==''&&$v!==null&&(!is_numeric($v)||abs((float)$v)>$limit))throw new InvalidArgumentException('地图坐标无效。');
+        $data[$key]=$v===''||$v===null?null:(float)$v;
+    }
+    if (($data['longitude']===null)!==($data['latitude']===null))throw new InvalidArgumentException('请同时填写经纬度。');
+    return $data;
+}
+function atlas_shared_table(): string {
+    return member_qualified_table($GLOBALS['platform_root_config']['db']['database'],'postmark_atlas_shared');
+}
+function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
+    $view=$in['view']??'shared';$table=atlas_shared_table();
+    if($view==='mine'){
+        // Mask before applying search, filters, image lookup or pagination. A pending
+        // submission can reveal only its ID, revision, timestamp and review state.
+        $fields=['scope','country','province','city','district','office_kind','office_name','address','postal_code','stamp_name','stamp_no','stamp_kind','device','upper_ring','lower_ring','longitude','latitude'];
+        if(isset($in['image']))$fields[]=($in['image']==='thumb'?'thumbnail':'photo');
+        $masked=array_map(static fn($k)=>"CASE WHEN p.visibility='approved' THEN o.$k END AS $k",$fields);
+        $from="(SELECT o.id,o.revision,o.updated_at,COALESCE(p.visibility,'pending') AS visibility,
+             CASE WHEN p.visibility='approved' AND o.thumbnail IS NOT NULL THEN 1 ELSE 0 END AS has_photo,".implode(',',$masked).
+             " FROM postmark_atlas o LEFT JOIN $table p ON p.id=o.id WHERE o.owner_id=?) a";
+        $where=isset($in['id'])?"a.visibility='approved'":'1=1';$params=[$owner];$state='a.visibility';
+    }
+    elseif($view==='shared'||($view==='review'&&$admin)){ $from=$table.' a';$where='a.visibility=?';$params=[$view==='review'?'pending':'approved'];$state='a.visibility'; }
+    else throw new InvalidArgumentException('无法读取所选图层。');
+    if(isset($in['id'])){
+        if(!is_string($in['id'])||!preg_match('/^[a-f0-9]{32}$/D',$in['id']))throw new InvalidArgumentException('邮戳编号无效。');
+        $where.=' AND a.id=?';$params[]=$in['id'];
+    }
+    foreach(atlas_place($in)+['scope'=>atlas_text($in,'scope',16),'office_kind'=>atlas_text($in,'office_kind',60),'stamp_kind'=>atlas_text($in,'stamp_kind',60),'device'=>atlas_text($in,'device',60),'country'=>atlas_text($in,'country',100)] as $k=>$v){
+        if($v==='')continue;
+        if($k==='office_kind')$v=match($v){'支局'=>'邮政支局','所'=>'邮政所',default=>$v};
+        if($k==='device'){
+            foreach(explode('、',atlas_devices($v)) as $tag) {
+                $where.=" AND FIND_IN_SET(?,REPLACE(a.device,'、',','))>0";$params[]=$tag;
+            }
+        }else{$where.=" AND a.$k=?";$params[]=$k==='stamp_kind'?atlas_category($v):$v;}
+    }
+    $word=atlas_text($in,'query',160);
+    if($word!==''){$where.=" AND CONCAT_WS(' ',a.stamp_name,a.stamp_no,a.upper_ring,a.lower_ring,a.office_name,a.address,a.country) LIKE ? ESCAPE '!'";$params[]='%'.strtr($word,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';}
+    if(isset($in['image'])){
+        if(!isset($in['id']))throw new InvalidArgumentException('请选择邮戳。');
+        $column=$in['image']==='thumb'?'thumbnail':'photo';
+        $q=$db->prepare("SELECT a.$column FROM $from WHERE $where");$q->execute($params);$bytes=$q->fetchColumn();
+        if(!$bytes)json_response(['error'=>'没有可查看的戳图。'],404);
+        header('Content-Type: image/jpeg');echo $bytes;exit;
+    }
+    $page=filter_var($in['page']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
+    if(!$page)throw new InvalidArgumentException('页码无效。');
+    $photoFlag=$view==='mine'?'a.has_photo':'(a.thumbnail IS NOT NULL)';
+    $q=$db->prepare("SELECT a.id,a.revision,$state AS visibility,a.scope,a.country,a.province,a.city,a.district,a.office_kind,a.office_name,a.address,a.postal_code,a.stamp_name,a.stamp_no,a.stamp_kind,a.device,a.upper_ring,a.lower_ring,a.longitude,a.latitude,a.updated_at,$photoFlag AS has_photo FROM $from WHERE $where ORDER BY a.updated_at DESC,a.id LIMIT 13 OFFSET ".(($page-1)*12));
+    $q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+    $visible=[];
+    foreach(array_slice($rows,0,12) as $row){
+        $visible[]=($view==='mine' && $row['visibility']!=='approved')
+            ? array_intersect_key($row,array_flip(['id','revision','visibility','updated_at'])) : $row;
+    }
+    return ['rows'=>$visible,'more'=>count($rows)>12,'admin'=>$admin,'schema_version'=>1,'coordinate_system'=>'GCJ-02'];
+}
+
+function atlas_map(array $rows): never {
+    $markers=[];
+    foreach($rows as $i=>$r) if($r['scope']==='domestic'&&$r['longitude']!==null) {
+        $markers[]='mid,0x00843D,'.chr(65+$i).':'.$r['longitude'].','.$r['latitude'];
+    }
+    if(!$markers)throw new InvalidArgumentException('本页没有已定位的大陆网点。');
+    $key=$GLOBALS['platform_root_config']['maps']['amap_key']??'';
+    if(!$key)throw new RuntimeException('高德静态地图服务未配置。');
+    $ch=curl_init('https://restapi.amap.com/v3/staticmap?'.http_build_query(['size'=>'900*420','markers'=>implode('|',$markers),'key'=>$key]));
+    curl_setopt_array($ch,[CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>10,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_RETURNTRANSFER=>true]);
+    $bytes=curl_exec($ch);$status=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
+    $mime=is_string($bytes)?(@getimagesizefromstring($bytes)['mime']??''):'';
+    if($status!==200||!in_array($mime,['image/png','image/jpeg'],true))throw new RuntimeException('高德底图暂不可用，可从戳卡打开网点位置。');
+    header('Content-Type: '.$mime);echo $bytes;exit;
+}

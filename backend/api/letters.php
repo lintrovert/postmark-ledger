@@ -52,6 +52,15 @@ try{
         if ($data['record_kind']==='postmark' && ($old['return_carrier']!==$data['return_carrier'] || $old['return_tracking_number']!==$data['return_tracking_number'] || !$data['sent_date'])) $pdo->prepare('DELETE FROM postmark_return_tracking WHERE letter_id=?')->execute([$id]);
         $pdo->prepare('UPDATE postmark_letters SET '.implode(',',array_map(fn($k)=>$k.'=?',array_keys($data))).',revision=revision+1 WHERE id=?')->execute([...array_values($data),$id]);
     }
+    if ($data['record_kind']==='postmark') {
+        $scope=$input['destination_scope']??($old['destination_scope']??($method==='PUT'?'existing':'domestic'));
+        if (!in_array($scope,['domestic','international','existing'],true)) throw new InvalidArgumentException('寄递范围无效。');
+        if ($scope!=='existing') {
+            $country=$scope==='international'?($input['destination_country']??$old['destination_country']??''):'中国大陆';
+            if (!is_string($country)||mb_strlen($country)>100) throw new InvalidArgumentException('国家或地区过长。');
+            $pdo->prepare('INSERT INTO postmark_destinations(letter_id,scope,country) VALUES(?,?,?) ON DUPLICATE KEY UPDATE scope=VALUES(scope),country=VALUES(country)')->execute([$id,$scope,trim($country)]);
+        }
+    }
     if($data['record_kind']==='postmark')pool_sync_shares($pdo,(int)$id);
     $pdo->commit();json_response(['data'=>postmark_get($pdo,$id)],$method==='POST'?201:200);
 }catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();if($e instanceof PostmarkConflict)json_response(['error'=>$e->getMessage()],409);if($e instanceof InvalidArgumentException)json_response(['error'=>$e->getMessage()],422);error_log('Postmark record failure: '.get_class($e));json_response(['error'=>'求戳信记录暂时不可用。'],503);}
