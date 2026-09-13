@@ -46,6 +46,11 @@ function atlas_data(array $input): array {
 function atlas_shared_table(): string {
     return member_qualified_table($GLOBALS['platform_root_config']['db']['database'],'postmark_atlas_shared');
 }
+// Fixed codes keep feedback useful without copying hidden submission text back to its owner.
+const ATLAS_REVIEW_REASONS=['imprint','inscription','office','classification','duplicate','other'];
+function atlas_review_table(string $name): string {
+    return member_qualified_table($GLOBALS['platform_root_config']['db']['database'],$name);
+}
 function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     $view=$in['view']??'shared';$table=atlas_shared_table();
     if($view==='mine'){
@@ -79,6 +84,11 @@ function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     if(isset($in['image'])){
         if(!isset($in['id']))throw new InvalidArgumentException('请选择邮戳。');
         $column=$in['image']==='thumb'?'thumbnail':'photo';
+        if(isset($in['revision'])){
+            $rev=filter_var($in['revision'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if(!$rev)throw new InvalidArgumentException('无效的戳图版本。');
+            $where.=' AND a.revision=?';$params[]=$rev;
+        }
         $q=$db->prepare("SELECT a.$column FROM $from WHERE $where");$q->execute($params);$bytes=$q->fetchColumn();
         if(!$bytes)json_response(['error'=>'没有可查看的戳图。'],404);
         header('Content-Type: image/jpeg');echo $bytes;exit;
@@ -90,15 +100,25 @@ function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     $q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     $visible=[];
     foreach(array_slice($rows,0,12) as $row){
-        $visible[]=($view==='mine' && $row['visibility']!=='approved')
-            ? array_intersect_key($row,array_flip(['id','revision','visibility','updated_at'])) : $row;
+        if($view==='mine' && $row['visibility']!=='approved'){
+            $row=array_intersect_key($row,array_flip(['id','revision','visibility','updated_at']));
+            if ($row['visibility']==='rejected') {
+                $reasons=atlas_review_table('postmark_atlas_review_notes');
+                $reviews=atlas_review_table('postmark_atlas_reviews');
+                $reasonQuery??=$db->prepare("SELECT n.reason_code FROM $reviews r LEFT JOIN $reasons n ON n.review_id=r.id
+                    WHERE r.stamp_id=? AND r.revision=? AND r.decision IN ('reject','revoke') ORDER BY r.id DESC LIMIT 1");
+                $reasonQuery->execute([$row['id'],$row['revision']]);
+                $row['reason_code']=$reasonQuery->fetchColumn()?:null;
+            }
+        }
+        $visible[]=$row;
     }
     return ['rows'=>$visible,'more'=>count($rows)>12,'admin'=>$admin,'schema_version'=>1,'coordinate_system'=>'GCJ-02'];
 }
 
 function atlas_map(array $rows): never {
     $markers=[];
-    foreach($rows as $i=>$r) if($r['scope']==='domestic'&&$r['longitude']!==null) {
+    foreach($rows as $i=>$r) if(($r['scope']??null)==='domestic'&&$r['longitude']!==null) {
         $markers[]='mid,0x00843D,'.chr(65+$i).':'.$r['longitude'].','.$r['latitude'];
     }
     if(!$markers)throw new InvalidArgumentException('本页没有已定位的大陆网点。');

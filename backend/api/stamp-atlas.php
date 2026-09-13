@@ -18,6 +18,18 @@ try{
     if($public && !$guestOpen)json_response(['error'=>'管理员尚未开放访客邮戳地图。'],403);
     if($_SERVER['REQUEST_METHOD']==='GET'){
         if(($_GET['view']??'')==='review'&&!$admin)json_response(['error'=>'仅管理员可审核共享邮戳。'],403);
+        if(isset($_GET['history'])){
+            if(!$admin)json_response(['error'=>'仅管理员可查看审核记录。'],403);
+            $id=atlas_text($_GET,'id',32);
+            if($id!=='' && !preg_match('/^[a-f0-9]{32}$/D',$id))throw new InvalidArgumentException('邮戳编号无效。');
+            $notes=atlas_review_table('postmark_atlas_review_notes');
+            $before=filter_var($_GET['before']??PHP_INT_MAX,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if(!$before)throw new InvalidArgumentException('审核记录页码无效。');
+            $q=$pdo->prepare("SELECT r.id,r.stamp_id,r.revision,r.review_source,r.decision,r.created_at,n.reason_code FROM $reviews r
+                LEFT JOIN $notes n ON n.review_id=r.id WHERE ".($id!==''?'r.stamp_id=? AND ':'')."r.id<? ORDER BY r.id DESC LIMIT 21");
+            $q->execute($id!==''?[$id,$before]:[$before]);$events=$q->fetchAll(PDO::FETCH_ASSOC);
+            json_response(['data'=>['events'=>array_slice($events,0,20),'more'=>count($events)>20]]);
+        }
         if(isset($_GET['areas']))json_response(['data'=>spb_areas()]);
         if(isset($_GET['image'])&&!$perms['gallery'])json_response(['error'=>'没有戳图访问权限。'],403);
         $data=atlas_reader($pdo,$_GET,$owner,$admin);
@@ -36,13 +48,22 @@ try{
         $pdo->prepare("INSERT INTO $policy(id,guest_open) VALUES(1,?) ON DUPLICATE KEY UPDATE guest_open=VALUES(guest_open)")->execute([(int)$in['guest_open']]);
     }elseif(in_array($action,['approve','reject','revoke'],true)){
         if(!$admin)json_response(['error'=>'仅管理员可审核共享邮戳。'],403);
+        $reason=$in['reason_code']??'other';
+        if($action!=='approve' && !in_array($reason,ATLAS_REVIEW_REASONS,true))throw new InvalidArgumentException('请选择有效的审核原因。');
         $pdo->beginTransaction();
         $q=$pdo->prepare("UPDATE $shared SET visibility=? WHERE id=? AND revision=? AND visibility=?");
         $q->execute([$action==='approve'?'approved':'rejected',$id,$rev,$action==='revoke'?'approved':'pending']);if(!$q->rowCount())throw new DomainException('投稿已变更，请重新核对。');
-        $pdo->prepare("INSERT INTO $reviews(stamp_id,revision,actor,review_source,decision,created_at) VALUES(?,?,'root','manual',?,UTC_TIMESTAMP())")->execute([$id,$rev,$action]);$pdo->commit();
+        $pdo->prepare("INSERT INTO $reviews(stamp_id,revision,actor,review_source,decision,created_at) VALUES(?,?,'root','manual',?,UTC_TIMESTAMP())")->execute([$id,$rev,$action]);
+        if($action!=='approve'){
+            $reviewId=$pdo->lastInsertId();
+            $notes=atlas_review_table('postmark_atlas_review_notes');
+            $pdo->prepare("INSERT INTO $notes(review_id,reason_code) VALUES(?,?)")->execute([$reviewId,$reason]);
+        }
+        $pdo->commit();
     }else{
         if(!$perms['manage_records']||($action==='delete'&&!$perms['remove_records']))json_response(['error'=>'没有此操作权限。'],403);
-        if(!in_array($action,['save','delete'],true))throw new InvalidArgumentException('操作无效。');
+        if(!in_array($action,['save','resubmit','delete'],true))throw new InvalidArgumentException('操作无效。');
+        if($action==='resubmit' && $id==='')throw new InvalidArgumentException('请选择要重新投稿的记录。');
         $photo=null;
         if(isset($_FILES['photo'])&&$_FILES['photo']['error']!==UPLOAD_ERR_NO_FILE){
             if(!$perms['gallery'])json_response(['error'=>'没有上传戳图的权限。'],403);
@@ -53,9 +74,9 @@ try{
         if($id!==''){
             $q=$pdo->prepare('SELECT revision FROM postmark_atlas WHERE id=? AND owner_id=? FOR UPDATE');$q->execute([$id,$owner]);$before=$q->fetchColumn();
             if($before===false||(int)$before!==$rev)throw new DomainException('邮戳已变更或无权修改。');
-            if($action==='save'){
+            if($action!=='delete'){
                 $state=$pdo->prepare("SELECT visibility FROM $shared WHERE id=? AND owner_id=? FOR UPDATE");
-                $state->execute([$id,$owner]);if($state->fetchColumn()!=='approved')throw new DomainException('仅可编辑审核通过的邮戳；如需重投，请撤回后重新录入。');
+                $state->execute([$id,$owner]);if($state->fetchColumn()!==($action==='resubmit'?'rejected':'approved')) throw new DomainException('审核状态已变更，请刷新列表。');
             }
         }
         if($action==='delete'){
@@ -64,6 +85,7 @@ try{
             $pdo->prepare('DELETE FROM postmark_atlas WHERE id=? AND owner_id=?')->execute([$id,$owner]);
         }else{
             $data=atlas_data($in);if($photo){$data['photo']=$photo['data'];$data['thumbnail']=$photo['thumb'];}
+            if($action==='resubmit' && !$photo){$data['photo']=null;$data['thumbnail']=null;}
             $fields=array_keys($data);
             if($id===''){
                 $id=bin2hex(random_bytes(16));

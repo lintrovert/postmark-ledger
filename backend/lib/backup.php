@@ -217,7 +217,7 @@ function backup_verify(string $input, #[SensitiveParameter] string $password, st
         if($manifest===null){
             $tables=backup_tables();
             $omit=[];
-            foreach (['atlas.sql','workdesk.sql'] as $addition) {
+            foreach (['atlas-review-notes.sql','atlas.sql','workdesk.sql'] as $addition) {
                 if (($record['schema']??'')===backup_schema_id($root,$omit)) break;
                 $omit[]=$addition;
                 $tables=array_values(array_diff($tables,array_keys(qsl_schema_manifest()[$addition])));
