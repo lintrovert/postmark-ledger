@@ -2,6 +2,8 @@
   const api=PostmarkUI.api;
   const guest=location.pathname==='/stamp-map';
   const readAtlas=(q,options={})=>api('stamp-atlas?'+q+(guest?'&public=1':''),guest?{...options,publicRequest:true,credentials:'omit'}:options);
+  const reasons={imprint:'戳图不清晰或不完整',inscription:'戳名、戳号或戳文需要核对',office:'网点或位置需要核对',classification:'邮戳类别或戳具需要核对',duplicate:'已有相同邮戳',other:'其他原因'};
+  const decisions={validated:'系统校验通过',approve:'审核通过',reject:'退回投稿',revoke:'撤下共享'};
   const categories=[
     ['office_kind','网点类型',['邮政支局','邮政所','邮政代办所','主题邮局','临时邮局','集邮门市部','其他']],
     ['stamp_kind','邮戳类别',['普通日戳','风景日戳','纪念邮戳','主题邮局日戳','临时日戳','其他']],
@@ -23,7 +25,7 @@
     }catch(e){if(!req.signal.aborted)this.error=e.message;}}
   },template:`<div class="atlas-asset"><button v-if="url && path.includes('image=thumb')" class="atlas-thumb" @click="$emit('open')" :aria-label="'查看戳图：'+label"><img :src="url" :alt="label"></button><img v-else-if="url" :src="url" :alt="label"><small v-else-if="error">{{error}} <button @click="read">重试</button></small></div>`};
   Vue.createApp({components:{AreaFields,AssetView,PageCover:PostmarkPageCover},
-    data:()=>({guest,guestOpen:false,categories,areas:{},filter:filters(),view:'shared',
+    data:()=>({guest,reasons,decisions,decision:null,reasonCode:'',decisionError:'',historyFor:null,events:[],historyError:'',historyMore:false,historyRequest:null,guestOpen:false,categories,areas:{},filter:filters(),view:'shared',
       states:{private:'仅自己可见',pending:'待审核',approved:'已共享',rejected:'已退回'},rows:[],page:1,more:false,editable:false,removable:false,gallery:false,admin:false,loading:false,error:'',feedback:'',
       form:null,busy:false,file:null,editError:'',choices:[],lookupNote:'',picture:null,locationCard:null,showMap:true,mapPath:'',request:null,lookupRequest:null,timer:null}),
     computed:{views(){const v=[['shared','共享邮戳'],['mine','我的邮戳']];if(guest)return [v[0]];if(this.admin)v.push(['review','投稿审核']);return v;},mapped(){return this.rows.some(r=>r.longitude!=null);}},
@@ -45,7 +47,7 @@
           if(!d.rows.length && page>1)return this.load(page-1);
         }catch(e){if(!req.signal.aborted)this.error=e.message;}finally{if(!req.signal.aborted)this.loading=false;}
       },
-      edit(r){this.form=r?{...r}:blank();this.file=null;this.editError='';this.clearLookup();this.$nextTick(()=>this.$refs.editor.showModal());},
+      edit(r){this.form=r?.visibility==='rejected'?{...blank(),id:r.id,revision:r.revision,resubmit:true}:r?{...r}:blank();this.file=null;this.editError='';this.clearLookup();this.$nextTick(()=>this.$refs.editor.showModal());},
       cancelEditor(e){if(this.busy)e.preventDefault();else this.clearLookup();},
       close(){this.clearLookup();this.$refs.editor.close();this.form=null;this.file=null;},
       changeScope(){this.resetRegion(this.form);this.form.longitude=this.form.latitude='';this.clearLookup();},
@@ -67,6 +69,7 @@
       },
       async save(){if(this.busy)return;if(this.file?.size>8*1024*1024){this.editError='图片最多 8 MB。';return;}
         this.busy=true;this.editError='';const body=new FormData();for(const k of Object.keys(blank()))body.append(k,this.form[k]??'');
+        if(this.form.resubmit)body.append('action','resubmit');
         if(this.form.id){body.append('id',this.form.id);body.append('revision',this.form.revision);}
         if(this.file)body.append('photo',this.file);
         try{await api('stamp-atlas',{method:'POST',body});this.close();this.filter=filters();this.view='mine';this.feedback='已提交审核。通过后可查看戳图和资料。';await this.load(1);}
@@ -76,6 +79,29 @@
         this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action:'policy',guest_open:!this.guestOpen})});await this.load(1);}
         catch(e){this.feedback=e.message;}finally{this.busy=false;}
       },
+      review(action,row){
+        this.reasonCode='';this.decisionError='';this.decision={action,row};this.$refs.decision.showModal();
+      },
+      async submitDecision(){
+        if(this.busy||!this.decision||!this.reasonCode)return;
+        const {action,row}=this.decision;this.busy=true;this.decisionError='';
+        try{
+          await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:row.id,revision:row.revision,reason_code:this.reasonCode})});
+          this.$refs.decision.close();this.feedback=action==='reject'?'已退回投稿。':'已撤下共享。';await this.load(this.page);
+        }catch(e){this.decisionError=e.message;}finally{this.busy=false;}
+      },
+      async history(row,more=false){
+        this.historyRequest?.abort();const req=this.historyRequest=new AbortController();this.historyError='';
+        if(!more){this.events=[];this.historyMore=false;this.historyFor=row;this.$refs.history.showModal();}
+        try{
+          const q=new URLSearchParams({history:'1'});if(row)q.set('id',row.id);
+          if(more)q.set('before',this.events[this.events.length-1].id);
+          const d=await readAtlas(q,{signal:req.signal});
+          if(!req.signal.aborted){this.events.push(...d.events);this.historyMore=d.more;}
+        }catch(e){if(!req.signal.aborted)this.historyError=e.message;}
+        finally{if(!req.signal.aborted)this.historyRequest=null;}
+      },
+      closeHistory(){this.historyRequest?.abort();this.historyRequest=null;this.historyFor=null;},
       async action(action,r){if(this.busy||!confirm(({delete:'删除这枚邮戳及其共享副本？',approve:'确认共享此投稿？',reject:'退回此投稿？',revoke:'撤下此邮戳？访客和普通用户将无法查看。'})[action]))return;
         this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:r.id,revision:r.revision})});this.feedback='操作已保存。';await this.load(this.page);}
         catch(e){this.feedback=e.message;}finally{this.busy=false;}
@@ -85,6 +111,6 @@
         const id=new URLSearchParams(location.search).get('office');
         if(id && this.editable){const r=await api('workdesk?'+new URLSearchParams({view:'office',id}));if(r){this.edit();this.choose({...r,region:r.address});}}
       }catch(e){this.error=e.message;}},
-    beforeUnmount(){clearTimeout(this.timer);this.request?.abort();this.clearLookup();}
+    beforeUnmount(){clearTimeout(this.timer);this.request?.abort();this.historyRequest?.abort();this.clearLookup();}
   }).mount('#atlas');
 })();
