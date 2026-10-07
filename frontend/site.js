@@ -161,7 +161,7 @@
         desktop.removeEventListener('change', resize);
       });
       return {name, language, theme, toggleTheme:QslAppearance.toggle, accountLogin, loggingOut, logoutError, logout, expanded, navToggle, publicPage, page,
-        hasCover: groups.some(group => group.some(([route]) => route === page)), heading: header.dataset.heading, groups:navigation, demo, translate, activePage: page === 'recover' ? 'letters' : page};
+        hasCover: page==='stamp-map' || groups.some(group => group.some(([route]) => route === page)), heading: header.dataset.heading, groups:navigation, demo, translate, activePage: page === 'recover' ? 'letters' : page};
     },
     template: `
       <button v-if="!publicPage" ref="navToggle" type="button" id="navigationToggle" class="icon-button navigation-toggle" aria-controls="siteNavigation" :aria-expanded="expanded" :aria-label="translate('主导航')" :title="translate('主导航')" @click="expanded = !expanded">

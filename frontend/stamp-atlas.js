@@ -9,29 +9,62 @@
     ['stamp_kind','邮戳类别',['普通日戳','风景日戳','纪念邮戳','主题邮局日戳','临时日戳','其他']],
     ['device','戳具类型',['回墨','储墨','光敏','钢戳','胶戳','机盖','其他']]
   ];
+  // Translate only the built-in vocabulary. Free text is part of the philatelic record.
+  function mapCategory(value,options,t,decode=false,multiple=false){
+    const convert=part=>{
+      const key=options.find(item=>decode ? t(item)===part.trim() : item===part.trim());
+      return key ? part.replace(part.trim(),()=>decode?key:t(key)) : part;
+    };
+    return multiple ? value.split(/([、,，/])/).map(convert).join('') : convert(value);
+  }
+  const CategoryInput={
+    mixins:[PostmarkLocale],props:['modelValue','kind','options','placeholder'],
+    emits:['update:modelValue'],computed:{
+      display:{
+        get(){return mapCategory(this.modelValue||'',this.options,this.t,false,this.kind==='device');},
+        set(value){this.$emit('update:modelValue',mapCategory(value,this.options,this.t,true,this.kind==='device'));}
+      }
+    },template:`<input v-model="display" :list="'options-'+kind" :placeholder="placeholder" maxlength="60">`
+  };
+  const AtlasLanguage={
+    mixins:[PostmarkLocale],
+    methods:{change(event){QslI18n.setLanguage(event.target.value);}},
+    template:`<select :aria-label="t('界面语言')" :value="viewLanguage" @change="change"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="fr">Français</option><option value="ru">Русский</option></select>`
+  };
   const filters=()=>({scope:'',country:'',province:'',city:'',district:'',office_kind:'',stamp_kind:'',device:'',query:''});
   const blank=()=>({scope:'domestic',country:'',province:'',city:'',district:'',office_name:'',office_kind:'',address:'',postal_code:'',stamp_name:'',stamp_no:'',stamp_kind:'',device:'',upper_ring:'',lower_ring:'',longitude:'',latitude:''});
-  const AreaFields={props:['model','areas'],emits:['change'],methods:{
+  const fieldNames={scope:'范围',country:'国家／地区',province:'省份',city:'城市',district:'区县',office_kind:'网点类型',office_name:'邮局／机构',address:'地址',postal_code:'邮编',stamp_name:'戳名',stamp_no:'戳号／标号',stamp_kind:'邮戳类别',device:'戳具类型',upper_ring:'上环戳文',lower_ring:'下环戳文',id:'编号',query:'关键词'};
+  const AreaFields={mixins:[PostmarkLocale],props:['model','areas'],emits:['change'],methods:{
     pick(key,value){this.model[key]=value;if(key==='province')this.model.city='';if(key!=='district')this.model.district='';this.$emit('change');}
-  },template:`<label>省份<select :value="model.province" @change="pick('province',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas" :value="id">{{v.name}}</option></select></label>
-  <label>城市<select :disabled="!model.province" :value="model.city" @change="pick('city',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas[model.province]?.cities" :value="id">{{v.name}}</option></select></label>
-  <label>区县<select :disabled="!model.city" :value="model.district" @change="pick('district',$event.target.value)"><option value="">全部／未指定</option><option v-for="(v,id) in areas[model.province]?.cities[model.city]?.districts" :value="id">{{[v].flat()[0]}}</option></select></label>`};
-  const AssetView={props:['path','label'],emits:['open'],data:()=>({url:'',error:'',request:null}),watch:{path:{immediate:true,handler:'read'}},beforeUnmount(){this.clear();},methods:{
+  },template:`<label>{{t('省份')}}<select :value="model.province" @change="pick('province',$event.target.value)"><option value="">{{t('全部／未指定')}}</option><option v-for="(v,id) in areas" :value="id">{{v.name}}</option></select></label>
+  <label>{{t('城市')}}<select :disabled="!model.province" :value="model.city" @change="pick('city',$event.target.value)"><option value="">{{t('全部／未指定')}}</option><option v-for="(v,id) in areas[model.province]?.cities" :value="id">{{v.name}}</option></select></label>
+  <label>{{t('区县')}}<select :disabled="!model.city" :value="model.district" @change="pick('district',$event.target.value)"><option value="">{{t('全部／未指定')}}</option><option v-for="(v,id) in areas[model.province]?.cities[model.city]?.districts" :value="id">{{[v].flat()[0]}}</option></select></label>`};
+  const AssetView={mixins:[PostmarkLocale],props:['path','label'],emits:['open'],data:()=>({url:'',error:'',request:null}),watch:{path:{immediate:true,handler:'read'}},beforeUnmount(){this.clear();},methods:{
     clear(){this.request?.abort();if(this.url)URL.revokeObjectURL(this.url);this.url='';},
     async read(){this.clear();this.error='';const req=this.request=new AbortController();try{
       const response=await fetch('/api/stamp-atlas?'+this.path,{credentials:guest?'omit':'same-origin',headers:guest?{}:{'X-Admin-Token':PostmarkSession.token()},cache:'no-store',signal:req.signal});
       if(!response.ok)throw Error((await response.json()).error||'图片未载入');
       const blob=await response.blob();if(!req.signal.aborted)this.url=URL.createObjectURL(blob);
     }catch(e){if(!req.signal.aborted)this.error=e.message;}}
-  },template:`<div class="atlas-asset"><button v-if="url && path.includes('image=thumb')" class="atlas-thumb" @click="$emit('open')" :aria-label="'查看戳图：'+label"><img :src="url" :alt="label"></button><img v-else-if="url" :src="url" :alt="label"><small v-else-if="error">{{error}} <button @click="read">重试</button></small></div>`};
-  Vue.createApp({components:{AreaFields,AssetView,PageCover:PostmarkPageCover},
+  },template:`<div class="atlas-asset"><button v-if="url && path.includes('image=thumb')" class="atlas-thumb" @click="$emit('open')" :aria-label="t('查看戳图：{0}',[label])"><img :src="url" :alt="label"></button><img v-else-if="url" :src="url" :alt="label"><small v-else-if="error">{{t(error)}} <button @click="read">{{t('重试')}}</button></small></div>`};
+  Vue.createApp({mixins:[PostmarkLocale],components:{AreaFields,AssetView,CategoryInput,AtlasLanguage,PageCover:PostmarkPageCover},
     data:()=>({guest,reasons,decisions,decision:null,reasonCode:'',decisionError:'',historyFor:null,events:[],historyError:'',historyMore:false,historyRequest:null,guestOpen:false,categories,areas:{},filter:filters(),view:'shared',
       states:{private:'仅自己可见',pending:'待审核',approved:'已共享',rejected:'已退回'},rows:[],page:1,more:false,editable:false,removable:false,gallery:false,admin:false,loading:false,error:'',feedback:'',
       form:null,busy:false,file:null,editError:'',choices:[],lookupNote:'',picture:null,locationCard:null,showMap:true,mapPath:'',request:null,lookupRequest:null,timer:null}),
     computed:{views(){const v=[['shared','共享邮戳'],['mine','我的邮戳']];if(guest)return [v[0]];if(this.admin)v.push(['review','投稿审核']);return v;},mapped(){return this.rows.some(r=>r.longitude!=null);}},
     watch:{picture(r){if(r)this.$nextTick(()=>this.$refs.viewer.showModal());}},
     methods:{
-      place(r){if(r.scope==='international')return r.country||'中国大陆以外';const p=this.areas[r.province],c=p?.cities[r.city];return [...new Set([p?.name,c?.name,[c?.districts[r.district]].flat()[0]].filter(Boolean))].join(' / ')||'中国大陆';},
+      message(text){
+        const prefix='字段内容无效或过长：';
+        if(text.startsWith(prefix)){
+          const field=text.slice(prefix.length);
+          return this.t('“{0}”无效或过长。',[this.t(fieldNames[field]||field)]);
+        }
+        return this.t(text);
+      },
+      classification(r){return categories.map(([key,,options])=>mapCategory(r[key]||'',options,this.t,false,key==='device')).filter(Boolean).join(' · ');},
+      showLocation(r){this.locationCard=r;this.showMap=true;this.$nextTick(()=>this.$refs.location?.scrollIntoView({block:'nearest'}));},
+      place(r){if(r.scope==='international')return r.country||this.t('中国大陆以外');const p=this.areas[r.province],c=p?.cities[r.city];return [...new Set([p?.name,c?.name,[c?.districts[r.district]].flat()[0]].filter(Boolean))].join(' / ')||this.t('中国大陆');},
       embed(r){return 'https://www.amap.com/ssr/embed/place?'+new URLSearchParams({lng:r.longitude,lat:r.latitude,name:r.office_name||r.stamp_name,zoom:16,platform:'pc'});},
       amap(r){return 'https://uri.amap.com/marker?'+new URLSearchParams({position:r.longitude+','+r.latitude,name:r.office_name||r.stamp_name,coordinate:'gaode'});},
       resetRegion(r){r.province=r.city=r.district=r.country='';},
@@ -75,7 +108,7 @@
         try{await api('stamp-atlas',{method:'POST',body});this.close();this.filter=filters();this.view='mine';this.feedback='已提交审核。通过后可查看戳图和资料。';await this.load(1);}
         catch(e){this.editError=e.message;}finally{this.busy=false;}
       },
-      async togglePublic(){if(this.busy||!confirm(this.guestOpen?'关闭访客地图？':'允许未登录访客查看所有已审核通过的戳图和网点资料？'))return;
+      async togglePublic(){if(this.busy||!confirm(this.t(this.guestOpen?'关闭访客地图？':'允许未登录访客查看所有已审核通过的戳图和网点资料？')))return;
         this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action:'policy',guest_open:!this.guestOpen})});await this.load(1);}
         catch(e){this.feedback=e.message;}finally{this.busy=false;}
       },
@@ -102,7 +135,7 @@
         finally{if(!req.signal.aborted)this.historyRequest=null;}
       },
       closeHistory(){this.historyRequest?.abort();this.historyRequest=null;this.historyFor=null;},
-      async action(action,r){if(this.busy||!confirm(({delete:'删除这枚邮戳及其共享副本？',approve:'确认共享此投稿？',reject:'退回此投稿？',revoke:'撤下此邮戳？访客和普通用户将无法查看。'})[action]))return;
+      async action(action,r){if(this.busy||!confirm(this.t(({delete:'删除这枚邮戳及其共享副本？',approve:'确认共享此投稿？'})[action])))return;
         this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:r.id,revision:r.revision})});this.feedback='操作已保存。';await this.load(this.page);}
         catch(e){this.feedback=e.message;}finally{this.busy=false;}
       }

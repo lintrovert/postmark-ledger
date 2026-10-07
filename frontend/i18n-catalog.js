@@ -1,5 +1,10 @@
 // Missing translations fall back to the Chinese source text.
 window.QSL_TRANSLATIONS = Object.fromEntries([
+["邮戳地图","Postmark atlas","郵便印マップ","Atlas des oblitérations","Карта почтовых штемпелей"],
+["中国大陆","Mainland China","中国本土","Chine continentale","Материковый Китай"],
+["中国大陆以外","Outside mainland China","中国本土以外","Hors de Chine continentale","За пределами материкового Китая"],
+["中国大陆以外（含港澳台）","Outside mainland China (including Hong Kong, Macao and Taiwan)","中国本土以外（香港・マカオ・台湾を含む）","Hors Chine continentale (Hong Kong, Macao et Taïwan inclus)","За пределами материкового Китая (включая Гонконг, Макао и Тайвань)"],
+["国家／地区（选填）","Country or region (optional)","国・地域（任意）","Pays ou territoire (facultatif)","Страна или территория (необязательно)"],
 ["请先通过 /install 安装管理员账号。","Set up the administrator account at /install first.","先に /install で管理者アカウントを設定してください。","Configurez d’abord le compte administrateur sur /install.","Сначала создайте аккаунт администратора на /install."],
 ["操作时间无效。","Invalid activity time.","操作時刻が無効です。","Durée d’activité incorrecte.","Неверное время активности."],
 ["未知的会话操作。","Unknown session action.","不明なセッション操作です。","Action de session inconnue.","Неизвестное действие с сеансом."],

@@ -11,3 +11,7 @@
 #atlas .settings-submenu button[aria-pressed=true] {color:var(--brand-strong);background:var(--surface-soft);font-weight:700}
 
 .atlas-location iframe {width:100%;height:clamp(16rem,45vh,28rem);border:1px solid var(--line);border-radius:12px}
+
+.atlas-heading {flex-wrap:wrap}
+.atlas-heading select {width:auto;max-width:100%;margin-inline-start:auto}
+.atlas-editor .atlas-grid input,.atlas-editor select {max-width:100%;min-width:0}
