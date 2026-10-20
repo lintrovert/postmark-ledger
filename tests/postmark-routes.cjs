@@ -4,7 +4,7 @@ const base='http://127.0.0.1:8090';let checks=0;
 function request(url,method='GET'){return new Promise((resolve,reject)=>{const r=http.request(base,{path:url,method},res=>{let body='';res.setEncoding('utf8');res.on('data',c=>body+=c);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body}));});r.on('error',reject);r.end();});}
 (async()=>{
  const home=await request('/');assert.equal(home.status,302);assert.equal(home.headers.location,'/letters');checks++;
- const pages=['letters','postcards','shipments','received','address-book','workdesk','account','notifications','platform','dispatch','my-pool','parcel','return-parcel','confirm','recover','login','register','password-reset'];
+ const pages=['letters','postcards','shipments','received','address-book','workdesk','account','notifications','platform','dispatch','my-pool','parcel','return-parcel','confirm','recover','verify-email','login','register','password-reset'];
  const assets=new Set();
  for(const name of pages){const res=await request('/'+name);assert.equal(res.status,200,name);assert.match(res.headers['content-type'],/text\/html/);assert(!/\/(?:backend|frontend)\//.test(res.body),name+' must not expose implementation URL');checks++;
   for(const [,url] of res.body.matchAll(/(?:src|href)="(\/assets\/[^"#]+)"/g))assets.add(url);
@@ -18,7 +18,7 @@ function request(url,method='GET'){return new Promise((resolve,reject)=>{const r
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('response',r=>{if(new URL(r.url()).pathname.startsWith('/assets/')&&r.status()>=400)errors.push('Asset '+r.status()+' '+r.url());});
   await page.route('**/api/**',async route=>{const name=new URL(route.request().url()).pathname;await route.fulfill({json:{data:name==='/api/auth'?{browser_session:'browser-'+'e'.repeat(32),idle:true,ttl:3600}:name==='/api/site'?{product:'postmark',account_login:true,site_name:'Test',permissions:{cards:true}}:[]}});});
-  for(const next of ['my-pool','my-pool?token='+'a'.repeat(32)+'&tenant='+'b'.repeat(32),'dispatch','shipments?batch=1','notifications?kind=pool_return','https://example.invalid/redirect','//example.invalid']){
+  for(const next of ['my-pool','my-pool?token='+'a'.repeat(32)+'&tenant='+'b'.repeat(32),'dispatch','stamp-atlas?scope=international&country=Japan','shipments?batch=1','notifications?kind=pool_return','https://example.invalid/redirect','//example.invalid']){
    await page.goto(base+'/login?return='+encodeURIComponent(next));await page.locator('#username').fill('fixture');await page.locator('#password').fill('Fixture123!');await page.locator('#loginForm button[type=submit]').click();
    const expected=next.includes('example.invalid')?'letters':next;await page.waitForURL(base+'/'+expected);checks++;
   }

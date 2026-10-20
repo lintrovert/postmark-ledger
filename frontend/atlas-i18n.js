@@ -1,5 +1,10 @@
 // Postmark atlas interface and review vocabulary. Loaded only on the atlas pages.
 Object.assign(window.QSL_TRANSLATIONS,Object.fromEntries([
+["清空筛选","Clear filters","絞り込みを解除","Effacer les filtres","Сбросить фильтры"],
+["复制访客筛选链接","Copy public search link","公開検索リンクをコピー","Copier le lien public de recherche","Скопировать публичную ссылку на поиск"],
+["复制登录用户筛选链接","Copy members-only search link","会員用検索リンクをコピー","Copier le lien de recherche réservé aux membres","Скопировать ссылку на поиск для участников"],
+["已复制筛选链接。","Search link copied.","検索リンクをコピーしました。","Lien de recherche copié.","Ссылка на поиск скопирована."],
+["请复制此链接","Select and copy this link","このリンクをコピーしてください","Sélectionnez et copiez ce lien","Выделите и скопируйте ссылку"],
 ["戳图不清晰或不完整","Impression image unclear or incomplete","印影が不鮮明または不完全","Empreinte floue ou incomplète","Оттиск нечёткий или неполный"],
 ["戳名、戳号或戳文需要核对","Check the name, number or inscription","印名・番号・印文の要確認","Nom, numéro ou inscription à vérifier","Требуется проверить название, номер или надпись"],
 ["网点或位置需要核对","Check the office or location","郵便局または位置の要確認","Bureau ou emplacement à vérifier","Требуется проверить отделение или место"],
