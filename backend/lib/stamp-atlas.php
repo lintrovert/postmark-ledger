@@ -51,9 +51,23 @@ const ATLAS_REVIEW_REASONS=['imprint','inscription','office','classification','d
 function atlas_review_table(string $name): string {
     return member_qualified_table($GLOBALS['platform_root_config']['db']['database'],$name);
 }
+// Older submissions have no directory ID. Include the address to distinguish
+// branches with the same name, and coordinates when no street was supplied.
+function atlas_office_key_sql(): string {
+    return "SHA2(JSON_ARRAY(a.scope,LOWER(TRIM(a.country)),a.province,a.city,a.district,
+        LOWER(TRIM(a.office_name)),LOWER(TRIM(a.address)),
+        CASE WHEN TRIM(a.address)='' THEN a.longitude END,
+        CASE WHEN TRIM(a.address)='' THEN a.latitude END,
+        CASE WHEN TRIM(a.address)='' AND TRIM(a.office_name)='' AND a.longitude IS NULL THEN a.id END),256)";
+}
 function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     $view=$in['view']??'shared';$table=atlas_shared_table();
-    if($view==='mine'){
+    $overview=isset($in['offices']);$office=isset($in['office']);
+    $officeRead=$overview||$office;
+    if($officeRead && (isset($in['image'])||isset($in['id'])||isset($in['map'])||($overview && $office)))throw new InvalidArgumentException('查询参数无效。');
+    if($officeRead && $view==='mine'){
+        $from=$table.' a';$where="a.owner_id=? AND a.visibility='approved'";$params=[$owner];$state='a.visibility';
+    }elseif($view==='mine'){
         // Mask before applying search, filters, image lookup or pagination. A pending
         // submission can reveal only its ID, revision, timestamp and review state.
         $fields=['scope','country','province','city','district','office_kind','office_name','address','postal_code','stamp_name','stamp_no','stamp_kind','device','upper_ring','lower_ring','longitude','latitude'];
@@ -70,6 +84,8 @@ function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
         if(!is_string($in['id'])||!preg_match('/^[a-f0-9]{32}$/D',$in['id']))throw new InvalidArgumentException('邮戳编号无效。');
         $where.=' AND a.id=?';$params[]=$in['id'];
     }
+    $access=$where;$accessParams=$params;
+    $where='1=1';$params=[];
     foreach(atlas_place($in)+['scope'=>atlas_text($in,'scope',16),'office_kind'=>atlas_text($in,'office_kind',60),'stamp_kind'=>atlas_text($in,'stamp_kind',60),'device'=>atlas_text($in,'device',60),'country'=>atlas_text($in,'country',100)] as $k=>$v){
         if($v==='')continue;
         if($k==='office_kind')$v=match($v){'支局'=>'邮政支局','所'=>'邮政所',default=>$v};
@@ -81,6 +97,26 @@ function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     }
     $word=atlas_text($in,'query',160);
     if($word!==''){$where.=" AND CONCAT_WS(' ',a.stamp_name,a.stamp_no,a.upper_ring,a.lower_ring,a.office_name,a.address,a.country) LIKE ? ESCAPE '!'";$params[]='%'.strtr($word,['!'=>'!!','%'=>'!%','_'=>'!_']).'%';}
+    $officeKey=atlas_office_key_sql();
+    if($overview){
+        // Aggregate the complete permitted collection. Selecting a stamp without
+        // coordinates can still locate its office through another visible stamp.
+        $q=$db->prepare("SELECT $officeKey AS office_key,
+            MIN(a.scope) AS scope,MIN(a.office_name) AS name,MIN(a.address) AS address,MIN(a.country) AS country,
+            MIN(a.province) AS province,MIN(a.city) AS city,MIN(a.district) AS district,
+            MIN(CASE WHEN a.scope='domestic' AND a.longitude IS NOT NULL AND a.latitude IS NOT NULL THEN CONCAT(a.longitude,',',a.latitude) END) AS position,
+            COUNT(*) AS total,SUM(CASE WHEN $where THEN 1 ELSE 0 END) AS matched
+            FROM $from WHERE $access GROUP BY office_key HAVING matched>0 ORDER BY name,address,office_key");
+        $q->execute(array_merge($params,$accessParams));
+        $offices=$q->fetchAll(PDO::FETCH_ASSOC);
+        foreach($offices as &$r){$r['total']=(int)$r['total'];$r['matched']=(int)$r['matched'];}unset($r);
+        return ['offices'=>$offices,'coordinate_system'=>'GCJ-02'];
+    }
+    $where="($access) AND ($where)";$params=array_merge($accessParams,$params);
+    if($office){
+        if(!is_string($in['office'])||!preg_match('/^[a-f0-9]{64}$/D',$in['office']))throw new InvalidArgumentException('网点编号无效。');
+        $where.=" AND $officeKey=?";$params[]=$in['office'];
+    }
     if(isset($in['image'])){
         if(!isset($in['id']))throw new InvalidArgumentException('请选择邮戳。');
         $column=$in['image']==='thumb'?'thumbnail':'photo';
@@ -95,8 +131,8 @@ function atlas_reader(PDO $db,array $in,string $owner,bool $admin): array {
     }
     $page=filter_var($in['page']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
     if(!$page)throw new InvalidArgumentException('页码无效。');
-    $photoFlag=$view==='mine'?'a.has_photo':'(a.thumbnail IS NOT NULL)';
-    $q=$db->prepare("SELECT a.id,a.revision,$state AS visibility,a.scope,a.country,a.province,a.city,a.district,a.office_kind,a.office_name,a.address,a.postal_code,a.stamp_name,a.stamp_no,a.stamp_kind,a.device,a.upper_ring,a.lower_ring,a.longitude,a.latitude,a.updated_at,$photoFlag AS has_photo FROM $from WHERE $where ORDER BY a.updated_at DESC,a.id LIMIT 13 OFFSET ".(($page-1)*12));
+    $photoFlag=$view==='mine'&&!$officeRead?'a.has_photo':'(a.thumbnail IS NOT NULL)';
+    $q=$db->prepare("SELECT a.id,a.revision,$officeKey AS office_key,$state AS visibility,a.scope,a.country,a.province,a.city,a.district,a.office_kind,a.office_name,a.address,a.postal_code,a.stamp_name,a.stamp_no,a.stamp_kind,a.device,a.upper_ring,a.lower_ring,a.longitude,a.latitude,a.updated_at,$photoFlag AS has_photo FROM $from WHERE $where ORDER BY a.updated_at DESC,a.id LIMIT 13 OFFSET ".(($page-1)*12));
     $q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     $visible=[];
     foreach(array_slice($rows,0,12) as $row){
@@ -122,12 +158,33 @@ function atlas_map(array $rows): never {
         $markers[]='mid,0x00843D,'.chr(65+$i).':'.$r['longitude'].','.$r['latitude'];
     }
     if(!$markers)throw new InvalidArgumentException('本页没有已定位的大陆网点。');
+    atlas_static_image(['size'=>'900*420','markers'=>implode('|',$markers)]);
+}
+
+function atlas_basemap(array $in): never {
+    $coords=[];
+    foreach(['lng'=>180,'lat'=>85.051129] as $key=>$limit){
+        $n=filter_var($in[$key]??null,FILTER_VALIDATE_FLOAT);
+        if($n===false || abs($n)>$limit)throw new InvalidArgumentException('地图坐标无效。');
+        $coords[]=number_format($n,6,'.','');
+    }
+    $dims=[];
+    foreach(['width'=>1024,'height'=>1024,'zoom'=>17] as $key=>$max){
+        $n=filter_var($in[$key]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>$key==='zoom'?1:32,'max_range'=>$max]]);
+        if($n===false)throw new InvalidArgumentException('地图尺寸或缩放级别无效。');
+        $dims[]=$n;
+    }
+    atlas_static_image(['size'=>$dims[0].'*'.$dims[1],'zoom'=>$dims[2],'location'=>implode(',',$coords),'scale'=>1]);
+}
+
+function atlas_static_image(array $parameters): never {
     $key=$GLOBALS['platform_root_config']['maps']['amap_key']??'';
     if(!$key)throw new RuntimeException('高德静态地图服务未配置。');
-    $ch=curl_init('https://restapi.amap.com/v3/staticmap?'.http_build_query(['size'=>'900*420','markers'=>implode('|',$markers),'key'=>$key]));
+    $ch=curl_init('https://restapi.amap.com/v3/staticmap?'.http_build_query($parameters+['key'=>$key]));
     curl_setopt_array($ch,[CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>10,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_RETURNTRANSFER=>true]);
     $bytes=curl_exec($ch);$status=curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
     $mime=is_string($bytes)?(@getimagesizefromstring($bytes)['mime']??''):'';
     if($status!==200||!in_array($mime,['image/png','image/jpeg'],true))throw new RuntimeException('高德底图暂不可用，可从戳卡打开网点位置。');
     header('Content-Type: '.$mime);echo $bytes;exit;
 }
+

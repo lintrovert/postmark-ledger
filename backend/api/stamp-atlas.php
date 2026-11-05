@@ -32,6 +32,10 @@ try{
         }
         if(isset($_GET['areas']))json_response(['data'=>spb_areas()]);
         if(isset($_GET['image'])&&!$perms['gallery'])json_response(['error'=>'没有戳图访问权限。'],403);
+        if(isset($_GET['basemap'])){
+            if($public){require_once __DIR__.'/../lib/rate-limit.php';postmark_rate_limit(platform_db(),'atlas-map','GET');}
+            atlas_basemap($_GET);
+        }
         $data=atlas_reader($pdo,$_GET,$owner,$admin);
         if(isset($_GET['map'])) {
             if($public){require_once __DIR__.'/../lib/rate-limit.php';postmark_rate_limit(platform_db(),'atlas-map','GET');}
@@ -108,3 +112,4 @@ try{
     if($e instanceof InvalidArgumentException)json_response(['error'=>$e->getMessage()],422);
     json_response(['error'=>isset($_GET['map'])?'高德底图暂不可用，可从戳卡打开网点位置。':'邮戳地图操作未完成，请重试。'],503);
 }
+
