@@ -1,5 +1,22 @@
 // Postmark atlas interface and review vocabulary. Loaded only on the atlas pages.
 Object.assign(window.QSL_TRANSLATIONS,Object.fromEntries([
+["查看网点邮戳","View this office’s postmarks","この局の郵便印を見る","Voir les oblitérations du bureau","Штемпели этого отделения"],
+["未命名网点","Unnamed office","名称未登録の局","Bureau sans nom","Отделение без названия"],
+["正在读取全部网点…","Loading all matching offices…","該当する全局を取得中…","Chargement des bureaux correspondants…","Загрузка всех подходящих отделений…"],
+["匹配 {0} 个网点，已定位 {1} 个","{0} matching offices · {1} mapped","該当{0}局 · 位置登録済み{1}局","{0} bureaux correspondants · {1} localisés","Найдено отделений: {0} · на карте: {1}"],
+["显示全部点位","Fit all offices","全地点を表示","Cadrer tous les bureaux","Показать все точки"],
+["邮戳网点地图","Map of postmark offices","郵便印の取扱局マップ","Carte des bureaux d’oblitération","Карта отделений со штемпелями"],
+["底图暂不可用，仍可选择网点。","Base map unavailable. You can still select an office.","背景地図を取得できません。局は選択できます。","Fond de carte indisponible. Vous pouvez toujours choisir un bureau.","Подложка недоступна. Вы по-прежнему можете выбрать отделение."],
+["按名称选择网点","Select an office by name","名称で局を選択","Choisir un bureau par nom","Выбрать отделение по названию"],
+["{0} 枚邮戳","{0} postmarks","郵便印{0}種","{0} oblitérations","Штемпелей: {0}"],
+["未定位","No coordinates","位置未登録","Sans coordonnées","Без координат"],
+["更多网点","More offices","さらに局を表示","Plus de bureaux","Ещё отделения"],
+["共 {0} 枚，符合筛选 {1} 枚","{0} postmarks here · {1} matching","全{0}種 · 条件に一致する印{1}種","{0} oblitérations sur place · {1} correspondantes","Всего штемпелей: {0} · подходят: {1}"],
+["只看符合筛选的邮戳","Only show matching postmarks","条件に合う印のみ表示","Afficher uniquement les oblitérations correspondantes","Только подходящие штемпели"],
+["暂无戳图","No image yet","印影未登録","Aucune empreinte","Изображения пока нет"],
+["更多邮戳","More postmarks","さらに印を表示","Plus d’oblitérations","Ещё штемпели"],
+["查看网点地图","Show office map","局の地図を表示","Afficher la carte des bureaux","Показать карту отделений"],
+
 ["清空筛选","Clear filters","絞り込みを解除","Effacer les filtres","Сбросить фильтры"],
 ["复制访客筛选链接","Copy public search link","公開検索リンクをコピー","Copier le lien public de recherche","Скопировать публичную ссылку на поиск"],
 ["复制登录用户筛选链接","Copy members-only search link","会員用検索リンクをコピー","Copier le lien de recherche réservé aux membres","Скопировать ссылку на поиск для участников"],

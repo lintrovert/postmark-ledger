@@ -15,3 +15,12 @@
 .atlas-heading {flex-wrap:wrap}
 .atlas-heading select {width:auto;max-width:100%;margin-inline-start:auto}
 .atlas-editor .atlas-grid input,.atlas-editor select {max-width:100%;min-width:0}
+
+.atlas-interactive-map {height:clamp(300px,48vh,490px);max-width:1024px;margin:0 auto 1rem;isolation:isolate;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.atlas-interactive-map .atlas-office-pin {display:grid;place-items:center;border:2px solid white;border-radius:50%;background:#00843d;color:white;font:700 13px/1 system-ui;box-shadow:0 1px 5px #0006}
+.atlas-interactive-map .leaflet-control-zoom a {color:#23332a;background:white}
+.atlas-overview {margin-bottom:1rem}.atlas-overview summary {cursor:pointer}
+.atlas-office-list {padding:0;list-style:none;max-height:16rem;overflow:auto}
+.atlas-office-list li button {width:100%;text-align:start;margin:.15rem 0}
+.atlas-office-stamps {border:1px solid var(--line);background:var(--surface-soft);border-radius:12px;padding:1rem;margin-top:1rem}
+.atlas-office-stamps h3,.atlas-office-stamps h4 {margin:0}.atlas-office-stamps .atlas-cards {margin:.75rem 0}

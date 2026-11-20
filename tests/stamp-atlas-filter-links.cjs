@@ -21,7 +21,8 @@ const base='http://127.0.0.1:8090';
       if(u.pathname.endsWith('/stamp-atlas')){
         assert.equal(route.request().method(),'GET','filter links must only read data');
         if(q.has('public')&&!guestOpen)return route.fulfill({status:403,json:{error:'管理员尚未开放访客邮戳地图。'}});
-        if(q.has('areas'))data={'360000':{name:'江西省',cities:{'360100':{name:'南昌市',districts:{'360111':'青山湖区'}}}}};
+        if(q.has('offices'))data={offices:[]};
+        else if(q.has('areas'))data={'360000':{name:'江西省',cities:{'360100':{name:'南昌市',districts:{'360111':'青山湖区'}}}}};
         else {
           reads.push(q);
           const n=Number(q.get('page')),title=(q.get('query')||'全部')+' #'+n;

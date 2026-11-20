@@ -70,16 +70,17 @@
       const blob=await response.blob();if(!req.signal.aborted)this.url=URL.createObjectURL(blob);
     }catch(e){if(!req.signal.aborted)this.error=e.message;}}
   },template:`<div class="atlas-asset"><button v-if="url && path.includes('image=thumb')" class="atlas-thumb" @click="$emit('open')" :aria-label="t('查看戳图：{0}',[label])"><img :src="url" :alt="label"></button><img v-else-if="url" :src="url" :alt="label"><small v-else-if="error">{{t(error)}} <button @click="read">{{t('重试')}}</button></small></div>`};
-  Vue.createApp({mixins:[PostmarkLocale],components:{AreaFields,AssetView,CategoryInput,AtlasLanguage,PageCover:PostmarkPageCover},
+  Vue.createApp({mixins:[PostmarkLocale],components:{AreaFields,AssetView,OfficeMap:window.AtlasOfficeMap,CategoryInput,AtlasLanguage,PageCover:PostmarkPageCover},
     data:()=>({guest,reasons,decisions,decision:null,reasonCode:'',decisionError:'',historyFor:null,events:[],historyError:'',historyMore:false,historyRequest:null,guestOpen:false,categories,areas:{},filter:filters(),view:'shared',typing:false,ready:false,copyResult:'',manualLink:'',
       states:{private:'仅自己可见',pending:'待审核',approved:'已共享',rejected:'已退回'},rows:[],page:1,more:false,editable:false,removable:false,gallery:false,admin:false,loading:false,error:'',feedback:'',
-      form:null,busy:false,file:null,editError:'',choices:[],lookupNote:'',picture:null,locationCard:null,showMap:true,mapPath:'',request:null,lookupRequest:null,timer:null}),
-    computed:{views(){const v=[['shared','共享邮戳'],['mine','我的邮戳']];if(guest)return [v[0]];if(this.admin)v.push(['review','投稿审核']);return v;},mapped(){return this.rows.some(r=>r.longitude!=null);},
+      form:null,busy:false,file:null,editError:'',choices:[],lookupNote:'',picture:null,showMap:true,mapQuery:null,mapRevision:0,request:null,lookupRequest:null,timer:null}),
+    computed:{views(){const v=[['shared','共享邮戳'],['mine','我的邮戳']];if(guest)return [v[0]];if(this.admin)v.push(['review','投稿审核']);return v;},
       hasFilters(){return Object.values(this.filter).some(Boolean);},
       shareLink(){return location.origin+routePath(this.guestOpen?'/stamp-map':'/stamp-atlas',this.filter,'shared',this.page);}
     },
     watch:{picture(r){if(r)this.$nextTick(()=>this.$refs.viewer.showModal());}},
     methods:{
+      readAtlas,
       message(text){
         const prefix='字段内容无效或过长：';
         if(text.startsWith(prefix)){
@@ -89,9 +90,8 @@
         return this.t(text);
       },
       classification(r){return categories.map(([key,,options])=>mapCategory(r[key]||'',options,this.t,false,key==='device')).filter(Boolean).join(' · ');},
-      showLocation(r){this.locationCard=r;this.showMap=true;this.$nextTick(()=>this.$refs.location?.scrollIntoView({block:'nearest'}));},
+      showLocation(r){this.showMap=true;this.$nextTick(()=>this.$refs.officeMap?.focusOffice(r.office_key));},
       place(r){if(r.scope==='international')return r.country||this.t('中国大陆以外');const p=this.areas[r.province],c=p?.cities[r.city];return [...new Set([p?.name,c?.name,[c?.districts[r.district]].flat()[0]].filter(Boolean))].join(' / ')||this.t('中国大陆');},
-      embed(r){return 'https://www.amap.com/ssr/embed/place?'+new URLSearchParams({lng:r.longitude,lat:r.latitude,name:r.office_name||r.stamp_name,zoom:16,platform:'pc'});},
       amap(r){return 'https://uri.amap.com/marker?'+new URLSearchParams({position:r.longitude+','+r.latitude,name:r.office_name||r.stamp_name,coordinate:'gaode'});},
       resetRegion(r){r.province=r.city=r.district=r.country='';},
       syncRoute(page,replace){
@@ -126,7 +126,7 @@
         if(event?.isComposing)return;
         this.syncRoute(1,this.typing);this.typing=true;
         clearTimeout(this.timer);this.request?.abort();this.loading=true;
-        this.rows=[];this.more=false;this.locationCard=null;this.error='';
+        this.rows=[];this.more=false;this.mapQuery=null;this.error='';
         this.timer=setTimeout(()=>this.load(1),220);
       },
       navigate(page){this.typing=false;this.syncRoute(page,false);return this.load(page);},
@@ -143,12 +143,14 @@
       assetPath(r,size){return new URLSearchParams({view:this.view,id:r.id,image:size,revision:r.revision,...(guest?{public:'1'}:{})}).toString();},
       async load(page){
         clearTimeout(this.timer);this.request?.abort();const req=this.request=new AbortController();
-        this.loading=true;this.rows=[];this.more=false;this.error='';this.locationCard=null;
-        const q=new URLSearchParams({...this.filter,view:this.view,page});
+        this.loading=true;this.rows=[];this.more=false;this.error='';
+        const q=new URLSearchParams({...this.filter,view:this.view}),mapQuery=q.toString();
+        if(mapQuery!==this.mapQuery)this.mapQuery=null;
+        q.set('page',String(page));
         try{const d=await readAtlas(q,{signal:req.signal});if(req.signal.aborted)return;
-          Object.assign(this,{admin:d.admin,guestOpen:d.guest_open,editable:d.editable,removable:d.removable,gallery:d.gallery,rows:d.rows,page,more:d.more,mapPath:q+'&map=1'+(guest?'&public=1':'')});
+          Object.assign(this,{admin:d.admin,guestOpen:d.guest_open,editable:d.editable,removable:d.removable,gallery:d.gallery,rows:d.rows,page,more:d.more,mapQuery});
           if(!d.rows.length && page>1){this.syncRoute(1,true);return this.load(1);}
-        }catch(e){if(!req.signal.aborted)this.error=e.message;}finally{if(!req.signal.aborted)this.loading=false;}
+        }catch(e){if(!req.signal.aborted){this.mapQuery=null;this.error=e.message;}}finally{if(!req.signal.aborted)this.loading=false;}
       },
       edit(r){this.form=r?.visibility==='rejected'?{...blank(),id:r.id,revision:r.revision,resubmit:true}:r?{...r}:blank();this.file=null;this.editError='';this.clearLookup();this.$nextTick(()=>this.$refs.editor.showModal());},
       cancelEditor(e){if(this.busy)e.preventDefault();else this.clearLookup();},
@@ -175,7 +177,7 @@
         if(this.form.resubmit)body.append('action','resubmit');
         if(this.form.id){body.append('id',this.form.id);body.append('revision',this.form.revision);}
         if(this.file)body.append('photo',this.file);
-        try{await api('stamp-atlas',{method:'POST',body});this.close();this.filter=filters();this.view='mine';this.feedback='已提交审核。通过后可查看戳图和资料。';await this.navigate(1);}
+        try{await api('stamp-atlas',{method:'POST',body});this.close();this.mapRevision++;this.filter=filters();this.view='mine';this.feedback='已提交审核。通过后可查看戳图和资料。';await this.navigate(1);}
         catch(e){this.editError=e.message;}finally{this.busy=false;}
       },
       async togglePublic(){if(this.busy||!confirm(this.t(this.guestOpen?'关闭访客地图？':'允许未登录访客查看所有已审核通过的戳图和网点资料？')))return;
@@ -190,7 +192,7 @@
         const {action,row}=this.decision;this.busy=true;this.decisionError='';
         try{
           await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:row.id,revision:row.revision,reason_code:this.reasonCode})});
-          this.$refs.decision.close();this.feedback=action==='reject'?'已退回投稿。':'已撤下共享。';await this.load(this.page);
+          this.$refs.decision.close();this.feedback=action==='reject'?'已退回投稿。':'已撤下共享。';this.mapRevision++;await this.load(this.page);
         }catch(e){this.decisionError=e.message;}finally{this.busy=false;}
       },
       async history(row,more=false){
@@ -206,11 +208,11 @@
       },
       closeHistory(){this.historyRequest?.abort();this.historyRequest=null;this.historyFor=null;},
       async action(action,r){if(this.busy||!confirm(this.t(({delete:'删除这枚邮戳及其共享副本？',approve:'确认共享此投稿？'})[action])))return;
-        this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:r.id,revision:r.revision})});this.feedback='操作已保存。';await this.load(this.page);}
+        this.busy=true;try{await api('stamp-atlas',{method:'POST',body:JSON.stringify({action,id:r.id,revision:r.revision})});this.feedback='操作已保存。';this.mapRevision++;await this.load(this.page);}
         catch(e){this.feedback=e.message;}finally{this.busy=false;}
       }
     },
     mounted(){this.initialize();},
     beforeUnmount(){window.removeEventListener('popstate',this.restoreRoute);clearTimeout(this.timer);this.request?.abort();this.historyRequest?.abort();this.clearLookup();}
-  }).mount('#atlas');
+  }).component('asset-view',AssetView).mount('#atlas');
 })();
