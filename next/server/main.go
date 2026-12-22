@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:8091", "本机监听地址")
+	demo := flag.Bool("demo", false, "启用隔离的演示数据，退出后清空")
+	web := flag.String("web", "", "Vue 构建目录，留空仅启用接口")
+	install := flag.Bool("init", false, "仅在显式指定的空 MySQL 库中安装独立版，安装完成后退出")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		log.Fatal("存在无法识别的参数，请使用 -help 查看用法。")
+	}
+	if *install {
+		if *demo || *web != "" {
+			log.Fatal("-init 不能与 -demo 或 -web 同时使用。")
+		}
+		if err := initializeFromEnvironment(); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("独立版安装完成，请移除 POSTMARK_ROOT_PASSWORD 后启动服务。")
+		return
+	}
+	if err := runServer(*addr, *demo, *web); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func runServer(addr string, demo bool, web string) error {
+	if !localAddress(addr) {
+		return errors.New("独立版仅允许监听本机回环地址")
+	}
+	var s *Server
+	if demo {
+		s = newDemoServer()
+	} else {
+		var err error
+		s, err = openMySQL()
+		if err != nil {
+			return err
+		}
+	}
+	defer s.Close()
+	s.localOnly = true
+	if web != "" {
+		closeWeb, err := s.serveWeb(web)
+		if err != nil {
+			return err
+		}
+		defer closeWeb()
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{
+		Handler:           s,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 2 * time.Minute, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	log.Printf("求戳信独立版 http://%s  演示模式 %t", listener.Addr(), demo)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdown)
+	}
+}
+
+func localAddress(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
+}
+
+// 只开放前端构建目录的入口文件与 assets。未知接口不得回退到页面。
+func (s *Server) serveWeb(dir string) (func(), error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	index, err := root.ReadFile("index.html")
+	if err != nil {
+		return nil, errors.New("请指定包含 index.html 的前端构建目录")
+	}
+	assets, err := root.OpenRoot("assets")
+	if err != nil {
+		return nil, errors.New("前端构建目录缺少 assets")
+	}
+	s.router.NoRoute(func(g *gin.Context) {
+		name := g.Request.URL.Path
+		if (g.Request.Method != "GET" && g.Request.Method != "HEAD") || name == "/api" || strings.HasPrefix(name, "/api/") || strings.ContainsAny(name, `\:`) || strings.HasPrefix(name, "//") || path.Clean(name) != strings.TrimSuffix(name, "/") && name != "/" {
+			g.JSON(404, gin.H{"error": "没有找到该资源。"})
+			return
+		}
+		if after, ok := strings.CutPrefix(name, "/assets/"); ok {
+			if fs.ValidPath(after) && !strings.HasPrefix(after, ".") && !strings.Contains(after, "/.") {
+				if f, err := assets.Open(after); err == nil {
+					defer f.Close()
+					if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+						http.ServeContent(g.Writer, g.Request, info.Name(), info.ModTime(), f)
+						return
+					}
+				}
+			}
+			g.Status(404)
+			return
+		}
+		if name == "/assets" || (path.Ext(name) != "" && name != "/index.html") {
+			g.Status(404)
+			return
+		}
+		g.Data(200, "text/html; charset=utf-8", index)
+	})
+	return func() { assets.Close() }, nil
+}

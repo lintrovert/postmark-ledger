@@ -1,0 +1,87 @@
+.print-studio{display:grid;gap:18px;min-width:0}
+.print-types{display:flex;gap:6px;padding:6px}
+.print-types button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;color:var(--sub);border-radius:8px;flex:1;font-weight:500}
+.print-types button:hover{background:var(--soft)}
+.print-types button[aria-pressed=true]{color:var(--blue);background:var(--tint);font-weight:600}
+.print-types button:disabled{opacity:.5}
+.print-layout{display:grid;grid-template-columns:minmax(312px,346px) minmax(0,1fr);align-items:start;gap:18px}
+.print-tools{padding:20px;display:grid;gap:17px;grid-template-columns:minmax(0,1fr)}
+.print-tools .n-select,.print-tools .n-base-selection,.print-tools .n-tag,.print-tools .n-tag__content{min-width:0;max-width:100%}
+.print-tools .n-tag__content{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pref-btn{font-size:13px;display:flex;align-items:center;gap:6px;color:var(--muted);width:fit-content}
+.pref-btn:hover,.pref-btn[aria-expanded=true]{color:var(--blue)}
+.print-studio .lucide{width:17px;height:17px}
+.print-tools .pref-btn .lucide{width:15px;height:15px}
+.print-more,.print-writing,.print-details,.print-footer{border-top:1px solid var(--line);padding-top:16px;font-size:13px;font-weight:500;color:var(--sub)}
+.print-more,.print-writing,.print-footer{display:grid;gap:12px}
+.print-more small,.print-writing small,.print-warning{font-size:12px;color:var(--muted)}
+.print-writing{gap:9px}
+.print-details label{margin-top:10px}.print-details summary{cursor:pointer}
+.print-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.print-footer .n-input-number{width:112px}.print-footer .n-input input{text-align:center}
+.print-footer .start-print{flex:1}
+.print-footer .n-button{height:40px}
+.preview-area{overflow:hidden;position:sticky;top:78px;min-width:0}
+.preview-heading,.preview-caption{padding:13px 20px;min-height:60px}
+.preview-heading small{font-variant-numeric:tabular-nums}
+.preview-caption{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--sub);min-height:52px}
+.preview-caption small{font-size:12px}.preview-caption span{min-width:0;overflow-wrap:anywhere}
+.flip-pages{display:flex;gap:9px;align-items:center;font-variant-numeric:tabular-nums;font-size:13px}
+.flip-pages button{display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;height:30px;width:30px}
+.flip-pages button:disabled{opacity:.45}.flip-pages button:enabled:hover{color:var(--blue);background:var(--soft)}
+.paper-wrap{position:relative;display:flex;justify-content:center;align-items:center;min-height:432px;padding:32px 24px;overflow:hidden;background:radial-gradient(circle,color-mix(in srgb,var(--muted) 16%,transparent) .8px,transparent 1px) center/16px 16px,color-mix(in srgb,var(--line) 46%,var(--canvas));border-block:1px solid var(--line)}
+.paper-wrap .offstage{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none}
+.print-empty{color:var(--muted)}
+.label-page>*{position:relative;left:var(--move-x);top:var(--move-y)}
+.paper-address .sender-text{margin-top:8mm;text-align:right;font-size:.7em}
+@media(max-width:980px){.print-layout{grid-template-columns:308px minmax(0,1fr);gap:12px}.print-tools{padding:16px}.preview-heading,.preview-caption{padding:12px 14px}.preview-heading{flex-wrap:wrap}.paper-wrap{padding:20px 14px}}
+@media(max-width:750px){
+ .print-layout{display:flex;flex-direction:column;gap:14px}.print-studio{gap:14px}
+ .print-types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:4px}
+ .print-types button{flex-direction:column;gap:5px;font-size:12px;padding:8px 0}
+ .print-tools,.preview-area{position:static;width:100%}.print-tools{gap:14px}
+ .paper-wrap{min-height:258px}.preview-heading{min-height:52px;gap:6px}.preview-heading h3{font-size:14px}.flip-pages{gap:5px}
+ .preview-caption{flex-direction:column;align-items:flex-start}
+}
+.label-page{background:#fff;color:#101010;display:flex;flex-direction:column;align-items:stretch;justify-content:safe center;font:10pt/1.48 "Microsoft YaHei",sans-serif;overflow-wrap:anywhere;white-space:pre-wrap;padding:4mm 5mm;box-shadow:0 2px 8px #18244714;flex:none;overflow:hidden;text-align:left;letter-spacing:normal}
+.label-page>div{flex:none;min-width:0;max-width:100%}
+.label-page.mini{font-size:8.5pt;line-height:1.35;padding:2mm 2.5mm}
+.label-page.tiny{font-size:7.5pt;line-height:1.22;padding:1.3mm}
+.paper-address .mailing{display:grid;gap:1.2mm}
+.paper-address b{font:bold 1.22em/1.2 "Courier New",monospace;letter-spacing:.13em}
+.paper-address.envelope{padding:16mm;font-size:15pt}
+.paper-address.mini:not(.tiny){font-size:9.5pt;line-height:1.45;padding:3mm}
+.paper-qr{align-items:center;text-align:center;padding:1.2mm!important;gap:.2mm}
+.paper-qr img{display:block;width:24mm;height:24mm;flex:none;image-rendering:pixelated}
+.paper-qr.tiny img{width:20mm;height:20mm}
+.qr-caption{font:600 8pt/1.25 'Microsoft YaHei',sans-serif;display:flex;align-items:baseline;justify-content:center;gap:.3mm 1.5mm;flex-wrap:wrap}
+.qr-caption strong{font-weight:700}.qr-caption span{font-family:'Courier New',monospace;font-weight:700;letter-spacing:.015em}
+.paper-qr.tiny .qr-caption{font-size:7.5pt}
+.request-content{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5mm}
+.label-page.mini .request-content{gap:.6mm}
+.print-part{font-size:.83em;text-align:right}
+.paper-cover{text-align:center}
+.sticker-title{font-size:1.05em;letter-spacing:.16em}
+.stamp-wanted.highlight{font-size:1.25em;font-weight:bold}
+.sticker-end{font-size:.91em}
+.checklist-heading,.print-line{display:flex;align-items:baseline;justify-content:space-between;gap:2mm;min-width:0}
+.checklist-heading b{font-size:1.16em}
+.print-line{border-top:.25mm solid #888;padding:.8mm 0;text-align:left}
+.print-line span{min-width:36%;max-width:46%;flex:none}
+.print-line strong{text-align:right}
+.paper-request .signed{text-align:right}
+.paper-request.mini{font-size:7.5pt;line-height:1.25}
+.paper-request:not(.a4) .print-line{padding:.5mm 0}
+.label-page.a4{justify-content:flex-start;padding:25mm 28mm;line-height:1.9;font-size:13pt}
+.label-page.a4 .request-content{gap:6mm}
+.paper-request.a4{font-family:'STSong','SimSun','Songti SC',serif}
+.paper-request.a4 :is(.request-intro,.request-end,.contents){text-indent:2em}
+.paper-request.a4 .signed{margin-top:4mm}
+.label-page.a4 .print-line{padding:2.2mm 0;border-color:#bbb}
+.paper-checklist.a4 .checklist-heading b{font-size:19pt}
+@media print{
+ body:has(.print-studio) :is(.sidebar,.topbar,.page-head,.print-tools,.toast,.preview-heading,.preview-caption,.print-types,.print-empty,.shade,.print-invalid){display:none!important}
+ body:has(.print-studio),body:has(.print-studio) :is(.shell,.workspace,main,.print-studio,.print-layout,.preview-area,.paper-wrap:not(.print-invalid)){display:block;padding:0;margin:0;width:auto;max-width:none;min-height:0;height:auto;overflow:visible;background:#fff;position:static;border:none;border-radius:0;box-shadow:none}
+ body:has(.print-studio) .label-page{position:static;visibility:visible;box-shadow:none;break-after:page;break-inside:avoid;zoom:1!important}
+ body:has(.print-studio) .label-page:last-child{break-after:auto}
+}

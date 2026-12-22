@@ -1,0 +1,10 @@
+/release/
+/server/postmark
+/server/*.exe
+/server/*.test
+/server/*.out
+/server/.env*
+/server/*.sqlite*
+/server/*.log
+/tests/*.png
+/tests/*.log
