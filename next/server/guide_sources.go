@@ -187,7 +187,7 @@ func sourceRank(s guideSource, p guidePlan) int {
 	region := directoryAreaSuffixRE.ReplaceAllString(p.Region, "")
 	local := region != "" && strings.Contains(title, region)
 	post := sourceTypeWord.MatchString(title)
-	if !topic && !(local && post) && !(trust >= 3 && post) {
+	if !topic && !(local && post) {
 		return 0
 	}
 	if topic {

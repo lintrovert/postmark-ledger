@@ -32,11 +32,25 @@ func inferFromDirectory(c *RequestContext, d *agentDraft, message string) {
 		return
 	}
 	lead := subjectPrefix.ReplaceAllString(strings.TrimSpace(message[:at[0]]), "")
+	lead = agentPlacePrefixRE.ReplaceAllString(lead, "")
+	// 模型拼接地标和网点时，改从原句提取地区后、戳种前的片段。
+	if d.Keyword == "" && d.Region != "" {
+		if _, tail, ok := strings.Cut(lead, d.Region); ok {
+			candidate := guideLandmark(strings.TrimSpace(strings.TrimPrefix(tail, "市")))
+			if guidePublicPlace(d.Region, candidate) && !agentHas(candidate, "帮我", "给我", "谁", "哪", "能盖", "盖章", "几个", "查询", "想求", "我想") && !agentQuantityRE.MatchString(candidate) {
+				d.Keyword = candidate
+				return
+			}
+		}
+	}
 	if !agentText(lead, 40) || len([]rune(lead)) < 4 {
 		return
 	}
 	if d.Region != "" && strings.HasPrefix(lead, d.Region) {
-		d.Keyword = strings.TrimPrefix(strings.TrimPrefix(lead, d.Region), "市")
+		candidate := guideLandmark(strings.TrimPrefix(strings.TrimPrefix(lead, d.Region), "市"))
+		if guidePublicPlace(d.Region, candidate) && !agentHas(candidate, "哪", "谁", "帮我", "给我") && !agentQuantityRE.MatchString(candidate) {
+			d.Keyword = candidate
+		}
 		return
 	}
 	if m := areaBoundary.FindStringSubmatch(lead); m != nil && !directoryRoadRE.MatchString(m[2]) {

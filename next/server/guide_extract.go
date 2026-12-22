@@ -25,7 +25,7 @@ var (
 	invalidAssociation = regexp.MustCompile(`不(?:提供|受理|开放|能盖|能加盖|可盖|可加盖|支持|确定|在此|包含该戳)|没(?:有|找到|查到)|未(?:发现|查到|确认|核实|找到|提供|提及|能证实)|无法(?:确认|核实|加盖)|已(?:停用|撤销|撤并|搬迁|关闭|停止)|已无|仅供参考|附近的?邮局|仅售|非邮政|旅游纪念章|景区纪念章|仅为推测|暂不|不一定|未必|并非`)
 	sourceNumber       = regexp.MustCompile(`^(?:[0-9]{1,4}|\[?(?:ref_|citation:)?[0-9]{1,4}\]?)$`)
 	numberInTag        = regexp.MustCompile(`[0-9]{1,4}`)
-	namedInTitle       = regexp.MustCompile(`(?:^|[，。！：、,；: 【】“”》]|前往|可在|请到|可到|设在|位于|在|到|由)([\p{Han}0-9·]{2,19}?(?:邮政支局|邮政所|邮政局|邮局|支局|营业所))(?:启用|推出|加盖|开办|盖戳|可盖|正式|有|独家|[ ，。！：、,；:【】“”])`)
+	namedInTitle       = regexp.MustCompile(`(?:^|[，。！：、,；: 【】“”》]|前往|可在|请到|可到|设在|位于|在|到|由)([\p{Han}0-9·]{2,19}?(?:邮政支局|邮电支局|邮政所|邮电所|邮政局|邮电局|邮局|支局|营业所))(?:启用|推出|加盖|开办|盖戳|可盖|正式|有|独家|[ ，。！：、,；:【】“”])`)
 )
 
 func readIndex(v any) int {
@@ -199,7 +199,9 @@ func guideClaimScore(p guidePlan, src guideSource, ref guideClaim) int {
 	if !direct && !strong {
 		return 0
 	}
-	if !about && !agentHas(src.Title, strings.TrimSuffix(p.Region, "市"), "风景戳", "集邮", "邮戳", "盖戳", "日戳", "邮局") {
+	// 机构报道的总标题常覆盖多个市，仍须有同一条引用同时指明戳名和网点。
+	official := grade >= 4 && strong && agentHas(src.Title, "邮政", "集邮", "邮戳", "邮局")
+	if !about && !official && !agentHas(src.Title, strings.TrimSuffix(p.Region, "市"), "风景戳", "集邮", "邮戳", "盖戳", "日戳", "邮局") {
 		return 0
 	}
 	if !direct && grade <= 2 && !sourceTypeWord.MatchString(src.Title) {
