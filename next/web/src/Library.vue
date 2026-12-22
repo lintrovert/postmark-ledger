@@ -9,13 +9,14 @@ const PrintDesk=defineAsyncComponent(()=>import('./PrintDesk.vue'))
 const Scanner=defineAsyncComponent(()=>import('./Scanner.vue'))
 import { NButton,NInput,NSelect } from 'naive-ui'
 import { ArrowUpRight,MapPin,Search,BookOpen,LocateFixed,ScanLine,Printer,Inbox,MailCheck } from '@lucide/vue'
-import {go,preview,page,api,records,presets,show,flash,create,choices,type Office} from './core'
+import {go,preview,page,api,records,presets,show,flash,create,choices,type Office,type StampLead} from './core'
 import {categories,readStamp} from './stampKinds'
 import Stamp from './Stamp.vue'
 defineProps<{title:string}>()
 const guide=page.value==='atlas'
 const region=ref(preview?'南昌':''),keyword=ref(preview&&guide?'滕王阁':''),rows=ref<Office[]>(preview?presets:[]),selected=ref(0)
 const current=computed(()=>rows.value[selected.value])
+const leads=ref<StampLead[]>([])
 const stampCategory=ref('风景日戳')
 watch(keyword,s=>{
  const found=readStamp(s).kinds
@@ -26,7 +27,7 @@ const query=computed(()=>[region.value,landmark.value,stampCategory.value,'邮�
 const canSearch=ref(false)
 let revision=0
 watch([keyword,region,stampCategory],()=>{
- revision++;rows.value=[];places.value=[];msg.value='';selected.value=0;sources.value=[]
+ revision++;rows.value=[];places.value=[];msg.value='';selected.value=0;sources.value=[];leads.value=[]
 },{flush:'sync'})
 const busy=ref(false),msg=ref(''),sources=ref<{title:string,url:string}[]>([]),entry=ref('')
 const mode=ref('guide')
@@ -45,12 +46,13 @@ async function lookup(type:string,place=''){
  try{
   if(type==='map' && !place && !confirm('将确认的城市、地标和公开名录门牌发给高德估算距离？'))return
 
-  rows.value=[];places.value=[]
+  rows.value=[];places.value=[];leads.value=[]
   const result=await api(type==='map'?'agent/map':'agent/guide',{region:region.value.trim(),keyword:landmark.value,stamp_kind:stampCategory.value,...(type==='map'?{nearby:true,geocode_catalog:true,landmark_id:place}:{online:type==='online'})})
   if (request!==revision)return
   places.value=result.landmarks||[]
   rows.value=(result.candidates||result.rows||result).map((r:any)=>({...r,institution_name:r.institution_name||r.name}))
   msg.value=result.warnings?.join(' ')||''
+  leads.value=(result.leads||[]).filter((x:StampLead)=>safe(x.source.url))
   sources.value=(result.sources||[]).filter((r:any)=>safe(r.url))
  }catch(e){if(request===revision)msg.value=(e as Error).message}finally{busy.value=false}
 }
@@ -109,6 +111,7 @@ onMounted(()=>{
       </template>
       <template v-if="guide">
         <div class="actions"><h3>公开攻略</h3><span class="spacer"/><n-button v-if="canSearch" :disabled="busy" @click="lookup('online')" size="small">百炼联网查证</n-button></div>
+        <a class="source" v-for="lead in leads" :key="lead.office_name" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.office_name}} · {{lead.reason}}<ArrowUpRight/></a>
         <a class="source" v-for="source in sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{source.title}}<ArrowUpRight/></a>
         <a class="source" v-if="keyword" :href="'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent(query)" target="_blank" rel="noopener noreferrer"><BookOpen/>在小红书搜索「{{query}}」<ArrowUpRight/></a>
         <small>攻略仅供参考。景区纪念章与邮政日戳不同，寄出前请核对营业和函寄情况。</small>

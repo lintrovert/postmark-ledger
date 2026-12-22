@@ -204,3 +204,6 @@ func directoryDemoDB(s *Server) (*sql.DB, error) {
 	})
 	return data.db, data.err
 }
+
+// 仅供离线演示与回归测试。正式站点只加载管理员提供的线索文件。
+const guideDemoExamples = `[{"region":"南昌","keywords":["滕王阁"],"stamp_kind":"风景日戳","office_name":"胜利路邮政所","title":"2026 年 8 月游记中的滕王阁风景戳线索（胜利路）","url":"https://post.smzdm.com/p/ad79prdz/","source":"公开游记"},{"region":"南昌","keywords":["八一起义纪念馆","八一南昌起义纪念馆","南昌八一起义纪念馆","八一馆"],"stamp_kind":"风景日戳","office_name":"广场邮政支局","title":"广场邮政支局 · 地址与邮编","url":"https://www.chashudi.com/youju/26995.html","source":"邮友线索"}]`

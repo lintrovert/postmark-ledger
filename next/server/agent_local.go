@@ -18,7 +18,7 @@ var (
 )
 
 // 演示和未配置模型时只整理可直接从原句中找到的片段，不猜地标对应的邮局。
-func agentLocalPlace(text string) (region, keyword string) {
+func agentLocalPlace(text string, request ...*RequestContext) (region, keyword string) {
 	text = strings.TrimSpace(text)
 	for _, sep := range []string{"目的地是", "寄往", "寄到", "发到", "送到", "去", "查戳", "找戳"} {
 		if _, after, ok := strings.Cut(text, sep); ok && !(sep == "去" && (strings.HasPrefix(after, "哪") || strings.HasPrefix(after, "什么"))) {
@@ -27,11 +27,10 @@ func agentLocalPlace(text string) (region, keyword string) {
 		}
 	}
 	text = agentPlacePrefixRE.ReplaceAllString(text, "")
-	for _, city := range []string{"南昌", "北京", "上海", "广州", "深圳", "成都", "武汉", "西安", "杭州", "南京", "天津", "重庆", "长沙", "苏州", "厦门", "青岛", "福州", "济南", "昆明", "合肥", "九江", "景德镇", "赣州", "郑州", "哈尔滨", "沈阳", "大连", "太原", "南宁", "海口", "贵阳", "拉萨", "兰州", "西宁", "银川", "乌鲁木齐", "长春", "石家庄", "呼和浩特"} {
-		if _, rest, ok := strings.Cut(text, city); ok && !strings.HasPrefix(rest, "路") {
+	if len(request) > 0 {
+		if city, rest := regionPrefix(request[0], text); city != "" {
 			region = city
-			text = strings.TrimPrefix(strings.TrimSpace(rest), "市")
-			break
+			text = strings.TrimSpace(rest)
 		}
 	}
 	if region == "" {
@@ -45,14 +44,14 @@ func agentLocalPlace(text string) (region, keyword string) {
 	}
 	return region, keyword
 }
-func agentLocalDraft(text string, previous *agentDraft, intent string) *agentDraft {
+func agentLocalDraft(text string, previous *agentDraft, intent string, request ...*RequestContext) *agentDraft {
 	if intent == "stamp" {
 		previous = nil
 	}
 	d := agentClone(previous)
 	text = agentNormalize(text)
 	if previous == nil || agentHas(text, "改寄", "改到", "寄往", "寄到", "发到", "去") {
-		d.Region, d.Keyword = agentLocalPlace(text)
+		d.Region, d.Keyword = agentLocalPlace(text, request...)
 		d.Nearby = agentHas(text, "附近", "旁边", "周边", "周围")
 	}
 	if intent == "stamp" {

@@ -62,12 +62,7 @@ func inferFromDirectory(c *RequestContext, d *agentDraft, message string) {
 func enrichRequest(c *RequestContext, out *agentResponse, in agentInput) {
 	d := out.Draft
 	if in.Previous == nil && d.Keyword != "" && d.Region == "" {
-		for _, ref := range guideReferences {
-			if d.Keyword == ref.Landmark {
-				d.Region = ref.City
-				break
-			}
-		}
+		d.Region = inferReferenceCity(c, d.Keyword)
 	}
 	if in.Previous == nil {
 		inferFromDirectory(c, d, in.Message)

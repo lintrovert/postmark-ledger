@@ -56,6 +56,7 @@ watch(open,v=>{if(v)void fetchRows();else{++version;messages.value=[];rooms.valu
    <div v-for="(row,i) in entry.answer.draft?.items" :key="i">{{row.participant||'本人'}} · {{row.name}} × {{row.quantity??'待填'}} · {{row.stamp_name}}</div>
    <small v-if="entry.answer.draft?.return_request">{{entry.answer.draft.return_request}}</small>
    <p v-for="l in entry.answer.letters" :key="l.id">{{l.institution_name}} · {{l.letter_no}}</p>
+   <small v-for="lead in entry.answer.leads" :key="lead.office_name">{{lead.office_name}} · {{lead.reason}}</small>
    <a v-for="s in entry.answer.sources" :key="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{s.title}}</a>
   </article>
   <template #footer v-if="room&&messages.length">
