@@ -115,6 +115,8 @@ try {
             ['name'=>'某邮政局(投递部)','distance'=>'215'],
             ['name'=>'中国邮政储蓄银行(某邮政所)','distance'=>'230'],
             ['name'=>'邮政所宿舍','distance'=>'125'],
+            ['name'=>'中国邮政(模拟主题邮局)(暂停营业)','distance'=>'105'],
+            ['name'=>'临时邮政所（已关闭）','distance'=>'38'],
             ['name'=>'邮政支局','distance'=>'351','typecode'=>'200100'],
             ['name'=>'异地邮政所','distance'=>'310','cityname'=>'另一个市'],
             ['name'=>'过远邮政所','distance'=>'3001'],

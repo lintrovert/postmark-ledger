@@ -43,6 +43,12 @@ function letter_ai_negative_clauses(string $message): string {
 }
 
 function letter_ai_reconcile(array $draft, string $text, ?array $previous): array {
+    // 道路不能用作行政区过滤条件，例如“南昌上海路”与“上海路邮政支局”。
+    $street=preg_replace('/(?:邮政支局|邮政所|邮政局|邮局|支局|邮所)$/u','',$draft['keyword']);
+    if (preg_match('/^.{1,}(?:街|路|巷|弄|大道|胡同)$/uD',$street) && str_ends_with($draft['region'],$street)) {
+        $city=trim(mb_substr($draft['region'],0,-mb_strlen($street)));
+        if (mb_strlen($city)>=2) $draft['region']=$city;
+    }
     $explicit=letter_ai_explicit_total($text);
     $warnings=[];
     if ($explicit!==null) {
@@ -75,6 +81,17 @@ function letter_ai_reconcile(array $draft, string $text, ?array $previous): arra
     } elseif ($previous!==null && !preg_match('/寄回|回寄|回邮|退回|一起|合并|合寄|单独|分开|暂存|先留|寄出|寄走|收件|寄来|退寄/u',$text)) {
         $draft['return_request']=$previous['return_request'];
     }
-    $draft['warnings']=array_slice(array_unique([...$warnings,...$draft['warnings']]),0,20);
+    // 能精确核对时，以程序计算结果为准，避免模型把 3+1=4 也提示成冲突。
+    $quantities=array_column($draft['items'],'quantity');
+    $balanced=$quantities && !in_array(null,$quantities,true) && array_sum($quantities)===$draft['total_quantity'];
+    foreach ($draft['warnings'] as $warning) {
+        if ($balanced && preg_match('/(?:总数|总量|总件数|明细|合计|数量).{0,24}(?:不一致|不符|冲突|矛盾|不匹配|不相等|未更新|有误)/u',$warning)
+            && !preg_match('/重复|分配|缺少|同名/u',$warning)) {
+            foreach (preg_split('/[，,。；;]+/u',$warning) as $part) {
+                if (preg_match('/寄回|回寄|合并|是否合寄|参与人|邮局|地址/u',$part)) $warnings[]=$part;
+            }
+        } else $warnings[]=$warning;
+    }
+    $draft['warnings']=array_slice(array_unique($warnings),0,20);
     return $draft;
 }

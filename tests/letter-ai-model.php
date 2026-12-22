@@ -66,6 +66,10 @@ try {
     $check($repair['total_quantity']===2 && $repair['return_request']==='先别合并寄回','模型漏填时应从原话核对总数和否定要求');
     $increase=letter_ai_extract($omit,'风景戳再加两张',$repair);
     $check($increase['total_quantity']===4 && $increase['return_request']==='先别合并寄回','补充保留否定寄回及核对增量');
+    $mixed=letter_ai_reconcile(['region'=>'南昌上海路','keyword'=>'上海路邮政支局',
+        'warnings'=>['明细数量与总数不一致，总数应为4，需确认是否所有物品均需寄回','请核实同名参与人。']]+$increase,'风景戳再加两张',$repair);
+    $check($mixed['region']==='南昌' && $mixed['keyword']==='上海路邮政支局','纠正模型把路名重复放入城市字段');
+    $check($mixed['warnings']===['需确认是否所有物品均需寄回','请核实同名参与人。'],'合计正确时滤掉相互矛盾的算术提示，保留人工核对事项');
     $check(letter_ai_explicit_total('请帮我寄１２张明信片去南昌。')===12,'全角数量');
     $check(letter_ai_explicit_total('帮我寄两张明信片到南昌，一张日戳、一张风景戳。')===2,'顿号分隔的明细不属于追加');
     foreach (['一'=>1,'两'=>2,'十'=>10,'十二'=>12,'二十一'=>21,'一百零二'=>102,'两百三十六'=>236,'一千'=>1000] as $word=>$number) {

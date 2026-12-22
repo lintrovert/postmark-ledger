@@ -4,6 +4,7 @@ require_once __DIR__.'/postmark-amap.php';
 
 function letter_ai_map_office(array $row): bool {
     $name=$row['name'];
+    if (preg_match('/暂停营业|暂停服务|暂停办理|暂不营业|停业|歇业|关停|已关闭|永久关闭|已搬迁|已撤销|已撤并|装修中/u',$name)) return false;
     if (!preg_match('/邮政|邮局|邮所/u',$name)
         || preg_match('/银行|储蓄|ATM|快递|速递|物流|停车场|公交站|地铁站|客服|服务中心|报刊亭|投递|邮筒|邮箱|自提|代收|邮乐购|分拣|揽投|营业部|宿舍|家属院/ui',$name)) return false;
     if (isset($row['distance_m'])) {
