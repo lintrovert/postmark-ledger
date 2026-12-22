@@ -52,7 +52,7 @@ async function lookup(type:string,place=''){
   places.value=result.landmarks||[]
   rows.value=(result.candidates||result.rows||result).map((r:any)=>({...r,institution_name:r.institution_name||r.name}))
   msg.value=result.warnings?.join(' ')||''
-  leads.value=(result.leads||[]).filter((x:StampLead)=>safe(x.source.url))
+  leads.value=(result.leads||[]).filter((x:StampLead)=>!x.source.url||safe(x.source.url))
   sources.value=(result.sources||[]).filter((r:any)=>safe(r.url))
  }catch(e){if(request===revision)msg.value=(e as Error).message}finally{busy.value=false}
 }
@@ -111,7 +111,10 @@ onMounted(()=>{
       </template>
       <template v-if="guide">
         <div class="actions"><h3>公开攻略</h3><span class="spacer"/><n-button v-if="canSearch" :disabled="busy" @click="lookup('online')" size="small">百炼联网查证</n-button></div>
-        <a class="source" v-for="lead in leads" :key="lead.office_name" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.office_name}} · {{lead.reason}}<ArrowUpRight/></a>
+        <template v-for="lead in leads" :key="lead.office_name">
+          <a class="source" v-if="lead.source.url" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.office_name}} · {{lead.reason}}<ArrowUpRight/></a>
+          <small v-else>{{lead.office_name}} · {{lead.reason}}<br>{{lead.source.title}}</small>
+        </template>
         <a class="source" v-for="source in sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{source.title}}<ArrowUpRight/></a>
         <a class="source" v-if="keyword" :href="'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent(query)" target="_blank" rel="noopener noreferrer"><BookOpen/>在小红书搜索「{{query}}」<ArrowUpRight/></a>
         <small>攻略仅供参考。景区纪念章与邮政日戳不同，寄出前请核对营业和函寄情况。</small>

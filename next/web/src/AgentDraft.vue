@@ -11,7 +11,7 @@ const manual=ref(false),showLetter=ref(false),more=ref(false),looking=ref(false)
 const custom=ref<Office>({institution_name:'',address:'',postal_code:''})
 const extra=ref<Office[]>([]),links=ref<{url:string;title:string;index?:number}[]>([])
 const newLeads=ref<StampLead[]>([])
-const leads=computed(()=>[...new Map([...newLeads.value,...(props.answer.leads||[])].filter(x=>x.source?.url?.startsWith('https://')).map(x=>[x.office_name,x])).values()])
+const leads=computed(()=>[...new Map([...newLeads.value,...(props.answer.leads||[])].filter(x=>x.source&&(x.source.url===''||x.source.url?.startsWith('https://'))).map(x=>[x.office_name,x])).values()])
 const lead=computed(()=>leads.value[0])
 const selected=ref<Office|undefined>(props.answer.candidates?.find(o=>o.institution_name===props.answer.draft?.office_hint))
 const offices=computed(()=>[...new Map([...(props.answer.candidates||[]),...extra.value].map(r=>[r.institution_name+'|'+r.address,r])).values()])
@@ -80,8 +80,9 @@ async function lookup(){
    <small v-else>可继续补充载体和数量</small>
   </div>
   <div v-else-if="lead" class="found-office"><div>
-    <b>{{lead.office_name}}</b><small>{{lead.reason}}。请打开原文核对。</small>
-    <a class="lead-source" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.source.title}} <ExternalLink/></a>
+    <b>{{lead.office_name}}</b><small>{{lead.reason}}。{{lead.source.url?'请打开原文核对。':'请按标题另行确认。'}}</small>
+    <a v-if="lead.source.url" class="lead-source" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.source.title}} <ExternalLink/></a>
+    <small v-else>{{lead.source.title}}</small>
   </div></div>
   <p v-else>{{question}}</p>
   <div class="actions small-tools">

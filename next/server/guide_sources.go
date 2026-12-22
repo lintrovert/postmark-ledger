@@ -34,6 +34,10 @@ func isPlatform(host string, roots ...string) bool {
 	}
 	return false
 }
+
+var videoArticle = regexp.MustCompile(`^/(?:video/(?:BV[A-Za-z0-9]{10,18}|av[0-9]{3,18})|read/cv[0-9]{4,16})/?\z`)
+var shortArticleID = regexp.MustCompile(`^[a-fA-F0-9]{8,24}\z`)
+
 func canonicalSource(raw string) (string, int) {
 	if len(raw) > 2048 || strings.ContainsAny(raw, "\\\r\n\t") {
 		return "", 0
@@ -99,6 +103,18 @@ func canonicalSource(raw string) (string, int) {
 		if strings.HasPrefix(p, "/blog/") && articleEnd.MatchString(p) {
 			return base + p, 2
 		}
+	case host == "www.bilibili.com" || host == "m.bilibili.com":
+		if videoArticle.MatchString(p) {
+			return base + p, 2
+		}
+	case host == "wenku.baidu.com":
+		if strings.HasPrefix(p, "/view/") && articleEnd.MatchString(p) {
+			return base + p, 2
+		}
+	case host == "www.jianshu.com":
+		if strings.HasPrefix(p, "/p/") && shortArticleID.MatchString(strings.TrimPrefix(p, "/p/")) {
+			return base + p, 2
+		}
 	case host == "news.qq.com":
 		if strings.HasPrefix(p, "/rain/a/") && articleID.MatchString(p) {
 			return base + p, 4
@@ -150,6 +166,13 @@ func hasSubject(s string, plan guidePlan) bool {
 	a := cleanTarget(s)
 	if strings.Contains(a, t) {
 		return true
+	}
+	parts := strings.Fields(guideLandmark(plan.Keyword))
+	if len(parts) > 1 {
+		final := parts[len(parts)-1]
+		if len([]rune(final)) >= 2 && strings.Contains(a, final) {
+			return true
+		}
 	}
 	core := officeSuffix.ReplaceAllString(t, "")
 	return core != t && len([]rune(core)) >= 2 && strings.Contains(a, core)
@@ -218,4 +241,38 @@ func (s *guideSource) UnmarshalJSON(value []byte) error {
 	id, _ := strconv.Atoi(strings.Trim(string(row.Index), "\""))
 	*s = guideSource{id, row.Title, row.URL}
 	return nil
+}
+
+// 聚合页、短链接只可提供候选名称。页面不接收链接、查询串、地址或正文。
+func indirectRef(native guideNative, id int, p guidePlan, ref guideClaim) (guideSource, bool) {
+	var out guideSource
+	for _, s := range native.Output.SearchInfo.Results {
+		if s.Index != id {
+			continue
+		}
+		if out.Index != 0 || len(s.URL) > 2048 || !agentText(s.Title, 220) || s.Title == "" || agentPrivateRE.MatchString(s.Title) || strings.ContainsAny(s.Title, "<>") {
+			return guideSource{}, false
+		}
+		u, err := url.Parse(s.URL)
+		if err != nil || u.Scheme != "https" || u.Port() != "" || u.User != nil || strings.Contains(u.Path, "..") {
+			return guideSource{}, false
+		}
+		host := strings.ToLower(u.Host)
+		switch host {
+		case "mbd.baidu.com", "baijiahao.baidu.com", "m.baidu.com", "mp.weixin.qq.com", "m.weibo.cn", "weibo.com", "www.xiaohongshu.com", "www.bilibili.com", "m.bilibili.com", "wenku.baidu.com", "www.meipian.cn":
+		default:
+			return guideSource{}, false
+		}
+		if invalidAssociation.MatchString(s.Title) || !categoryConsistent(s.Title, p.StampKind) || !categoryConsistent(ref.Evidence, p.StampKind) {
+			return guideSource{}, false
+		}
+		if !hasSubject(s.Title, p) && !(hasSubject(ref.Evidence, p) && sourceTypeWord.MatchString(s.Title) && strings.Contains(s.Title, strings.TrimSuffix(p.Region, "市"))) {
+			return guideSource{}, false
+		}
+		if !sourceTypeWord.MatchString(s.Title) && !agentHas(ref.Evidence, "加盖", "盖戳", "启用", "日戳", "风景戳", "保管") {
+			return guideSource{}, false
+		}
+		out = guideSource{Index: id, Title: s.Title}
+	}
+	return out, out.Index != 0
 }

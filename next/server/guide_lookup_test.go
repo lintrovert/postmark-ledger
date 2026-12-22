@@ -116,3 +116,19 @@ func TestGuideNeverMatchesLongerOffice(t *testing.T) {
 		t.Fatal("查询截短后误命中长名称")
 	}
 }
+func TestGuideMixedLocationAndIndirectSource(t *testing.T) {
+	p := guideNewPlan("鹤州", "青河县，青石路邮局的普通日戳", "普通日戳")
+	if p == nil || p.Keyword != "青河县 青石路邮局" {
+		t.Fatalf("未能识别地点及网点 %+v", p)
+	}
+	c := guideTestArea(t)
+	var data guideNative
+	data.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"matches":[{"index":1,"office_name":"青石路邮局","evidence":"青石路邮局加盖普通日戳"}]}`}, "stop"}}
+	data.Output.SearchInfo.Results = []guideSource{{1, "鹤州青石路邮局日戳介绍", "https://mbd.baidu.com/ma/s/article?private=123"}}
+	r := guideResult{guidePlan: *p}
+	guideAttach(c, &r, data)
+	b, _ := json.Marshal(r)
+	if len(r.Candidates) > 0 || len(r.Leads) != 1 || strings.Contains(string(b), "private=") || r.Leads[0].Source.URL != "" {
+		t.Fatal("聚合链接不应提供可用地址或保留原始链接")
+	}
+}
