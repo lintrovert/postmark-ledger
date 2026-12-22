@@ -164,6 +164,34 @@ func (h *catalogHit) accept(row stampOffice, score int) {
 	}
 }
 
+// 名录导入时可能已在完整地址前拼接行政区。仅当两个以上相邻区划逐项重复时去掉第二段。
+// 后面的区县仍须保留行政后缀，避免把与地名相同的道路、街道误删。
+func catalogAddress(region, address string) string {
+	if region == "" || !strings.HasPrefix(address, region) {
+		return address
+	}
+	parts := directoryAreaParts(region)
+	if len(parts) < 2 {
+		return address
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(address, region))
+	for start := 0; start < len(parts)-1; start++ {
+		for _, first := range []string{parts[start], directoryAreaSuffixRE.ReplaceAllString(parts[start], "")} {
+			if first == "" {
+				continue
+			}
+			prefix := first + strings.Join(parts[start+1:], "")
+			if strings.HasPrefix(rest, prefix) {
+				street := strings.TrimSpace(strings.TrimPrefix(rest, prefix))
+				if street != "" && !directoryRoadRE.MatchString(street) {
+					return region + street
+				}
+			}
+		}
+	}
+	return address
+}
+
 // 在同一行政区域内批量比对，固定查询一次。不会把前十条结果当作完整名录。
 func catalogResolve(c *RequestContext, region string, names []string) map[string][]stampOffice {
 	result := map[string][]stampOffice{}
@@ -297,6 +325,7 @@ func catalogResolve(c *RequestContext, region string, names []string) map[string
 			found = h.office
 		}
 		if !conflict && found.Name != "" && found.Address != "" {
+			found.Address = catalogAddress(found.Region, found.Address)
 			result[name] = []stampOffice{found}
 		}
 	}

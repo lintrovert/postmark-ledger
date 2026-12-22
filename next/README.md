@@ -1,4 +1,4 @@
-# 邮迹 · Postmark Ledger 2.0 RC5.2
+# 邮迹 · Postmark Ledger 2.0 RC5.3
 
 Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包含编译好的应用与数据迁移工具，不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
 
