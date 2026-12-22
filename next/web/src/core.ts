@@ -8,9 +8,10 @@ export type RecordRow={items?:import('./printText').PrintItem[],id:number,letter
   postal_code?:string,tracking_number?:string,notes?:string,revision:number,record_kind?:string,postcard_subject?:string,missing_count?:number}
 export type Item={participant:string,name:string,stamp_name:string,quantity:number|null}
 export type Draft={stamp_count?:number;office_hint?:string,region:string,keyword:string,nearby:boolean,items:Item[],return_request:string,total_quantity:number|null,warnings:string[]}
-export type Office={institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
+export type StampLead={office_name:string;reason:string;source:{index:number;title:string;url:string}}
+export type Office={source_index?:number;institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
 export type Intent='create'|'check'|'mail'|'receive'|'stamp'|'unknown'
-export interface Reply {search_status?:string;intent:Intent,reply:string,mode?:string,mock?:boolean,sources?:{title:string,url:string}[],draft?:Draft,letters?:RecordRow[],warnings?:string[],changes?:string[],
+export interface Reply {leads?:StampLead[];search_status?:string;intent:Intent,reply:string,mode?:string,mock?:boolean,sources?:{index?:number,title:string,url:string}[],draft?:Draft,letters?:RecordRow[],warnings?:string[],changes?:string[],
   candidates?:Office[],guide?:{keyword:string,region:string,stamp_kind?:string,query:string,search_url:string}}
 export const dateISO=(days=0)=>{
   const date=new Date()

@@ -47,6 +47,7 @@ type agentLetter struct {
 }
 
 type agentResponse struct {
+	Leads        []guideLead   `json:"leads,omitempty"`
 	SearchStatus string        `json:"search_status,omitempty"`
 	Intent       string        `json:"intent"`
 	Reply        string        `json:"reply"`
@@ -190,11 +191,11 @@ func agentHandle(c *RequestContext) error {
 			if out.Intent == "stamp" && (agentMakeRE.MatchString(in.Message) || enclosedCount.MatchString(in.Message)) {
 				out.Intent = "create"
 				if out.Draft == nil || len(out.Draft.Items) == 0 {
-					out.Draft = agentLocalDraft(in.Message, in.Previous, "create")
+					out.Draft = agentLocalDraft(in.Message, in.Previous, "create", c)
 				}
 			}
 		} else if out.Intent == "stamp" || out.Intent == "create" {
-			out.Draft = agentLocalDraft(in.Message, in.Previous, out.Intent)
+			out.Draft = agentLocalDraft(in.Message, in.Previous, out.Intent, c)
 			out.Mock = cfg.Mock
 			if cfg.Mock {
 				out.Mode = "mock"
@@ -256,7 +257,7 @@ func agentCheck(c *RequestContext, out *agentResponse, in agentInput) error {
 	if query != "" {
 		status = ""
 		scope = "指定信件"
-	} else if city, _ := agentLocalPlace(text); city != "" && !agentHas(city, "检查", "查查", "查询", "哪些") {
+	} else if city, _ := agentLocalPlace(text, c); city != "" && !agentHas(city, "检查", "查查", "查询", "哪些") {
 		query = city
 		scope = city + "相关" + scope
 	}

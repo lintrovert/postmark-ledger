@@ -231,25 +231,6 @@ func agentOffices(c *RequestContext) error {
 	return c.JSON(200, result)
 }
 
-func stampCatalogMatch(c *RequestContext, region, office string) (stampOffice, bool) {
-	bare := strings.Trim(strings.TrimPrefix(office, "中国邮政"), "()（） ")
-	page, err := stampDirectory(c, region, bare, 1)
-	if err != nil || page.HasMore {
-		return stampOffice{}, false
-	}
-	var found stampOffice
-	for _, row := range page.Rows {
-		if row.Name != bare || row.Address == "" || !stampInRegion(row.Region, region) {
-			continue
-		}
-		if found.Name != "" {
-			return stampOffice{}, false
-		}
-		found = row
-	}
-	return found, found.Name != ""
-}
-
 // 查戳只读取登录用户可见的已审核图鉴，不查询个人投稿表。
 func stampApproved(c *RequestContext, region, term string, category ...string) ([]stampOffice, error) {
 	offices := []stampOffice{}

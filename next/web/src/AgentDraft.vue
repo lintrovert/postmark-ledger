@@ -2,14 +2,17 @@
 import {computed,ref} from 'vue'
 import {NModal,NButton,NInput} from 'naive-ui'
 import {ArrowRight,ExternalLink,FileText,ChevronDown} from '@lucide/vue'
-import {api,create,flash,can,preview,type Reply,type Office} from './core'
+import {api,create,flash,can,preview,type Reply,type Office,type StampLead} from './core'
 import {stampLabel,unitFor,greeting} from './printText'
 const props=defineProps<{answer:Reply;searchable:boolean}>()
 const draft=computed(()=>props.answer.draft)
 const guide=computed(()=>props.answer.guide)
 const manual=ref(false),showLetter=ref(false),more=ref(false),looking=ref(false)
 const custom=ref<Office>({institution_name:'',address:'',postal_code:''})
-const extra=ref<Office[]>([]),links=ref<{url:string;title:string}[]>([])
+const extra=ref<Office[]>([]),links=ref<{url:string;title:string;index?:number}[]>([])
+const newLeads=ref<StampLead[]>([])
+const leads=computed(()=>[...new Map([...newLeads.value,...(props.answer.leads||[])].filter(x=>x.source?.url?.startsWith('https://')).map(x=>[x.office_name,x])).values()])
+const lead=computed(()=>leads.value[0])
 const selected=ref<Office|undefined>(props.answer.candidates?.find(o=>o.institution_name===props.answer.draft?.office_hint))
 const offices=computed(()=>[...new Map([...(props.answer.candidates||[]),...extra.value].map(r=>[r.institution_name+'|'+r.address,r])).values()])
 const sources=computed(()=>[...new Map([...(props.answer.sources||[]),...links.value].filter(x=>/^https:\/\/[^/]+\//.test(x.url)).map(x=>[x.url,x])).values()])
@@ -19,10 +22,14 @@ const xhs=computed(()=>'https://www.xiaohongshu.com/search_result?keyword='+enco
 const issues=computed(()=>[...new Set((props.answer.warnings||[]).filter(x=>/重名|重复|未回收|冲突|超出|缺少|未能保存|核对重复/.test(x)))])
 const total=computed(()=>draft.value?.items.reduce((sum,item)=>sum+(item.quantity||0),0)||0)
 const self=computed(()=>draft.value?.items.every(i=>!i.participant||i.participant==='本人'))
-const sourceInfo=computed(()=>({web:'已联网查证',cached:'近期检索结果',failed:'联网失败，显示站内线索',limited:'联网次数已达上限',local:'站内查询'}[props.answer.search_status||'local']))
+const citation=computed(()=>{
+ const pool=props.answer.candidates?.includes(first.value)?props.answer.sources:links.value
+ return pool?.find(x=>x.index&&x.index===first.value?.source_index&&x.url.startsWith('https://'))
+})
+const sourceInfo=computed(()=>({web:'已检索网页',cached:'近期检索结果',failed:'联网失败，显示站内线索',limited:'联网次数已达上限',local:'站内查询'}[props.answer.search_status||'local']))
 const needCount=computed(()=>!!draft.value?.stamp_count&&draft.value.items.length===1&&draft.value.stamp_count<total.value)
 const active=computed(()=>draft.value?.items[0])
-const question=computed(()=>!draft.value?.region?'这枚戳在哪个城市或县？':!draft.value.keyword?'想盖哪一枚戳？':'没有查到可靠的盖戳网点。知道邮局名称的话，可以直接补充。')
+const question=computed(()=>!guide.value?.region&&!draft.value?.region?'这枚戳在哪个城市或县？':!guide.value?.keyword&&!draft.value?.keyword?'想盖哪一枚戳？':'没有查到可靠的盖戳网点。知道邮局名称的话，可以直接补充。')
 function choose(office:Office){
  selected.value=office;more.value=false
  if(draft.value&&!manual.value&&/^(?:.{2,40})(?:邮政所|邮政支局|邮局|邮政局|营业所|支局)$/.test(office.institution_name))draft.value.office_hint=office.institution_name
@@ -53,6 +60,7 @@ async function lookup(){
   const result=await api('agent/guide',{region:g.region,keyword:g.keyword,stamp_kind:g.stamp_kind,online:true})
   extra.value=result.candidates||[]
   links.value=result.sources||[]
+  newLeads.value=result.leads||[]
   if(!links.value.length)flash('没有找到可核对的网页来源。')
  }catch(e){flash((e as Error).message)}finally{looking.value=false}
 }
@@ -66,10 +74,15 @@ async function lookup(){
   </div>
   <div v-if="first" class="found-office">
    <div><b>{{first.institution_name}}</b><p>{{first.address}}　{{first.postal_code}}</p>
-    <small>{{first.source}} · 戳种及函寄服务待核实</small></div>
+    <small>{{first.source}} · 戳种及函寄服务待核实</small>
+    <a v-if="citation" class="lead-source" :href="citation.url" target="_blank" rel="noopener noreferrer">{{citation.title}} <ExternalLink/></a></div>
    <n-button v-if="draft" type="primary" size="small" @click="choose(first)">选这家</n-button>
    <small v-else>可继续补充载体和数量</small>
   </div>
+  <div v-else-if="lead" class="found-office"><div>
+    <b>{{lead.office_name}}</b><small>{{lead.reason}}。请打开原文核对。</small>
+    <a class="lead-source" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.source.title}} <ExternalLink/></a>
+  </div></div>
   <p v-else>{{question}}</p>
   <div class="actions small-tools">
    <button v-if="guide||sources.length||offices.length>1" class="linky" @click="more=!more">{{more?'收起':offices.length>1?'其他网点和出处':'查看出处'}}<ChevronDown/></button>
@@ -77,6 +90,7 @@ async function lookup(){
   </div>
   <div v-if="more" class="source-sheet">
    <small v-if="first">{{first.detail}}</small>
+   <small v-for="o in leads.slice(first?0:1)" :key="o.office_name">{{o.office_name}} · {{o.reason}}</small>
    <button v-for="o in offices.slice(1)" :key="o.institution_name+o.address" class="search-result" @click="choose(o)"><b>{{o.institution_name}}</b>{{o.postal_code}} {{o.address}}</button>
    <a v-for="link in sources" :key="link.url" :href="link.url" rel="noopener noreferrer" target="_blank">{{link.title}} <ExternalLink/></a>
    <div class="actions" v-if="guide">
@@ -125,6 +139,7 @@ async function lookup(){
 </n-modal>
 </template>
 <style scoped>
+.lead-source{font-size:12px}.lead-source .lucide{width:13px;height:13px}
 .draft-answer{display:grid;gap:10px;padding:15px 17px;margin:9px 0 12px;background:var(--soft);border:1px solid var(--line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .draft-lines,.source-sheet{display:grid;gap:6px}
 .draft-lines>div,.lookup-head,.selected-office,.found-office{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
