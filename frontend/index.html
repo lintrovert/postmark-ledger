@@ -42,11 +42,19 @@
           <label>省市区<input v-model.trim="draft.region" maxlength="80"></label>
           <label>地标或网点关键词<input v-model.trim="draft.keyword" maxlength="100"></label>
         </div>
+        <label class="ai-nearby"><input type="checkbox" v-model="draft.nearby">按地标查附近邮局（3 公里内）</label>
         <div class="ai-actions">
           <button type="button" @click="search(false)">重查名录与历史</button>
-          <button type="button" @click="search(true)" :disabled="!draft.keyword">用高德补查</button>
-          <small>仅补查时向高德发送地区和关键词</small>
+          <button type="button" id="aiMap" @click="search(true)" :disabled="!draft.keyword" :class="draft.nearby?'primary-button':''">{{draft.nearby?'用高德查附近邮局':'用高德补查'}}</button>
+          <small>确认后仅向高德发送地区、关键词和地标坐标</small>
         </div>
+        <div class="ai-offices" v-if="!stale && landmarks.length">
+          <strong>请选择地标作为查询中心</strong>
+          <button type="button" v-for="place in landmarks" :key="place.id" @click="search(true,place.id)">
+            <strong>{{place.name}}</strong><span>{{place.address || place.region}}</span>
+          </button>
+        </div>
+        <small v-if="!stale && center" role="status">以「{{center}}」为中心，按直线距离从近到远排列。未标距离的网点仅按名称匹配。</small>
         <div class="ai-offices" v-if="!stale && candidates.length">
           <button type="button" v-for="(row,i) in candidates" :key="i" :aria-pressed="selected(row)" @click="choose(row)">
             <span><strong>{{row.institution_name}}</strong> · {{row.source}} <small>{{row.detail}}</small></span>

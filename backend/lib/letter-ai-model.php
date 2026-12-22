@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/letter-ai-rules.php';
 
 final class LetterAiModelError extends RuntimeException {}
 
@@ -77,7 +78,8 @@ function letter_ai_prompt(): string {
 - region 为原话中的省市区（最多 80 字），keyword 只取提及的网点名或地标检索词（100 字）。要求附近时 nearby 为 true，不推测附近的邮局。例如“南昌滕王阁附近的邮局”取“南昌”和“滕王阁”。不要编造网点、地址、邮编、戳号或可用性。多目的地时提醒拆单。
 - 按参与人、载体、戳种分别列出 items，最多 50 行。participant 为留言者明确的称呼（128 字），未具名的“帮我”留空，明确本人可写“本人”。name 是明信片、信封等载体（32 字），stamp_name 是风景戳、普通日戳等戳种（160 字）。一件盖多戳仍算一件。无物品用 []。
 - 各行 quantity 和总数 total_quantity 为 1 到 1000 的整数或 null。总数只填明确给出的整单总数，不能由明细猜测。总数与明细冲突时保留冲突供核对，不得自行均摊、修正或丢行。疑似重复留言不能直接累加。
-- return_request 仅摘取寄回要求（1000 字），如“收到后和之前的东西一起寄回来”。不要选择历史订单。不要输出任何联系方式、地址、账号、单号。缺失的文本留空，数量留 null。
+- “帮我寄两张明信片去某邮局，一张风景戳、一张普通日戳”中“两张”就是明确的整单总数，total_quantity 填 2，两行各填 1。小甲两张、小乙一张而未说总数时，total_quantity 仍为 null。“共两张，甲两张，乙一张”应保留总数 2 和明细 2、1。
+- return_request 仅摘取寄回要求（1000 字），如“收到后和之前的东西一起寄回来”。否定、暂缓、分别寄回同样是明确要求，逐字保留“先别合并寄回”“不要和上次一起寄”“先别寄回，等我通知”等，不得省略或改成相反意思。单纯修改数量时保留原寄回要求。不要选择历史订单。不要输出任何联系方式、地址、账号、单号。缺失的文本留空，数量留 null。
 - 有 previous 时只改本次明确提到的内容，保留其他字段和行的顺序。明确追加时按增量加到唯一符合的行，例如原有风景戳 1 张，“风景戳再加两张”改为 3 张，已知总数同步增加 2，否则总数仍为 null。“改成两张”是替换。多个可能对象时不擅自调整。
 - warnings 是至多 20 条简短中文核对提示（每条最多 300 字），包括未解决的歧义、重复、缺项、数量冲突及不能确定的合并寄回要求。不要复述原始留言或添加无关内容。
 PROMPT;
@@ -170,7 +172,10 @@ function letter_ai_extract(#[SensitiveParameter] array $config, #[SensitiveParam
     $draft=json_decode($content,false,8);
     if (is_object($draft) && is_array($draft->items??null)) {
         $draft->items=array_map(static fn($row)=>is_object($row)?(array)$row:null,$draft->items);
-        try { return letter_ai_validate_draft((array)$draft); }
+        try {
+            $checked=letter_ai_validate_draft((array)$draft);
+            return letter_ai_reconcile($checked,$message,$previous);
+        }
         catch (InvalidArgumentException $error) { /* 对外不展示模型原文。 */ }
     }
     throw new LetterAiModelError('模型返回的草稿格式无效，请调整留言后重试或手动填写。');

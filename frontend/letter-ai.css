@@ -40,6 +40,8 @@
 #letterAi .ai-item { display:grid; grid-template-columns:1fr 1fr 1.3fr 5.5rem auto; gap:10px; align-items:end; }
 #letterAi .ai-person .pm-fields { margin-top:10px; }
 #letterAi label, #letterAi input, #letterAi textarea { min-width:0; width:100%; }
+#letterAi .ai-nearby { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; }
+#letterAi .ai-nearby input { width:18px; height:18px; margin:0; }
 #letterAi button { min-height:42px; }
 #letterAi .ai-offices { display:grid; gap:8px; max-height:17rem; overflow:auto; }
 #letterAi .ai-offices button {

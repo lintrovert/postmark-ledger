@@ -84,6 +84,7 @@ async function session(browser,site,width) {
   assert.equal(await get('.ai-item').count(),2);
   assert.equal(await form('institution_name').inputValue(),'');
   assert.match(await get('.ai-review').innerText(),/核对/);
+  if (width===320) assert.match(await get('.ai-review').innerText(),/未回收信件/);
   assert.equal(await get('#aiTotal').inputValue(),'2');
   await get('.ai-offices button').click();
   assert.equal(await form('institution_name').inputValue(),'滕王阁模拟邮局');
@@ -95,6 +96,36 @@ async function session(browser,site,width) {
   await region.fill('南昌');
   await button('重查名录与历史').click();
   await get('.ai-offices button').waitFor();
+  assert(await get('.ai-nearby input').isChecked());
+  assert.equal(requests.filter(req=>req.action==='map').length,0);
+  page.once('dialog',d=>d.dismiss());
+  await get('#aiMap').click();
+  assert.equal(requests.filter(req=>req.action==='map').length,0);
+  page.once('dialog',d=>d.accept());
+  await get('#aiMap').click();
+  await get('.ai-review').filter({hasText:'高德补查暂不可用'}).waitFor();
+  assert.equal(await get('.ai-offices button').count(),1);
+  const simulateMap=async route=>{
+    const {action,landmark_id}=route.request().postDataJSON();
+    if (action!=='map') return route.fallback();
+    const result={warnings:[],candidates:[],landmarks:[]};
+    if (!landmark_id) {
+      result.landmarks=[{name:'模拟阁',id:'L1',address:'模拟甲街'},{name:'模拟阁',id:'L2',address:'模拟乙街'}];
+    } else if (landmark_id==='L2') {
+      result.center='模拟阁';
+      result.candidates=[{institution_name:'乙街邮政所',source:'高德地图',detail:'距模拟阁直线约 300 米',distance_m:300,address:'模拟乙街2号',postal_code:'330001'}];
+    }
+    await route.fulfill({json:{data:result}});
+  };
+  await page.route('**/api/letter-ai',simulateMap);
+  page.once('dialog',d=>d.accept());
+  await get('#aiMap').click();
+  await get('.ai-offices button').filter({hasText:'模拟乙街'}).click();
+  await get('.ai-offices button').filter({hasText:'300 米'}).waitFor();
+  assert.equal(await form('institution_name').inputValue(),'滕王阁模拟邮局');
+  await page.unroute('**/api/letter-ai',simulateMap);
+  const mapCount=requests.filter(req=>req.action==='map').length;
+  assert.equal(mapCount,3);
   await button('未填参与人的归本人').click();
   const first=get('.ai-item').first().locator('input');
   await first.nth(0).fill('小甲');
@@ -106,10 +137,12 @@ async function session(browser,site,width) {
   await get('#aiExtract').click();
   await get('.ai-changes').filter({hasText:'1 → 3'}).waitFor();
   assert.equal(await get('#aiTotal').inputValue(),'4');
+  assert.match(await get('.ai-offices').innerText(),/300 米/);
+  assert.equal(requests.filter(req=>req.action==='map').length,mapCount);
   assert.equal(await first.nth(3).inputValue(),'3');
   assert.equal(await contacts.nth(2).inputValue(),'仅限本地的测试地址');
   const followUp=requests.at(-1);
-  assert(!/模拟测试甲|test@|测试地址|模拟街|邮编|PM-/.test(JSON.stringify(followUp)));
+  assert(!/模拟测试甲|test@|测试地址|模拟街|邮编|PM-|模拟乙街|乙街邮政所/.test(JSON.stringify(followUp)));
   assert.equal(followUp.previous.items[0].participant,'小甲');
   assert.deepEqual(followUp.previous.warnings,[]);
   await checkLayout();
@@ -142,7 +175,8 @@ async function session(browser,site,width) {
   assert.deepEqual(writes,[]);
   await get('#aiTotal').fill('5');
   await form('notes').fill('人工核过 · 一起寄回来');
-  page.once('dialog',d=>d.dismiss());
+  let confirmation='';
+  page.once('dialog',d=>{confirmation=d.message();return d.dismiss();});
   await get('#saveLetter').click();
   await get('#saveLetter:enabled').waitFor();
   assert.deepEqual(writes,[]);
@@ -170,7 +204,7 @@ async function session(browser,site,width) {
     assert.equal(await get('.ai-toggle').count(),0);
     await get('#closeEditor').click();
   } else {
-    assert.match(await get('.ai-review').innerText(),/未回收信件/);
+    assert.match(confirmation,/可能重复.*未回收信件/);
     page.once('dialog',d=>d.accept());
     await get('#closeEditor').click();
     await get('#newLetter').click();

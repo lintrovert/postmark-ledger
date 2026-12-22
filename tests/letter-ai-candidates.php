@@ -83,7 +83,7 @@ try {
     $check(!$empty['candidates'] && !$calls, '通用词不触发外查或漫查');
     $missing = letter_ai_candidates($a, $draft, false, $file.'.missing', $map);
     $check(count($missing['candidates']) === 2 && str_contains($warnings($missing), '暂无数据'), '名录缺失仍可查历史');
-    $mapResult = letter_ai_candidates($a, ['keyword'=>'示例阁'] + $draft, true, $file, $map);
+    $mapResult = letter_ai_candidates($a, ['keyword'=>'示例阁','nearby'=>false] + $draft, true, $file, $map);
     $check($calls === [['示例阁 邮局','南昌']], '确认后仅向地图传网点关键词和地区');
     $mapRows = array_values(array_filter($mapResult['candidates'], static fn($r) => $r['source'] === '高德地图'));
     $check(array_column($mapRows,'postal_code') === ['', '010900'], '过滤非邮局地点及推断的行政区通用邮编');
@@ -91,8 +91,61 @@ try {
     $check(count($calls) === 1 && str_contains($warnings($blocked), '高德补查'), '疑似联系方式不外发');
     $offline = letter_ai_candidates($b, $draft, true, $file, static function() { throw new RuntimeException('不应泄漏的内容'); });
     $check(count($offline['candidates']) === 2 && str_contains($warnings($offline), '暂不可用') && !str_contains($warnings($offline), '泄漏'), '地图失败保留名录且隐藏异常细节');
-    $noMap = letter_ai_candidates($b, $draft, true, $file, static fn() => []);
+    $noMap = letter_ai_candidates($b, ['nearby'=>false]+$draft, true, $file, static fn() => []);
     $check(str_contains($warnings($noMap), '未查到额外'), '补查无新增明确提示');
+    $q=['keyword'=>'测试阁','return_request'=>'先别合并寄回']+$draft;
+    $searches=$aroundCalls=[];
+    $find=static function(...$args) use (&$searches): array {
+        $searches[]=$args;
+        return postmark_amap_results(['status'=>'1','pois'=>[
+            ['id'=>'a','name'=>'测试阁(地铁站)','cityname'=>'南昌市','location'=>'115.8001,28.6601'],
+            ['id'=>'b','name'=>'测试阁','cityname'=>'南昌市','location'=>'115.8002,28.6602'],
+            ['id'=>'c','name'=>'测试阁','cityname'=>'另一个市','location'=>'111.1111,33.3333'],
+        ]]);
+    };
+    $around=static function(...$args) use (&$aroundCalls): array {
+        $aroundCalls[]=$args;
+        $base=['pname'=>'江西省','cityname'=>'南昌市','adname'=>'东湖区','address'=>'模拟街1号','typecode'=>'070400'];
+        $places=[
+            ['name'=>'另一邮政所','distance'=>'1450','address'=>'模拟街9号'],
+            ['name'=>'中国邮政(示例阁邮政支局)','distance'=>'390'],
+            ['name'=>'中国邮政(示例阁邮政支局)','distance'=>'391'],
+            ['name'=>'邮政客服中心','distance'=>'35'],
+            ['name'=>'邮政报刊亭','distance'=>'30'],
+            ['name'=>'某邮政局(投递部)','distance'=>'215'],
+            ['name'=>'中国邮政储蓄银行(某邮政所)','distance'=>'230'],
+            ['name'=>'邮政所宿舍','distance'=>'125'],
+            ['name'=>'邮政支局','distance'=>'351','typecode'=>'200100'],
+            ['name'=>'异地邮政所','distance'=>'310','cityname'=>'另一个市'],
+            ['name'=>'过远邮政所','distance'=>'3001'],
+            ['name'=>'不明邮政所','distance'=>[]],
+        ];
+        return postmark_amap_results(['status'=>'1','pois'=>array_map(fn($row)=>$row+$base,$places)],true);
+    };
+    $near=letter_ai_candidates($a,$q,true,$file,$find,$around);
+    $check($searches===[['测试阁','南昌']] && $aroundCalls===[['115.8002,28.6602']], '先用城市和地标定位，再只传确切地标坐标');
+    $check($near['center']==='测试阁' && array_column($near['candidates'],'distance_m')===[390,1450], '近到远排序、按区域及业务过滤并去重');
+    $check($near['candidates'][0]['postal_code']==='010100' && $near['candidates'][0]['institution_name']==='示例阁邮政支局'
+        && str_contains($near['candidates'][0]['detail'],'390 米'),'同区唯一同名网点使用名录地址与邮编，显示高德距离');
+    $check(str_contains($warnings($near),'特别限制') && !str_contains($warnings($near),'需要一起寄回') && !str_contains($warnings($near),'未找到匹配'), '否定寄回不提示合并');
+    $choices=static fn()=>[
+        ['id'=>'L1','name'=>'测试阁','location'=>'116,28','region'=>'南昌市','address'=>'模拟甲路'],
+        ['id'=>'L2','name'=>'测试阁','location'=>'116,29','region'=>'南昌市','address'=>'模拟乙路']
+    ];
+    $pick=letter_ai_candidates($a,$q,true,$file,$choices,$around);
+    $check(count($pick['landmarks'])===2 && !$pick['candidates'] && count($aroundCalls)===1,'重名地标先选择，不擅自查询');
+    $wrong=letter_ai_candidates($a,$q,true,$file,$choices,$around,'X');
+    $check(count($wrong['landmarks'])===2 && count($aroundCalls)===1,'未知 ID 不能指定中心');
+    letter_ai_candidates($a,$q,true,$file,$choices,$around,'L2');
+    $check($aroundCalls[1]===['116,29'],'重查验证 ID 后使用选定地标');
+    $unresolved=letter_ai_candidates($b,$q,true,$file,static fn()=>[],$around);
+    $check(str_contains($warnings($unresolved),'未能定位') && count($aroundCalls)===2,'无地标不编造中心');
+    $unlocated=letter_ai_candidates($b,['region'=>'']+$q,true,$file,$find,$around);
+    $check(count($searches)===1 && str_contains($warnings($unlocated),'城市'),'城市为空不调用高德');
+    $failed=letter_ai_candidates($b,$draft,true,$file,static fn()=>[
+        ['name'=>'示例阁邮局','region'=>'南昌市','id'=>'z','location'=>'115,28']
+    ],static fn()=>throw new RuntimeException('hidden'));
+    $check(count($failed['candidates'])===2 && str_contains($warnings($failed),'暂不可用') && !str_contains($warnings($failed),'hidden'),'周边接口失败保留本地候选');
     echo "网点候选检查通过，共 {$checks} 项。\n";
 } finally {
     $db = null;

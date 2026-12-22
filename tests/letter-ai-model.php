@@ -61,6 +61,31 @@ try {
         && $draft['return_request']==='收到后和之前的东西一起寄回来' && $draft['total_quantity']===2
         && array_column($draft['items'],'stamp_name')===['风景戳','普通日戳'],'千问模拟提取失败');
     $check(letter_ai_extract(['model'=>'qwen-flash-2025-07-28']+$qwen,$message,null)===$draft,'快照版参数有误');
+    $omit=['url'=>$url.'?mode=omissions']+$qwen;
+    $repair=letter_ai_extract($omit,'帮我寄两张明信片去南昌滕王阁附近的邮局，一张盖风景戳，一张盖普通日戳，先别合并寄回。',null);
+    $check($repair['total_quantity']===2 && $repair['return_request']==='先别合并寄回','模型漏填时应从原话核对总数和否定要求');
+    $increase=letter_ai_extract($omit,'风景戳再加两张',$repair);
+    $check($increase['total_quantity']===4 && $increase['return_request']==='先别合并寄回','补充保留否定寄回及核对增量');
+    $check(letter_ai_explicit_total('请帮我寄１２张明信片去南昌。')===12,'全角数量');
+    $check(letter_ai_explicit_total('帮我寄两张明信片到南昌，一张日戳、一张风景戳。')===2,'顿号分隔的明细不属于追加');
+    foreach (['一'=>1,'两'=>2,'十'=>10,'十二'=>12,'二十一'=>21,'一百零二'=>102,'两百三十六'=>236,'一千'=>1000] as $word=>$number) {
+        $check(letter_ai_explicit_total('这次总共'.$word.'件')===$number,'汉字数量 '.$word);
+    }
+    foreach (['两三张','一百二张','一千零一件','0件','1001枚'] as $invalid) {
+        $check(letter_ai_explicit_total('共'.$invalid)===null,'不猜测非法或不明确的数量');
+    }
+    foreach (['小甲两张，小乙一张','寄两张明信片和三枚邮票','每人共两张','风景戳再加两张','帮我寄一张明信片，另加两张风景戳'] as $line) {
+        $check(letter_ai_explicit_total($line)===null,'不把个人需求或追加量当总数');
+    }
+    $conflict=letter_ai_reconcile($draft,'总共三张明信片，甲乙各一张。先别合并寄回。',null);
+    $check($conflict['total_quantity']===3 && array_sum(array_column($conflict['items'],'quantity'))===2
+        && $conflict['return_request']==='先别合并寄回','保留真实冲突，纠正相反方向的寄回要求');
+    foreach (['收到后分别寄回给两人','分别寄回','别忘了合并寄回','不要风景戳，合并寄回','这两封区别寄回方式'] as $positive) {
+        $check(letter_ai_negative_clauses($positive)==='','没有否定寄回要求时不可新增限制');
+    }
+    foreach (['先别合并寄回','不要和上次的一起寄回来','暂时不要寄回','先别寄回，等我通知','不用合寄','别和之前一起寄','请不要合并，分开寄回'] as $negative) {
+        $check(letter_ai_negative_clauses('明信片，'.$negative.'。')===$negative,'保留否定指令 '.$negative);
+    }
 
     putenv('POSTMARK_AI_MODEL=mock-postmark');
     putenv('POSTMARK_AI_KEY=fixture-private-key');

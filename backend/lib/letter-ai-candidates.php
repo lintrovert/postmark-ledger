@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__.'/postmark-spb.php';
 require_once __DIR__.'/postmark-office-book.php';
-require_once __DIR__.'/postmark-amap.php';
+require_once __DIR__.'/letter-ai-map.php';
+require_once __DIR__.'/letter-ai-rules.php';
 
 // 仅使用调用者传入的当前账号连接。相似记录只提示单号，不读取联系人或寄回地址。
 function letter_ai_similar_letter(PDO $pdo, array $candidates, array $items): ?string {
@@ -32,26 +33,15 @@ function letter_ai_similar_letter(PDO $pdo, array $candidates, array $items): ?s
     return null;
 }
 
-// 高德只接收用户确认的地名和网点关键词。禁用外查时不构造请求。
-function letter_ai_map_rows(string $keyword, string $region, ?callable $mapSearch): array {
-    if (!preg_match('/邮政|邮局|支局|邮所/u', $keyword)) $keyword .= ' 邮局';
-    if (mb_strlen($keyword) > 80 || mb_strlen($region) > 50
-        || !preg_match('/^[\p{Han}A-Za-z0-9 ()（）·-]+$/uD', $keyword.$region)
-        || preg_match('/\d{7}|电话|手机|微信|收件人|寄回/u', $keyword.$region)) {
-        throw new InvalidArgumentException('高德补查请只填写地名、网点或地标，关键词最多 80 字，地区最多 50 字。');
-    }
-    $rows = $mapSearch ? $mapSearch($keyword, $region)
-        : postmark_amap_search($keyword, $region, $GLOBALS['platform_root_config']['maps']['amap_key'] ?? '');
-    return array_filter($rows, static fn($row) => preg_match('/邮政|邮局|邮所/u', $row['name'])
-        && !preg_match('/银行|储蓄|ATM|快递|速递|物流|停车场|公交站/ui', $row['name']));
-}
-
-function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $directory=null, ?callable $mapSearch=null): array {
-    $warnings = $candidates = $names = [];
+function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $directory=null, ?callable $mapSearch=null,
+                              ?callable $around=null, string $landmarkId=''): array {
+    $warnings = $candidates = $names = $landmarks = [];
+    $center='';
     $region = trim($draft['region']);
     $keyword = trim($draft['keyword']);
-    if ($draft['nearby']) $warnings[] = '地标匹配无法确认距离，请核对网点是否在附近。';
-    if (preg_match('/之前|以前|上次|一起|合并|合寄|攒/u', $draft['return_request'])) {
+    if (letter_ai_negative_clauses($draft['return_request'])!=='') {
+        $warnings[] = '寄回有特别限制，请按原文核对是否暂缓或分开寄回。';
+    } elseif (preg_match('/之前|以前|上次|一起|合并|合寄|攒/u', $draft['return_request'])) {
         $warnings[] = '请核对需要一起寄回的物品及收件人，草稿不会自动合并历史记录。';
     }
 
@@ -63,7 +53,7 @@ function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $dir
         return ['candidates'=>[], 'warnings'=>$warnings];
     }
     [$places] = spb_keyword_parts($region);
-    $add = static function(array $row, string $source, string $detail='') use (&$candidates, &$names, &$warnings, $places) {
+    $add = static function(array $row, string $source, string $detail='', ?int $distance=null) use (&$candidates, &$names, &$warnings, $places) {
         $name = trim($row['name']);
         $address = trim($row['address']);
         if ($name === '') return;
@@ -77,6 +67,10 @@ function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $dir
             if ($postal !== '' && $existing !== '' && $postal !== $existing) {
                 $warnings[] = '同一网点的不同来源邮编不一致，请核对。';
             }
+            if ($distance!==null && !isset($candidates[$id]['distance_m'])) {
+                $candidates[$id]['distance_m']=$distance;
+                $candidates[$id]['detail']=$detail;
+            }
             return;
         }
         if (isset($names[$name])) $warnings[] = '存在重名网点，请根据详细地址区分。';
@@ -84,6 +78,7 @@ function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $dir
         $names[$name] = true;
         $candidates[$id] = ['institution_name'=>$name,'address'=>$address,'postal_code'=>$postal,
             'source'=>$source,'detail'=>$detail];
+        if ($distance!==null) $candidates[$id]['distance_m']=$distance;
     };
 
     $demo = postmark_demo_user($GLOBALS['platform_tenant'] ?? null);
@@ -114,19 +109,36 @@ function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $dir
     if ($useMap && !$demo) {
         try {
             $before = count($candidates);
-            foreach (letter_ai_map_rows($keyword, $region, $mapSearch) as $row) {
-                // 行政区通用邮编不代表具体网点的邮编。
+            $place=$draft['nearby'] ? preg_replace('/(?:附近|周围|周边|旁边)(?:的)?(?:邮局|邮政支局|邮政所)?$/u','',$keyword) : $keyword;
+            $lookup=letter_ai_map_lookup($place,$region,$draft['nearby'],$landmarkId,$mapSearch,$around);
+            $landmarks=$lookup['landmarks'];
+            $center=$lookup['center'];
+            foreach ($lookup['rows'] as $row) {
                 if (($row['postal_source'] ?? '') !== 'office') $row['postal_code'] = '';
-                $add($row, '高德地图', '地图地点，请核实是否办理邮政业务');
+                if ($center==='') {
+                    $add($row,'高德地图','地图地点，请核实是否办理邮政业务');
+                    continue;
+                }
+                $branch=letter_ai_match_branch($row,$directory);
+                $detail='距'.$center.'直线约 '.$row['distance_m'].' 米';
+                if ($branch && $branch['address']!==$row['address']) {
+                    $detail.=' · 名录地址与地图不同，请核对。地图地址为'.($row['address']?:'未提供');
+                }
+                $add($branch??$row,$branch?'高德地图 · 名录同名网点':'高德地图',$detail,$row['distance_m']);
             }
-            if ($before === count($candidates)) $warnings[] = '高德未查到额外的匹配网点。';
+            if ($landmarks) $warnings[]='请先选择要查询的地标。';
+            elseif ($center!=='') {
+                uasort($candidates,static fn($a,$b)=>($a['distance_m']??PHP_INT_MAX)<=>($b['distance_m']??PHP_INT_MAX));
+                $warnings[]=array_column($candidates,'distance_m')?'直线距离仅供参考，请核实网点营业情况及可盖戳种。':'高德未找到该地标 3 公里内符合条件的邮局，请换个地标或手动核对。';
+            } elseif ($before === count($candidates)) $warnings[] = '高德未查到额外的匹配网点。';
         } catch (InvalidArgumentException $e) {
             $warnings[] = $e->getMessage();
         } catch (Throwable $e) {
             $warnings[] = '高德补查暂不可用，请核对服务配置或稍后重试。';
         }
     }
-    if (!$candidates) {
+    if ($draft['nearby'] && !$useMap) $warnings[]='按名称检索无法确认距离，可用高德查询地标周边 3 公里内的邮局。';
+    if (!$candidates && !$landmarks && $center==='') {
         $warnings[] = '未找到匹配的网点，请调整关键词或手动填写核实后的资料。';
     } elseif (count($candidates) > 1) {
         $warnings[] = '匹配到多个网点，请核对名称和地址后选择。';
@@ -137,5 +149,6 @@ function letter_ai_candidates(PDO $pdo, array $draft, bool $useMap, ?string $dir
     } catch (PDOException $e) {
         $warnings[] = '暂时无法检查相似信件，请手动核对是否重复。';
     }
-    return ['candidates'=>array_values($candidates), 'warnings'=>array_values(array_unique($warnings))];
+    return ['candidates'=>array_values($candidates), 'warnings'=>array_values(array_unique($warnings)),
+        'landmarks'=>$landmarks,'center'=>$center];
 }

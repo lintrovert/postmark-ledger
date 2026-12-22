@@ -51,7 +51,9 @@ try {
         if ($action === 'map') postmark_rate_limit($pdo,'letter-ai-map','POST');
     }
     // 名录和历史只在本地匹配，不把工具返回值交给模型。地图只接受单独的用户操作。
-    $match = letter_ai_candidates($pdo, $draft, $action === 'map');
+    $choice=$action==='map' ? ($input['landmark_id']??'') : '';
+    if (!is_string($choice) || !preg_match('/^[a-zA-Z0-9_-]{0,80}$/D',$choice)) throw new InvalidArgumentException('地标选择无效。');
+    $match = letter_ai_candidates($pdo, $draft, $action === 'map',landmarkId:$choice);
     json_response(['data'=>['draft'=>$draft] + $match]);
 } catch (InvalidArgumentException $e) {
     json_response(['error'=>$e->getMessage()],422);

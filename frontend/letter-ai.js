@@ -46,6 +46,7 @@ window.PostmarkLetterAi = (() => {
         const visible=ref(false), expanded=ref(false), config=ref(null), busy=ref(''), saving=ref(false);
         const message=ref(''), messages=ref([]), draft=ref(null), changes=ref([]), error=ref('');
         const candidates=ref([]), matched=ref(''), notices=ref([]), stampType=ref(''), appliedText=ref('');
+        const landmarks=ref([]), center=ref('');
         const contacts=reactive(Object.create(null)), numbers=reactive(Object.create(null));
         const officeKey=ref(''), manualType=ref(false);
         const items=computed(()=>draft.value?.items || []);
@@ -55,7 +56,7 @@ window.PostmarkLetterAi = (() => {
         const total=computed(()=>items.value.reduce((sum,row)=>sum+(positive(row.quantity)?row.quantity:0),0));
         const countFor=alias=>items.value.reduce((sum,row)=>sum+(row.participant===alias && positive(row.quantity)?row.quantity:0),0);
         const destination=computed(()=>[fields.draft.institution_name,fields.draft.address].filter(Boolean).join(' · '));
-        const lookupKey=computed(()=>JSON.stringify([draft.value?.region,draft.value?.keyword]));
+        const lookupKey=computed(()=>JSON.stringify([draft.value?.region,draft.value?.keyword,draft.value?.nearby]));
         const locationChanged=computed(()=>!!destination.value && officeKey.value!==lookupKey.value);
         const stale=computed(()=>matched.value!==lookupKey.value);
         const summaryKey=computed(()=>JSON.stringify([stamps.value,draft.value?.return_request]));
@@ -133,6 +134,7 @@ window.PostmarkLetterAi = (() => {
           request?.abort();
           visible.value=show; expanded.value=false; config.value=null; busy.value=''; error.value='';
           draft.value=null; message.value=''; messages.value=[]; changes.value=[]; candidates.value=[]; notices.value=[];
+          landmarks.value=[]; center.value='';
           appliedText.value=''; stampType.value=''; manualType.value=false; officeKey.value=''; matched.value=''; lastReturn=''; lastStamps=''; id=null;
           for (const collection of [contacts,numbers]) for (const key of Object.keys(collection)) delete collection[key];
           document.getElementById('saveLetter').textContent='保存资料';
@@ -163,6 +165,8 @@ window.PostmarkLetterAi = (() => {
         }
         function matchedOffices(data) {
           matched.value=lookupKey.value;
+          landmarks.value=data.landmarks || [];
+          center.value=data.center || '';
           candidates.value=data.candidates;
           notices.value=data.warnings;
         }
@@ -174,7 +178,8 @@ window.PostmarkLetterAi = (() => {
           run('正在整理留言并查询邮局…',{action:'extract',message:text,previous},data=>{
             changes.value=changesBetween(previous,data.draft);
             draft.value=data.draft;
-            matchedOffices(data);
+            // 只改件数时保留用户已经确认查询的周边结果，不再次请求地图。
+            if (!center.value || stale.value || previous?.return_request!==draft.value.return_request) matchedOffices(data);
             if (!previous) {
               id=newId();
               if (!destination.value) officeKey.value=lookupKey.value;
@@ -185,9 +190,16 @@ window.PostmarkLetterAi = (() => {
             edited();
           });
         }
-        function search(map) {
-          if (map && !confirm('将地区“'+draft.value.region+'”和关键词“'+draft.value.keyword+'”发送给高德查询邮局？')) return;
-          run('正在查询网点…',{action:map?'map':'search',draft:forModel(draft.value)},matchedOffices);
+        function search(map,choice='') {
+          const d=draft.value;
+          if (map && d.nearby && !d.region) {error.value='请先填写地标所在城市。';return;}
+          if (map && !choice) {
+            const hint=d.nearby?'定位地标，并以高德返回的坐标查询周边 3 公里内的邮局':'查询邮局';
+            if (!confirm('将地区“'+d.region+'”和关键词“'+d.keyword+'”发送给高德'+hint+'？')) return;
+          }
+          const body={action:map?'map':'search',draft:forModel(d)};
+          if (choice) body.landmark_id=choice;
+          run(map && d.nearby?'正在定位地标并查询附近邮局…':'正在查询网点…',body,matchedOffices);
         }
         function selected(row) {
           return !locationChanged.value && fields.draft.institution_name===row.institution_name && fields.draft.address===row.address;
@@ -272,7 +284,7 @@ window.PostmarkLetterAi = (() => {
           return true;
         }
         return {visible,expanded,busy,saving,error,config,example,messages,message,draft,changes,candidates,total,stale,destination,
-          manualType,locationChanged,keepOffice,
+          manualType,locationChanged,keepOffice,landmarks,center,
           stampType,multiStamps,numbers,aliases,contacts,countFor,issues,warnings,applied,
           reset,toggle,extract,search,selected,choose,add,retain,apply,prepare,discard,edited};
       }

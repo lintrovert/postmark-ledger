@@ -64,6 +64,10 @@ if ($previous!==null) {
         } else $draft['warnings'][]='请指明要增加哪一行风景戳。';
     } else $draft['warnings'][]='模拟服务仅支持“风景戳再加两张”这一补充指令。';
 }
+if ($mode==='omissions') {
+    $draft['total_quantity']=null;
+    $draft['return_request']='';
+}
 if ($mode==='unknown-field') $draft['address']='fixture-private invented address';
 if ($mode==='invalid-quantity') $draft['items'][0]['quantity']='3';
 if ($mode==='wrong-list') $draft['items']=(object)[];
