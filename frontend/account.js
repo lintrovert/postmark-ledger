@@ -24,12 +24,12 @@ Vue.createApp({
   computed:{
     pages(){
       const items=[{key:'profile',label:'账号与回邮地址'},{key:'email',label:'邮箱验证'},{key:'security',label:'登录安全'}];
-      if(this.siteUrl!==null)items.push({key:'tracking',label:'求戳信物流查询'});
+      if(this.siteUrl!==null)items.push({key:'tracking',label:'求戳信物流查询'},{key:'ai',label:'AI 模型配置'});
       items.push({key:'website',label:'网站与页脚'});
       return items;
     },
     section(){
-      if(this.requestedPage==='tracking' && !this.appearanceReady)return 'tracking';
+      if(['tracking','ai'].includes(this.requestedPage) && !this.appearanceReady)return this.requestedPage;
       return this.pages.some(item=>item.key===this.requestedPage)?this.requestedPage:'profile';
     }
   },
@@ -125,4 +125,6 @@ Vue.createApp({
     }
   },
   mounted(){this.load();this.loadAppearance();}
-}).component('tracking-settings',window.PostmarkTrackingSettings).component('page-cover', window.PostmarkPageCover).mount('#accountApp');
+}).component('tracking-settings',window.PostmarkTrackingSettings)
+  .component('letter-ai-settings',window.PostmarkLetterAiSettings)
+  .component('page-cover', window.PostmarkPageCover).mount('#accountApp');

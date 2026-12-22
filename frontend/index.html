@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>求戳信记录</title><script src="/assets/appearance.js"></script>
+<link rel="stylesheet" href="/assets/letter-ai.css"><script defer src="/assets/letter-ai.js"></script>
 <script defer src="/assets/vendor/vue/vue.global.prod.js"></script>
 <link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/postmark.css">
 <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
@@ -10,7 +11,91 @@
 <section id="recordList"></section>
 <dialog id="editor" class="pm-dialog record-editor" aria-labelledby="editorTitle"><div class="pm-dialog-heading"><h2 id="editorTitle" tabindex="-1" autofocus></h2><button type="button" id="closeEditor" class="icon-button" aria-label="关闭" title="关闭"><img src="/assets/vendor/lucide/navigation/X.svg" width="20" height="20" alt=""></button></div>
 <div class="editor-scroll"><nav id="poolShortcuts" class="pool-shortcuts" aria-label="跳到求戳信明细" hidden>
-<button type="button" data-section="poolItemSection">逐件明细</button><button type="button" data-section="poolMemberSection">参与人分配</button><button type="button" data-section="poolScanSection">扫码核收</button></nav><form id="letterForm" novalidate><fieldset id="editorFields"></fieldset></form>
+<button type="button" data-section="poolItemSection">逐件明细</button><button type="button" data-section="poolMemberSection">参与人分配</button><button type="button" data-section="poolScanSection">扫码核收</button></nav>
+<section id="letterAi" v-cloak aria-label="AI 留言建单">
+  <div v-if="visible" class="ai-panel">
+    <button type="button" class="ai-toggle" :aria-expanded="expanded" @click="toggle">
+      <span class="ai-badge">AI</span><strong>留言建单</strong>
+      <span>{{draft ? total+' 件 · '+(issues.length?'待核对':'草稿') : '粘贴群聊，整理合寄需求'}}</span>
+    </button>
+    <fieldset v-show="expanded" :disabled="busy || saving" @input="edited">
+      <p v-if="config && !config.enabled" class="ai-help">本站尚未启用模型。<a v-if="config.can_manage" href="account?section=ai" target="_blank" rel="noopener">打开 AI 模型配置</a><template v-else>请联系系统管理员启用。</template> 也可直接填写下方表单。</p>
+      <template v-if="config?.enabled">
+        <small class="ai-help">{{config.mock ? '本地模拟 · 只演示示例留言和追加两张风景戳' : '模型 · '+config.model}}。生成会发送本次留言，补充时还会发送当前草稿。请使用代称，去掉真实姓名、联系方式和私人地址。</small>
+        <details v-if="messages.length" class="ai-chat"><summary>已解析 {{messages.length}} 条留言</summary><p v-for="(line,i) in messages" :key="i">{{line}}</p></details>
+        <label>{{draft ? '补充要求' : '群聊留言'}}
+          <textarea id="aiMessage" v-model="message" :rows="draft?2:3" maxlength="4000" :placeholder="draft ? '例如，风景戳再加两张' : example"></textarea>
+        </label>
+        <div class="ai-actions">
+          <button type="button" id="aiExtract" class="primary-button" :disabled="!message.trim()" @click="extract">{{draft?'更新草稿':'生成草稿'}}</button>
+          <button type="button" class="text-button" @click="message=draft?'风景戳再加两张':example" v-if="!message">填入示例</button>
+          <button type="button" class="text-button" v-if="draft" @click="discard">放弃草稿</button>
+        </div>
+      </template>
+      <p role="status" v-if="busy || error" :class="{'field-error':error}">{{error || busy}}</p>
+      <template v-if="draft">
+        <div class="ai-changes" role="status" v-if="changes.length">
+          <strong>本次变化</strong><ul><li v-for="line in changes">{{line}}</li></ul>
+        </div>
+        <div class="ai-heading"><h3>寄往哪里</h3><small>请按地址选择，或在收件资料中手填</small></div>
+        <div class="pm-fields">
+          <label>省市区<input v-model.trim="draft.region" maxlength="80"></label>
+          <label>地标或网点关键词<input v-model.trim="draft.keyword" maxlength="100"></label>
+        </div>
+        <div class="ai-actions">
+          <button type="button" @click="search(false)">重查名录与历史</button>
+          <button type="button" @click="search(true)" :disabled="!draft.keyword">用高德补查</button>
+          <small>仅补查时向高德发送地区和关键词</small>
+        </div>
+        <div class="ai-offices" v-if="!stale && candidates.length">
+          <button type="button" v-for="(row,i) in candidates" :key="i" :aria-pressed="selected(row)" @click="choose(row)">
+            <span><strong>{{row.institution_name}}</strong> · {{row.source}} <small>{{row.detail}}</small></span>
+            <span>{{row.address || '地址待补充'}}　{{row.postal_code}}</span>
+          </button>
+        </div>
+        <p class="ai-help">{{destination || '尚未选择邮局'}}</p>
+        <button type="button" v-if="locationChanged" @click="keepOffice">已核实，沿用上面的收件资料</button>
+        <div class="ai-heading"><h3>物品与戳种</h3><strong>合计 {{total}} 件</strong></div>
+        <div class="ai-item" v-for="(row,i) in draft.items" :key="i">
+          <label>参与人代称<input v-model.trim="row.participant" placeholder="本人或代称" maxlength="128"></label>
+          <label>载体<input v-model.trim="row.name" maxlength="32"></label>
+          <label>戳名<input v-model.trim="row.stamp_name" maxlength="160"></label>
+          <label>数量<input v-model.number="row.quantity" type="number" min="1" max="1000" inputmode="numeric"></label>
+          <button type="button" class="text-button" :aria-label="'删除第 '+(i+1)+' 行'" @click="draft.items.splice(i,1)">删除</button>
+        </div>
+        <div class="ai-actions">
+          <button type="button" @click="add" :disabled="draft.items.length>=50">添加明细</button>
+          <button type="button" v-if="draft.items.some(item=>!item.participant)" @click="retain">未填参与人的归本人</button>
+        </div>
+        <div class="pm-fields">
+          <label>留言总件数（未说明可留空）<input id="aiTotal" v-model.number="draft.total_quantity" type="number" inputmode="numeric" min="1" max="1000"></label>
+          <label>逐件编码的邮戳类型<input v-model.trim="stampType" maxlength="32" @input="manualType=true"></label>
+          <label v-for="stamp in multiStamps" :key="stamp">{{stamp}} · 内部戳号<input v-model.trim="numbers['@'+stamp]" maxlength="32"></label>
+          <label class="pm-wide">寄回要求<textarea v-model="draft.return_request" maxlength="1000" rows="2"></textarea></label>
+        </div>
+        <small>按套寄建单，多戳时按顺序分配可修改的内部戳号。寄回要求写入备注，不会自动合并旧单。</small>
+        <div v-if="aliases.length" class="ai-heading"><h3>参与人分配</h3><small>以下资料不发送给模型</small></div>
+        <div v-for="alias in aliases" :key="alias" class="ai-person">
+          <strong>{{alias}} · {{countFor(alias)}} 件</strong>
+          <div class="pm-fields">
+            <label>显示姓名<input v-model.trim="contacts['@'+alias].display_name" maxlength="128"></label>
+            <label>邮箱<input v-model.trim="contacts['@'+alias].email" type="email" maxlength="254"></label>
+            <label class="pm-wide">回信地址<input v-model.trim="contacts['@'+alias].return_address" maxlength="2000"></label>
+          </div>
+        </div>
+        <div class="ai-review" v-if="issues.length || warnings.length" aria-live="polite">
+          <strong>待核对</strong>
+          <ul><li class="field-error" v-for="line in issues">{{line}}</li><li v-for="line in warnings">{{line}}</li></ul>
+        </div>
+        <div class="ai-actions">
+          <button type="button" @click="apply" id="aiApply">填入戳名和备注</button>
+          <small>{{applied?'已填入，可在下方继续修改。':'请填入后核对下方收件资料。'}}</small>
+        </div>
+      </template>
+    </fieldset>
+  </div>
+</section>
+<form id="letterForm" novalidate><fieldset id="editorFields"></fieldset></form>
 
 <section id="poolEditor" hidden><h3>逐件明细与参与人</h3><p id="poolStatus" role="status" aria-live="polite"></p><div id="poolBody">
 <p id="poolLockHint"></p>

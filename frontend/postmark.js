@@ -19,6 +19,7 @@
   if(['validation','success'].includes($('editorStatus').dataset.state))editorMessage('');
  }
  const fields = PostmarkRecordFields.mount(kind,markEdited);
+ const assistant=kind==='postmark'?window.PostmarkLetterAi?.mount(fields,markEdited,editorMessage):null;
  window.PostmarkLetterDirty=()=>dirty;window.PostmarkOpenPackage=async token=>{
   if(dirty||window.PostmarkPool?.dirty){editorMessage('请先保存修改，再打开扫描到的总包。');return;}
   try{const row=await api('letters?token='+encodeURIComponent(token));if(row.record_kind!==kind)throw Error('此总包不属于当前记录类型。');if(dirty||window.PostmarkPool?.dirty)throw Error('请先保存修改，再打开总包。');window.PostmarkPool?.queuePackage(token);open(row);}catch(error){editorMessage(error.message);}
@@ -44,6 +45,7 @@
  }
  function open(row){
   current=row||null;fields.reset(current);dirty=false;
+  assistant?.reset(!row);
   $('editorTitle').textContent=row?row.letter_no:'新增'+(kind==='postcard'?'明信片':'求戳信');$('editorStatus').textContent='';$('deleteLetter').hidden=!row;$('printLetter').hidden=!row;$('savedDetails').hidden=!row;clearImages();
   if(row){
    $('printLetter').href='shipments?card='+row.id;$('recordQr').replaceChildren(QslQr.create(QslQr.url(row)).svg);
@@ -60,6 +62,7 @@
  }
  function dismiss(){
   dirty=false;fields.reset(null);clearImages();window.PostmarkPool?.close();
+  assistant?.reset(false);
   window.visualViewport?.removeEventListener('resize',fitViewport);
   window.visualViewport?.removeEventListener('scroll',fitViewport);
   dialog.close();
@@ -81,9 +84,15 @@
   }
   const data=Object.fromEntries(new FormData(form));data.record_kind=kind;
   form.querySelectorAll('[data-date]').forEach(el=>{data[el.name]=el.value?PostmarkDateTime.parse(el.value,true)?.date:null;});if(current)data.revision=current.revision;
-  busy=true;$('editorFields').disabled=true;$('saveLetter').disabled=true;editorMessage('正在保存…','pending');
-  try{const saved=await api('letters'+(current?'?id='+current.id:''),{method:current?'PUT':'POST',body:JSON.stringify(data)});dirty=false;open(saved);editorMessage('已保存','success');await load();}
-  catch(error){editorMessage(error.message);}finally{busy=false;$('editorFields').disabled=false;$('saveLetter').disabled=false;}
+  if(assistant)assistant.saving=true;
+  busy=true;$('editorFields').disabled=true;$('saveLetter').disabled=true;
+  try{
+   if(!current && assistant && !await assistant.prepare(data))return;
+   editorMessage('正在保存…','pending');
+   const saved=await api('letters'+(current?'?id='+current.id:''),{method:current?'PUT':'POST',body:JSON.stringify(data)});
+   dirty=false;open(saved);editorMessage('已保存','success');await load();
+  }
+  catch(error){editorMessage(error.message);}finally{busy=false;if(assistant)assistant.saving=false;$('editorFields').disabled=false;$('saveLetter').disabled=false;}
  };
  $('deleteLetter').onclick=async()=>{
   if(busy||window.PostmarkPool?.busy||!current||!confirm('删除此记录及关联图片？此操作不可撤销。'))return;busy=true;

@@ -5,7 +5,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>设置</title><link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/password-policy.js?v=20261113"></script>
-  <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/account-verification.js" defer></script><script src="/assets/account-audit.js" defer></script><script src="/assets/tracking-settings.js" defer></script><script src="/assets/account.js" defer></script>
+  <script src="/assets/config.example.js"></script><script src="/assets/config.js"></script><script src="/assets/browser-session.js"></script><script src="/assets/site.js?v=20261113-reply" defer></script><script src="/assets/account-verification.js" defer></script><script src="/assets/account-audit.js" defer></script><script src="/assets/tracking-settings.js" defer></script>
+  <script src="/assets/letter-ai-settings.js" defer></script><script src="/assets/account.js" defer></script>
   <script src="/assets/i18n-catalog.js"></script><script src="/assets/i18n.js"></script>
 <link rel="stylesheet" href="/assets/modern.css"><link rel="stylesheet" href="/assets/workspace.css" media="screen"></head>
 <body>
@@ -15,7 +16,8 @@
     <nav class="settings-submenu" aria-label="设置">
       <a v-for="item in pages" :key="item.key" :href="'account?section='+item.key" :aria-current="section===item.key?'page':null">{{t(item.label)}}</a>
     </nav>
-    <p class="inline-feedback" role="status" v-if="requestedPage==='tracking' && !appearanceReady && appearanceStatus">{{appearanceStatus}}</p>
+    <p class="inline-feedback" role="status" v-if="['tracking','ai'].includes(requestedPage) && !appearanceReady && appearanceStatus">{{appearanceStatus}}
+      <button type="button" class="text-button" @click="loadAppearance">{{t('重新读取')}}</button></p>
 
     <section v-if="section==='profile'" class="settings-surface"><h2>账号与回邮地址</h2>
     <dl class="account-profile"><dt>账号</dt><dd id="accountUsername" v-text="username || '—'"></dd><dt>管理员邮箱</dt><dd id="accountEmail" v-text="email || t('未设置')"></dd></dl>
@@ -30,6 +32,7 @@
     <p id="credentialAvailability" v-text="loaded && !editable ? t('当前为 Token 或本地开发模式，尚未安装可修改的管理员账号。') : ''" role="status"></p>
     </section>
     <tracking-settings v-if="section==='tracking' && siteUrl!==null"></tracking-settings>
+    <letter-ai-settings v-if="section==='ai' && siteUrl!==null"></letter-ai-settings>
     <section v-if="section==='website' && siteUrl!==null" class="account-settings-section"><h2>网站地址</h2>
       <form class="form" @submit.prevent="saveSiteUrl"><label>网站 URL<input v-model="siteUrl" type="url" required maxlength="255" aria-describedby="siteUrlHint"></label>
       <small id="siteUrlHint">邮箱验证和密码找回邮件中的链接使用此地址。</small><div class="form-actions"><button class="primary-button" :disabled="appearanceBusy">保存网站地址</button></div></form>

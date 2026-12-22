@@ -53,6 +53,14 @@ function pool_sync_shares(PDO $pdo,int $id): void {
 }
 function pool_save(PDO $pdo,int $id,array $input): array {
     $pdo->beginTransaction();try{
+        pool_write($pdo,$id,$input);
+        $pdo->commit();return pool_read($pdo,$id);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
+
+// 建单时信件和逐件分配共用同一事务，任一步失败都不留下半张单。
+function pool_write(PDO $pdo,int $id,array $input): void {
+        if(!$pdo->inTransaction())throw new LogicException('明细写入需要事务。');
         $letter=pool_letter($pdo,$id,true);$old=pool_read($pdo,$id);
         if(($input['revision']??null)!==$letter['revision'])throw new PostmarkConflict('资料已更新，请重新读取后再保存。');
         $plan=$input['plan']??[];if(!is_array($plan))throw new InvalidArgumentException('编码与公开设置格式无效。');
@@ -66,8 +74,7 @@ function pool_save(PDO $pdo,int $id,array $input): array {
         if(!$old['locked']){pool_save_contents($pdo,$id,$input,$old,$codeDate,$type);unit_compact($pdo,$id);}
         elseif(array_key_exists('items',$input)||array_key_exists('members',$input))throw new PostmarkConflict('已寄出或开始核收，种类、数量和归属不能修改。');
         $pdo->prepare('INSERT INTO postmark_pool_plans(letter_id,expected_send_date,code_date,stamp_type,contact_enabled,contact_wechat,contact_phone,contact_address) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE expected_send_date=VALUES(expected_send_date),code_date=VALUES(code_date),stamp_type=VALUES(stamp_type),contact_enabled=VALUES(contact_enabled),contact_wechat=VALUES(contact_wechat),contact_phone=VALUES(contact_phone),contact_address=VALUES(contact_address)')->execute([$id,$date,$codeDate,$type,(int)($plan['contact_enabled']??false),$wechat,$phone,$contact]);
-        $pdo->prepare('UPDATE postmark_letters SET revision=revision+1 WHERE id=?')->execute([$id]);pool_sync_shares($pdo,$id);$pdo->commit();return pool_read($pdo,$id);
-    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        $pdo->prepare('UPDATE postmark_letters SET revision=revision+1 WHERE id=?')->execute([$id]);pool_sync_shares($pdo,$id);
 }
 function pool_save_contents(PDO $pdo,int $id,array $input,array $old,string $codeDate,string $type): void {
     $items=$input['items']??[];$members=$input['members']??[];

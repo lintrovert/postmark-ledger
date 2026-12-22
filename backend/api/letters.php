@@ -25,7 +25,13 @@ try{
         json_response(['data'=>$rows]);
     }
     if(!in_array($method,['POST','PUT','DELETE'],true))json_response(['error'=>'不支持的请求方法。'],405);
-    $input=read_json();$pdo->beginTransaction();
+    $input=read_json();
+    if(array_key_exists('ai_draft',$input)){
+        if($method!=='POST')throw new InvalidArgumentException('助手草稿仅用于新增求戳信。');
+        require_once __DIR__.'/../lib/letter-ai-storage.php';
+        json_response(['data'=>letter_ai_create($pdo,$input)],201);
+    }
+    $pdo->beginTransaction();
     if($method!=='POST'){$old=postmark_get($pdo,(int)$id,true);if(($input['revision']??null)!==$old['revision'])throw new PostmarkConflict('记录已在其他页面修改，请刷新后重试。');}
     if($method==='DELETE'){
         $s=$pdo->prepare('SELECT COUNT(*) FROM postmark_dispatch_entries e JOIN postmark_units m ON m.id=e.unit_id WHERE m.letter_id=?');$s->execute([$id]);if($s->fetchColumn())throw new PostmarkConflict('此信件已有寄回批次，请先取消未寄出的批次；已寄出记录不能删除。');
@@ -43,8 +49,7 @@ try{
         if($details['units']&&count(array_filter($details['units'],fn($u)=>$u['received_date']))&&$data['sent_date']!==$old['sent_date'])throw new PostmarkConflict('已经核收实物，原寄出日期不可更改。');
     }
     if($method==='POST'){
-        $no=($data['record_kind']==='postcard'?'PC-':'PM-').date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));$data=['letter_no'=>$no]+$data+['visitor_message'=>'','public_token'=>bin2hex(random_bytes(16))];
-        $pdo->prepare('INSERT INTO postmark_letters('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));$id=(int)$pdo->lastInsertId();
+        $id=postmark_insert($pdo,$data);
     }else{
         if ($data['record_kind']==='postmark' && ($old['outbound_carrier']!==$data['outbound_carrier'] || $old['tracking_number']!==$data['tracking_number'] || !$data['sent_date'])) {
             $pdo->prepare('DELETE FROM postmark_tracking_cache WHERE letter_id=?')->execute([$id]);
@@ -53,13 +58,7 @@ try{
         $pdo->prepare('UPDATE postmark_letters SET '.implode(',',array_map(fn($k)=>$k.'=?',array_keys($data))).',revision=revision+1 WHERE id=?')->execute([...array_values($data),$id]);
     }
     if ($data['record_kind']==='postmark') {
-        $scope=$input['destination_scope']??($old['destination_scope']??($method==='PUT'?'existing':'domestic'));
-        if (!in_array($scope,['domestic','international','existing'],true)) throw new InvalidArgumentException('寄递范围无效。');
-        if ($scope!=='existing') {
-            $country=$scope==='international'?($input['destination_country']??$old['destination_country']??''):'中国大陆';
-            if (!is_string($country)||mb_strlen($country)>100) throw new InvalidArgumentException('国家或地区过长。');
-            $pdo->prepare('INSERT INTO postmark_destinations(letter_id,scope,country) VALUES(?,?,?) ON DUPLICATE KEY UPDATE scope=VALUES(scope),country=VALUES(country)')->execute([$id,$scope,trim($country)]);
-        }
+        postmark_save_destination($pdo,(int)$id,$input,$old??null);
     }
     if($data['record_kind']==='postmark')pool_sync_shares($pdo,(int)$id);
     $pdo->commit();json_response(['data'=>postmark_get($pdo,$id)],$method==='POST'?201:200);

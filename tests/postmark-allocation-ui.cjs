@@ -9,7 +9,7 @@ async function exercise(browser,width) {
   const errors=[],writes=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',dialog=>dialog.accept());
-  const letter={id:1,record_kind:'postmark',letter_no:'PM-1',revision:1,requested_postmark:'测试戳',
+  const letter={id:1,record_kind:'postmark',letter_no:'PM-1',status:'pending',revision:1,requested_postmark:'测试戳',
     institution_name:'测试邮局',created_at:'2025-01-01',public_token:'a'.repeat(32)};
   const pool={letter,items:[],members:[],units:[],notices:[],messages:[],plan:{code_date:'2025-01-01'},
     locked:false,notice_locked:false,waiting_count:0,managed_count:0,direct_count:0,missing_count:0};
@@ -34,6 +34,7 @@ async function exercise(browser,width) {
   });
   await page.goto(base+'/letters');
   await page.locator('#records button').click();
+  assert.equal(await page.locator('#letterAi .ai-toggle').count(),0);
   await page.waitForFunction(()=>document.querySelector('#poolBody:not([hidden]):not([inert])'));
   const jump=section=>page.locator('#poolShortcuts [data-section="'+section+'"]').click();
   if(width===320){

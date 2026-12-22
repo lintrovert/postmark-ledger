@@ -48,6 +48,22 @@ function postmark_input(array $input, ?array $previous = null): array {
     if($out['sent_date']&&$out['address']==='')throw new InvalidArgumentException('寄出前请填写收件地址。');
     return $out;
 }
+function postmark_insert(PDO $pdo,array $data,?string $no=null): int {
+    $no??=($data['record_kind']==='postcard'?'PC-':'PM-').date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));
+    $data=['letter_no'=>$no]+$data+['visitor_message'=>'','public_token'=>bin2hex(random_bytes(16))];
+    $pdo->prepare('INSERT INTO postmark_letters('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));
+    return (int)$pdo->lastInsertId();
+}
+
+function postmark_save_destination(PDO $pdo,int $id,array $input,?array $old): void {
+    $scope=$input['destination_scope']??($old['destination_scope']??($old?'existing':'domestic'));
+    if (!in_array($scope,['domestic','international','existing'],true)) throw new InvalidArgumentException('寄递范围无效。');
+    if ($scope==='existing') return;
+    $country=$scope==='international'?($input['destination_country']??$old['destination_country']??''):'中国大陆';
+    if (!is_string($country)||mb_strlen($country)>100) throw new InvalidArgumentException('国家或地区过长。');
+    $pdo->prepare('INSERT INTO postmark_destinations(letter_id,scope,country) VALUES(?,?,?) ON DUPLICATE KEY UPDATE scope=VALUES(scope),country=VALUES(country)')->execute([$id,$scope,trim($country)]);
+}
+
 function postmark_shape(array $row): array {
     $row['id']=(int)$row['id'];$row['revision']=(int)$row['revision'];
     $row['status']=$row['returned_date']?'returned':($row['delivered_date']?'delivered':($row['sent_date']?'sent':'pending'));

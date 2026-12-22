@@ -623,4 +623,41 @@ body .platform-audit.settings-surface { border:1px solid var(--line); }
 #accountApp .tracking-toggle { display:flex; flex-direction:row; align-items:center; gap:.65rem; }
 #accountApp .form-actions { flex-wrap:wrap; align-items:center; gap:.75rem; }
 #accountApp .form-actions .inline-feedback { margin:0; }
+#aiSettings .ai-settings-head, #aiSettings .ai-key-heading {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+}
+#aiSettings .ai-settings-head { margin-bottom:18px; }
+#aiSettings h2 { margin:0; }
+#aiSettings .ai-settings-switch { display:flex; gap:10px; align-items:center; cursor:pointer; font-size:14px; }
+#aiSettings .ai-settings-switch input {
+  appearance:none; margin:0; width:40px; height:24px; padding:3px; border:0; border-radius:20px;
+  background:var(--muted); cursor:pointer;
+}
+#aiSettings .ai-settings-switch input::before {
+  content:''; display:block; width:18px; height:18px; border-radius:50%; background:#fff;
+}
+#aiSettings .ai-settings-switch input:checked { background:#00843d; }
+#aiSettings .ai-settings-switch input:checked::before { transform:translateX(16px); }
+#aiSettings .ai-settings-switch input:focus-visible { outline:2px solid var(--brand); outline-offset:3px; }
+#aiSettings .ai-provider {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:4px 12px; padding:14px 16px; border-radius:10px; background:var(--surface-soft);
+}
+#aiSettings .ai-provider strong { font-size:15px; }
+#aiSettings .ai-provider small { grid-column:1; }
+#aiSettings .ai-provider a { grid-row:1/3; grid-column:2; color:var(--brand-strong); font-size:14px; }
+#aiSettings small { font-size:13px; line-height:1.55; color:var(--muted); overflow-wrap:anywhere; }
+#aiSettings .mail-fields { grid-template-columns:minmax(0,1fr); }
+#aiSettings .ai-key-heading, #aiSettings #aiKey { margin-bottom:-8px; }
+#aiSettings .ai-remove-key { border:0; padding:4px 0; background:transparent; color:var(--danger); font-size:13px; cursor:pointer; }
+#aiSettings .form-actions { border-top:1px solid var(--line); padding-top:16px; }
+#aiSettings #aiSettingsStatus { min-height:0; color:var(--success); }
+#aiSettings #aiSettingsStatus:empty { margin:0; }
+#aiSettings #aiSettingsStatus[data-error=true] { color:var(--danger); }
+@media (max-width:550px) {
+  #aiSettings .ai-provider { grid-template-columns:minmax(0,1fr); }
+  #aiSettings .ai-provider a { grid-area:auto; justify-self:start; }
+  #aiSettings .form-actions button { flex:1 1 auto; }
+  #aiSettings .form-actions small { flex-basis:100%; }
+}
 .demo-view :is(#newLetter,#saveLetter,#deleteLetter,#imageForm,#recordImages button) { display:none; }
