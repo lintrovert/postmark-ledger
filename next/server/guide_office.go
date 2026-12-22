@@ -16,7 +16,7 @@ import (
 	"unicode"
 )
 
-var officeSuffix = regexp.MustCompile(`(?:主题邮局|邮政营业所|邮政营业厅|邮政代办所|邮政支局|邮政所|邮政局|邮局|营业所|营业厅|支局|邮所)$`)
+var officeSuffix = regexp.MustCompile(`(?:主题邮局|邮政营业所|邮政营业厅|邮政代办所|邮政支局|邮电支局|邮政所|邮电所|邮政局|邮电局|邮局|营业所|营业厅|支局|邮所)$`)
 var nameParen = regexp.MustCompile(`^([^（）()]+)[（(]([^（）()]+)[）)]$`)
 var officeText = regexp.MustCompile(`^[\p{Han}A-Za-z0-9·\-（）() ]{2,82}$`)
 
@@ -107,10 +107,12 @@ func officeForms(name, region string) []string {
 }
 func officeKind(s string) string {
 	switch s {
-	case "支局", "邮政支局":
+	case "支局", "邮政支局", "邮电支局":
 		return "支"
-	case "邮所", "邮政所":
+	case "邮所", "邮政所", "邮电所":
 		return "所"
+	case "邮政局", "邮电局":
+		return "局"
 	case "营业所", "邮政营业所":
 		return "营业所"
 	case "营业厅", "邮政营业厅":

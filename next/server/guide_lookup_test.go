@@ -41,7 +41,7 @@ func guideTestArea(t *testing.T) *RequestContext {
 }
 func TestOfficeNameBoundary(t *testing.T) {
 	c := guideTestArea(t)
-	for _, name := range []string{"青石路支局", "中国邮政（青石路邮政支局）", "中国邮政集团有限公司鹤州市青石路支局", "鹤州青石路邮局", "青石路邮局（青石路邮政支局）", "青石路邮政支局"} {
+	for _, name := range []string{"青石路支局", "青石路邮电支局", "中国邮政（青石路邮政支局）", "中国邮政集团有限公司鹤州市青石路支局", "鹤州青石路邮局", "青石路邮局（青石路邮政支局）", "青石路邮政支局"} {
 		row, ok := stampCatalogMatch(c, "鹤州", name)
 		if !ok || row.Name != "青石路邮政支局" {
 			t.Errorf("合法简称未匹配 %q", name)
@@ -130,5 +130,26 @@ func TestGuideMixedLocationAndIndirectSource(t *testing.T) {
 	b, _ := json.Marshal(r)
 	if len(r.Candidates) > 0 || len(r.Leads) != 1 || strings.Contains(string(b), "private=") || r.Leads[0].Source.URL != "" {
 		t.Fatal("聚合链接不应提供可用地址或保留原始链接")
+	}
+}
+func TestGuideRegionAndOfficialReport(t *testing.T) {
+	c := guideTestArea(t)
+	d := &agentDraft{Region: "鹤州"}
+	inferFromDirectory(c, d, "在鹤州青河县，青石路邮局的普通日戳去哪里盖？")
+	if d.Keyword != "青河县 青石路邮局" {
+		t.Fatalf("原文地名拆分失败 %s", d.Keyword)
+	}
+	p := guideNewPlan("鹤州", "星光", "文化日戳")
+	source := guideSource{1, "全省邮政服务动态", "https://www.chinapost.com.cn/cn/report/2401/1234-1.htm"}
+	ref := guideClaim{1, "青石路支局", "青石路支局启用星光文化日戳"}
+	if guideClaimScore(*p, source, ref) == 0 {
+		t.Fatal("报道总标题丢失有效机构线索")
+	}
+	ref.Evidence = "有其他文化日戳"
+	if guideClaimScore(*p, source, ref) != 0 {
+		t.Fatal("机构报道缺少指定戳和网点的关联")
+	}
+	if sourceRank(guideSource{2, "外地文化日戳趣事", source.URL}, *p) != 0 {
+		t.Fatal("无关网页污染查戳结果")
 	}
 }
