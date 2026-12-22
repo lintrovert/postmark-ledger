@@ -1,0 +1,15 @@
+# 私有迁移资料和本地构建产物
+*.cnf
+*.ini
+*.env
+*.json
+*.sql
+*.sqlite*
+*.db
+*.bak
+*.zip
+*.gz
+*.exe
+migrate
+postmark-migrate
+backup*/
