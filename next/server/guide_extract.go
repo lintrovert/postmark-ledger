@@ -246,9 +246,13 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 		weight int
 	}
 	var queue []scored
+	var incomplete []guideLead
 	for _, ref := range refs {
 		src, ok := srcs[ref.Index]
 		if !ok {
+			if m, valid := indirectRef(data, ref.Index, r.guidePlan, ref); valid {
+				incomplete = append(incomplete, guideLead{ref.Name, m, "来源不能直接核验，暂不填地址"})
+			}
 			continue
 		}
 		if rank := guideClaimScore(r.guidePlan, src, ref); rank > 0 {
@@ -259,6 +263,9 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	var names []string
 	for _, v := range queue {
 		names = append(names, v.ref.Name)
+	}
+	for _, l := range incomplete {
+		names = append(names, l.Name)
 	}
 	offices := catalogResolve(c, r.Region, names)
 	seen := map[string]int{}
@@ -299,6 +306,22 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	for _, s := range items {
 		if sourceRank(s, r.guidePlan) > 0 && categoryConsistent(s.Title, r.StampKind) && len(r.Sources) < 12 {
 			add(s)
+		}
+	}
+	for _, l := range incomplete {
+		if known[l.Name] || len(r.Leads) >= 4 || len(offices[l.Name]) != 1 {
+			continue
+		}
+		office := offices[l.Name][0]
+		same := false
+		for _, hit := range r.Candidates {
+			if hit.Name == office.Name && hit.Address == office.Address {
+				same = true
+			}
+		}
+		if !same {
+			r.Leads = append(r.Leads, l)
+			known[l.Name] = true
 		}
 	}
 	sortedSources(r.Sources, r.guidePlan)
