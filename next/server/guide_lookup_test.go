@@ -153,3 +153,16 @@ func TestGuideRegionAndOfficialReport(t *testing.T) {
 		t.Fatal("无关网页污染查戳结果")
 	}
 }
+func TestCatalogAddressRepeatedRegions(t *testing.T) {
+	const region = "示范省鹤州市青河县"
+	for _, input := range []string{region + "星桥路33号", region + region + "星桥路33号", region + "示范鹤州市青河县星桥路33号", region + "鹤州市青河县星桥路33号"} {
+		if got := catalogAddress(region, input); got != region+"星桥路33号" {
+			t.Errorf("未正确识别重复区划 %q", got)
+		}
+	}
+	for _, address := range []string{region + "青河县路2号", region + "鹤州市青河县街道1号", region + "鹤州市云溪县星桥路1号", region + "长安路1号", region + region, "小镇西街"} {
+		if got := catalogAddress(region, address); got != address {
+			t.Errorf("原地址被错误修改 %q", got)
+		}
+	}
+}
