@@ -13,6 +13,7 @@ func init() {
 		s.Handle("POST /api/agent/letter", agentPrintLetter, "cards", "manage_records", "print_labels")
 		s.Handle("POST /api/agent/map", agentMap, "cards", "manage_records")
 		s.Handle("POST /api/agent/guide", agentGuide, "cards", "manage_records")
+		s.Handle("POST /api/agent/office-stamps", officeStampsHandler, "cards", "manage_records")
 		s.Handle("GET /api/offices", agentOffices, "cards")
 		s.Handle("GET /api/agent/settings", agentSettings, "cards", "manage_records")
 		s.Handle("POST /api/agent/settings", agentSettings, "cards", "manage_records")
@@ -47,21 +48,22 @@ type agentLetter struct {
 }
 
 type agentResponse struct {
-	Leads        []guideLead   `json:"leads,omitempty"`
-	SearchStatus string        `json:"search_status,omitempty"`
-	Intent       string        `json:"intent"`
-	Reply        string        `json:"reply"`
-	Draft        *agentDraft   `json:"draft,omitempty"`
-	Warnings     []string      `json:"warnings"`
-	Changes      []string      `json:"changes"`
-	Candidates   []stampOffice `json:"candidates"`
-	Letters      []agentLetter `json:"letters"`
-	Total        int           `json:"total"`
-	Action       *agentAction  `json:"action,omitempty"`
-	Guide        *guidePlan    `json:"guide,omitempty"`
-	Sources      []guideSource `json:"sources"`
-	Mock         bool          `json:"mock"`
-	Mode         string        `json:"mode"`
+	OfficeStamps *officeStampResult `json:"office_stamps,omitempty"`
+	Leads        []guideLead        `json:"leads,omitempty"`
+	SearchStatus string             `json:"search_status,omitempty"`
+	Intent       string             `json:"intent"`
+	Reply        string             `json:"reply"`
+	Draft        *agentDraft        `json:"draft,omitempty"`
+	Warnings     []string           `json:"warnings"`
+	Changes      []string           `json:"changes"`
+	Candidates   []stampOffice      `json:"candidates"`
+	Letters      []agentLetter      `json:"letters"`
+	Total        int                `json:"total"`
+	Action       *agentAction       `json:"action,omitempty"`
+	Guide        *guidePlan         `json:"guide,omitempty"`
+	Sources      []guideSource      `json:"sources"`
+	Mock         bool               `json:"mock"`
+	Mode         string             `json:"mode"`
 }
 
 func agentNewResponse() agentResponse {
@@ -151,6 +153,17 @@ func agentHandle(c *RequestContext) error {
 		in.LetterNo = number
 	}
 	out.Intent = agentLocalIntent(in.Message, in.Previous, in.LetterNo)
+	if query, ok := officeQuestion(in); ok {
+		result, err := lookupOfficeStamps(c, query)
+		if err != nil {
+			return err
+		}
+		out.Intent, out.OfficeStamps, out.Reply = "office_stamps", &result, result.summary()
+		if err = saveTurn(c, in, out); err != nil {
+			out.Warnings = append(out.Warnings, "对话未保存。")
+		}
+		return c.JSON(http.StatusOK, out)
+	}
 	if lookup := continueLookup(in); lookup != nil {
 		out.Intent = "create"
 		out.Draft = lookup

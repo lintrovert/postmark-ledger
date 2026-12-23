@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import {computed,ref,watch,onBeforeUnmount} from 'vue'
+import {NButton} from 'naive-ui'
+import {ArrowUpRight,ChevronRight,MapPin,RefreshCw} from '@lucide/vue'
+import {api,preview,create,can,drawer,type Office,type Draft,type StampAtOffice,type OfficeInventory,type OfficeQuery} from './core'
+import {fromAtlas} from './stampKinds'
+
+const props=defineProps<{initial?:OfficeInventory;query?:OfficeQuery;compact?:boolean}>()
+const previous=ref<OfficeInventory>(),result=ref<OfficeInventory>(),busy=ref(false),error=ref(''),more=ref(false)
+const office=computed(()=>result.value?.office)
+const stamps=computed(()=>result.value?.stamps||[])
+const visible=computed(()=>more.value?stamps.value:stamps.value.slice(0,4))
+const drafts=new Map<string,Draft>()
+const xhs=computed(()=>office.value?'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent([office.value.region,office.value.institution_name,'邮戳'].filter(Boolean).join(' ')):'')
+let sequence=0
+const status=computed(()=>({web:'已检索网页',cached:'近期检索',earlier:'沿用上次结果',failed:'联网查询未完成',limited:'联网查询已达上限',local:'本站资料'}[result.value?.search_status||'local']))
+async function load(q:OfficeQuery){
+ const current=++sequence
+ error.value='';busy.value=true;more.value=false
+ try{
+  if(preview){error.value='请在本机演示服务或正式站点使用完整名录。';return}
+  const response=await api<OfficeInventory>('agent/office-stamps',q)
+  if(current===sequence)result.value=response
+ }catch(e){if(current===sequence)error.value=(e as Error).message}
+ finally{if(current===sequence)busy.value=false}
+}
+watch(()=>[props.query,props.initial] as const,()=>{
+ sequence++;busy.value=false;more.value=false;error.value='';previous.value=undefined;result.value=props.initial
+ if(!props.initial&&props.query)void load(props.query)
+},{immediate:true})
+onBeforeUnmount(()=>{sequence++})
+function choose(row:Office){
+ if(!result.value||!row.id)return
+ previous.value=result.value
+ void load({...result.value.query,office_id:String(row.id),refresh:false})
+}
+function requestMark(item:StampAtOffice){
+ const dest=office.value
+ if(!dest||busy.value||item.expired||drawer.value||!can('manage_records'))return
+ const key=JSON.stringify([dest.id,item.stamp_kind,item.stamp_name,item.stamp_no])
+ let draft=drafts.get(key)
+ if(!draft){
+  const stamp=fromAtlas(item.stamp_name,item.stamp_kind)
+  draft={region:dest.region||'',keyword:item.stamp_name.slice(0,64),nearby:false,total_quantity:null,return_request:'',warnings:[],
+    items:[{name:'明信片',quantity:1,participant:'本人',stamp_name:item.stamp_no?stamp+'（戳号 '+item.stamp_no+'）':stamp}]}
+  drafts.set(key,draft)
+ }
+ create(draft,[dest],false,dest)
+}
+</script>
+<template>
+<section :class="['office-stamps',{compact}]" aria-label="网点邮戳" :aria-busy="busy">
+ <button v-if="previous&&!busy" class="linky expand" type="button" @click="result=previous;previous=undefined;error=''">重新选择网点</button>
+ <p v-if="busy" role="status">正在核对网点和可盖的邮戳…</p>
+ <p v-else-if="error" class="danger" role="alert">{{error}}</p>
+ <template v-else-if="result">
+  <template v-if="!office">
+   <b>{{result.choices?.length?'请先选定邮局':'没有找到匹配的网点'}}</b>
+   <small>{{result.note||(result.choices?.length?'请按所在区县和地址区分。':'请补充城市或网点全名。')}}</small>
+   <button v-for="o in result.choices" :key="o.id" class="office-pick" @click="choose(o)">
+    <MapPin/><span><strong>{{o.institution_name}}</strong><small>{{o.address}}　{{o.postal_code}}</small></span><ChevronRight/>
+   </button>
+  </template>
+  <template v-else>
+   <div class="row stamp-top"><b>{{compact?'本局邮戳':office.institution_name}}</b>
+    <small>{{stamps.length}} 款 · {{status}}</small><span class="spacer"/>
+    <button v-if="result.search_status!=='local'" type="button" title="重新联网查询" aria-label="重新联网查询" @click="load({...result.query,refresh:true})"><RefreshCw/></button>
+   </div>
+   <small v-if="!compact||!query?.office_id">{{office.address}}　{{office.postal_code}}</small>
+   <p v-if="!stamps.length" class="inventory-empty">暂未找到能对上这家邮局的戳种记录。</p>
+   <details v-if="!stamps.length&&result.related?.length" class="related">
+    <summary>相关报道 · 尚未确认由本局盖戳</summary>
+    <a v-for="s in result.related" :key="s.url" :href="s.url" rel="noopener noreferrer" target="_blank">{{s.title}}<ArrowUpRight/></a>
+   </details>
+   <small v-if="!stamps.length&&!office.edited&&!result.query.local_only"><a :href="xhs" target="_blank" rel="noopener noreferrer">在小红书查看相关笔记 <ArrowUpRight/></a></small>
+   <div v-for="s in visible" :key="s.stamp_kind+s.stamp_name+s.stamp_no" class="office-mark">
+    <div>
+     <div class="mark-title"><strong>{{s.stamp_name}}</strong>
+      <span v-if="s.stamp_kind!==s.stamp_name" class="kind">{{s.stamp_kind}}</span>
+      <span v-if="s.stamp_no" class="mark-number">戳号 {{s.stamp_no}}</span>
+     </div>
+     <small>
+      <a v-if="s.link?.url?.startsWith('https://')" :href="s.link.url" target="_blank" rel="noopener noreferrer" :title="s.link.title">{{s.source}} <ArrowUpRight/></a>
+      <template v-else>{{s.source}}</template>
+      <template v-if="s.stamp_name===s.stamp_kind&&s.stamp_kind!=='普通日戳'"> · 图案未注明</template>
+      <template v-if="s.valid_until"> · {{s.expired?'已过公告期':'有效至'}} {{s.valid_until}}</template>
+     </small>
+    </div>
+    <n-button v-if="!s.expired&&can('manage_records')" size="small" type="primary" secondary @click="requestMark(s)">一键求戳</n-button>
+   </div>
+   <button v-if="stamps.length>4" class="linky expand" @click="more=!more">{{more?'收起':'查看全部 '+stamps.length+' 款'}}</button>
+   <small v-if="result.note">{{result.note}}</small>
+   <small v-else-if="stamps.length">记录仅供参考。请在寄出前确认戳种和函寄服务。</small>
+  </template>
+ </template>
+</section>
+</template>
+<style scoped>
+.office-stamps{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:16px 20px;margin:10px 0;overflow-wrap:anywhere;min-width:0}
+.agent .office-stamps,.office-stamps.compact{background:var(--soft);padding:13px 16px}
+.stamp-top,.mark-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.stamp-top button{display:flex;color:var(--muted)}
+.office-mark,.office-pick{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0 4px;text-align:left;line-height:1.5}
+.office-mark>div,.office-pick span{display:grid;gap:4px;min-width:0;flex:1}
+.office-pick:hover{color:var(--blue)}
+.office-mark small,.office-stamps small,.inventory-empty{font-size:12.5px}
+.office-mark a{display:inline-flex;align-items:center;gap:3px}
+.office-mark :deep(.lucide){width:13px;height:13px}
+.kind,.mark-number{font-size:12px;color:var(--muted)}
+.kind{padding:2px 7px;border-radius:5px;background:var(--hover);font-weight:500;color:var(--sub)}
+.related{font-size:13px;line-height:1.6}.related summary{color:var(--muted);cursor:pointer}.related a{display:flex;margin-top:6px}
+.expand{justify-self:start}
+@media(max-width:550px){.office-stamps,.agent .office-stamps,.office-stamps.compact{padding:13px}.office-mark{gap:8px}.stamp-top{gap:5px}}
+</style>

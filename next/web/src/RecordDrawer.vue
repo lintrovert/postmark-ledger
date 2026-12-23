@@ -62,7 +62,12 @@ watch(drawer,async value=>{
  card.value=page.value==='postcards'||selected.value?.record_kind==='postcard'
  if(draft.value)id=draftID(draft.value)
  data.value=selected.value
- if(mode.value==='create'){if(chosenDraftOffice.value)choose(chosenDraftOffice.value);loading.value=false;officeQuery.value=draft.value?.keyword||'';if(card.value)recipient.value='';return}
+ if(mode.value==='create'){
+   international.value=false;country.value='';recipient.value=card.value?'':'工作人员'
+   returnAddress.value='';email.value='';stampDate.value='';points.value=[];officeNotice.value=''
+   if(chosenDraftOffice.value)choose(chosenDraftOffice.value)
+   loading.value=false;officeQuery.value=draft.value?.keyword||'';return
+ }
  const row=selected.value;if(!row)return
  loading.value=true
  try{
@@ -156,10 +161,10 @@ async function submit(){
 <template>
 <n-drawer v-model:show="drawer" width="min(520px, 100vw)" :mask-closable="!busy&&!ask" :close-on-esc="!busy">
  <n-drawer-content :title="title" :closable="!busy" :native-scrollbar="false">
-  <div class="stack detail" @input="clear">
+  <div class="stack detail" @input="clear" @change="clear">
    <p v-if="loading">正在读取…</p>
    <template v-else-if="mode==='create'&&draft">
-    <details v-if="!card" :open="!!draft.keyword&&!dest.address" class="finder">
+    <details v-if="!card&&(!chosenDraftOffice||!dest.address)" :open="!!draft.keyword&&!dest.address" class="finder">
      <summary>查询收件网点</summary>
      <div class="grid2"><label>所在城市<n-input v-model:value="draft.region" @update:value="placeChanged" placeholder="例如，南昌"/></label><label>网点或地标<n-input v-model:value="officeQuery" @update:value="placeChanged" placeholder="名称或邮编" @keydown.enter.prevent="find()"/></label></div>
      <div class="actions"><n-button @click="find()" :disabled="busy">查名录</n-button><n-button @click="find(true)" :disabled="busy||!draft.region">用高德查附近</n-button></div>
@@ -171,7 +176,10 @@ async function submit(){
        <strong>{{o.institution_name}}</strong><small>{{o.address}}</small><small>{{o.source}} {{o.detail}}</small>
      </button>
     </template>
-    <button v-if="chosenDraftOffice&&dest.address" class="linky" @click="chosenDraftOffice=undefined;clear()">重新选择收件网点</button>
+    <div class="row" v-if="chosenDraftOffice&&dest.address">
+     <h3>收件网点</h3><span class="spacer"/>
+     <button class="linky" @click="chosenDraftOffice=undefined;clear()">更换网点</button>
+    </div>
     <div class="grid2 destination"><label>{{card?'收件人':'邮局或机构'}}<n-input v-model:value="dest.institution_name" placeholder="收件名称"/></label><label>邮政编码<n-input v-model:value="dest.postal_code" placeholder="邮编"/></label></div>
     <label>收件地址<n-input v-model:value="dest.address" placeholder="填写详细地址" type="textarea" :rows="2"/></label>
     <n-checkbox v-if="recheck" @update:checked="v=>{if(v)recheck=false;clear()}">已重新核实收件网点和地址</n-checkbox>

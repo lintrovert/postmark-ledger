@@ -15,6 +15,7 @@ import (
 )
 
 type stampOffice struct {
+	LookupID  string `json:"lookup_id,omitempty"`
 	ID        string `json:"id,omitempty"`
 	Revision  int    `json:"revision"`
 	Name      string `json:"institution_name"`

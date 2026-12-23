@@ -146,9 +146,10 @@ func officeStrength(q, entry string) int {
 }
 
 type catalogHit struct {
-	score     int
-	office    stampOffice
-	ambiguous bool
+	score        int
+	office       stampOffice
+	ambiguous    bool
+	alternatives []stampOffice
 }
 
 func (h *catalogHit) accept(row stampOffice, score int) {
@@ -161,6 +162,11 @@ func (h *catalogHit) accept(row stampOffice, score int) {
 	}
 	if score == h.score && (row.Region != h.office.Region || row.Address != h.office.Address || row.Name != h.office.Name || row.Postal != h.office.Postal) {
 		h.ambiguous = true
+		if len(h.alternatives) < 12 && !slices.ContainsFunc(h.alternatives, func(a stampOffice) bool {
+			return a.Name == row.Name && a.Address == row.Address && a.Region == row.Region && a.Postal == row.Postal
+		}) {
+			h.alternatives = append(h.alternatives, row)
+		}
 	}
 }
 
@@ -176,7 +182,12 @@ func catalogAddress(region, address string) string {
 	}
 	rest := strings.TrimSpace(strings.TrimPrefix(address, region))
 	for start := 0; start < len(parts)-1; start++ {
-		for _, first := range []string{parts[start], directoryAreaSuffixRE.ReplaceAllString(parts[start], "")} {
+		prefixes := []string{parts[start], directoryAreaSuffixRE.ReplaceAllString(parts[start], "")}
+		// 自治区简称仅可连同完整的市、区县前缀一起去重。
+		if strings.HasSuffix(parts[start], "自治区") && len([]rune(parts[start])) > 5 {
+			prefixes = append(prefixes, string([]rune(parts[start])[:2]))
+		}
+		for _, first := range prefixes {
 			if first == "" {
 				continue
 			}
@@ -194,6 +205,10 @@ func catalogAddress(region, address string) string {
 
 // 在同一行政区域内批量比对，固定查询一次。不会把前十条结果当作完整名录。
 func catalogResolve(c *RequestContext, region string, names []string) map[string][]stampOffice {
+	return catalogMatches(c, region, names, false)
+}
+
+func catalogMatches(c *RequestContext, region string, names []string, includeTies bool) map[string][]stampOffice {
 	result := map[string][]stampOffice{}
 	parts := map[string][]string{}
 	for _, name := range agentUnique(names) {
@@ -251,6 +266,19 @@ func catalogResolve(c *RequestContext, region string, names []string) map[string
 			args = append(args, q)
 		}
 	}
+	// 无地区时先用局名末两字缩小候选范围，保留同名分支，避免逐行扫描全国名录。
+	if region == "" && len(parts) == 1 {
+		for _, pieces := range parts {
+			if len(pieces) == 1 {
+				stem := []rune(officeSuffix.ReplaceAllString(pieces[0], ""))
+				if len(stem) >= 2 {
+					query += " AND instr(lower(name),?)>0"
+					args = append(args, string(stem[len(stem)-2:]))
+				}
+			}
+		}
+	}
+	query += " ORDER BY region,name,id"
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return result
@@ -312,6 +340,14 @@ func catalogResolve(c *RequestContext, region string, names []string) map[string
 		for _, q := range qs {
 			h := hits[q]
 			if h.ambiguous {
+				if includeTies && len(qs) == 1 {
+					for _, r := range append([]stampOffice{h.office}, h.alternatives...) {
+						if r.Address != "" {
+							r.Address = catalogAddress(r.Region, r.Address)
+							result[name] = append(result[name], r)
+						}
+					}
+				}
 				conflict = true
 				break
 			}

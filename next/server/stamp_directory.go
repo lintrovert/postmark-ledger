@@ -210,6 +210,10 @@ func directoryGet(c *RequestContext) error {
 	if err != nil {
 		return err
 	}
+	// 编辑使用名录内部编号。查戳以当前名称和地址复核网点，兼容不同来源的旧编号。
+	for i, row := range result.Rows {
+		result.Rows[i].LookupID = directoryID(row.Region, row.Name, catalogAddress(row.Region, row.Address))
+	}
 	response["installed"], response["count"], response["matched"] = true, count, result.Matched
 	response["rows"], response["has_more"] = result.Rows, result.HasMore
 	return c.JSON(200, response)

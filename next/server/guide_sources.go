@@ -36,6 +36,7 @@ func isPlatform(host string, roots ...string) bool {
 }
 
 var videoArticle = regexp.MustCompile(`^/(?:video/(?:BV[A-Za-z0-9]{10,18}|av[0-9]{3,18})|read/cv[0-9]{4,16})/?\z`)
+var phoenixArticle = regexp.MustCompile(`^/c/[a-zA-Z0-9]{8,20}$`)
 var shortArticleID = regexp.MustCompile(`^[a-fA-F0-9]{8,24}\z`)
 
 func canonicalSource(raw string) (string, int) {
@@ -114,6 +115,10 @@ func canonicalSource(raw string) (string, int) {
 	case host == "www.jianshu.com":
 		if strings.HasPrefix(p, "/p/") && shortArticleID.MatchString(strings.TrimPrefix(p, "/p/")) {
 			return base + p, 2
+		}
+	case isPlatform(host, "ifeng.com"):
+		if phoenixArticle.MatchString(p) {
+			return base + p, 3
 		}
 	case host == "news.qq.com":
 		if strings.HasPrefix(p, "/rain/a/") && articleID.MatchString(p) {

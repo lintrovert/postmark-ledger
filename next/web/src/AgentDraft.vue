@@ -2,7 +2,7 @@
 import {computed,ref} from 'vue'
 import {NModal,NButton,NInput} from 'naive-ui'
 import {ArrowRight,ExternalLink,FileText,ChevronDown} from '@lucide/vue'
-import {api,create,flash,can,preview,type Reply,type Office,type StampLead} from './core'
+import {api,create,flash,can,preview,type Reply,type Office,type StampLead,type Draft} from './core'
 import {stampLabel,unitFor,greeting} from './printText'
 const props=defineProps<{answer:Reply;searchable:boolean}>()
 const draft=computed(()=>props.answer.draft)
@@ -26,7 +26,7 @@ const citation=computed(()=>{
  const pool=props.answer.candidates?.includes(first.value)?props.answer.sources:links.value
  return pool?.find(x=>x.index&&x.index===first.value?.source_index&&x.url.startsWith('https://'))
 })
-const sourceInfo=computed(()=>({web:'已检索网页',cached:'近期检索结果',failed:'联网失败，显示站内线索',limited:'联网次数已达上限',local:'站内查询'}[props.answer.search_status||'local']))
+const sourceInfo=computed(()=>({web:'已检索网页',cached:'近期检索结果',earlier:'上次结果 · 本次未核实',failed:'联网失败，显示站内线索',limited:'联网次数已达上限',local:'站内查询'}[props.answer.search_status||'local']))
 const needCount=computed(()=>!!draft.value?.stamp_count&&draft.value.items.length===1&&draft.value.stamp_count<total.value)
 const active=computed(()=>draft.value?.items[0])
 const question=computed(()=>!guide.value?.region&&!draft.value?.region?'这枚戳在哪个城市或县？':!guide.value?.keyword&&!draft.value?.keyword?'想盖哪一枚戳？':'没有查到可靠的盖戳网点。知道邮局名称的话，可以直接补充。')
@@ -48,6 +48,18 @@ function split(spare:boolean){
   d.items.push({...active.value,quantity:count,stamp_name:'备用（不盖戳）'})
  }
  d.stamp_count=undefined
+}
+const quickDrafts=new Map<string,Draft>()
+function requestOne(office:Office){
+ const g=guide.value
+ if(!g||!can('manage_records')||!office.address)return
+ const key=JSON.stringify([office.institution_name,office.address,g.region,g.keyword,g.stamp_kind])
+ let d=quickDrafts.get(key)
+ if(!d){
+   d={region:g.region,keyword:g.keyword,nearby:false,total_quantity:null,return_request:'',warnings:[],items:[{name:'明信片',participant:'本人',quantity:1,stamp_name:g.keyword+'（'+(g.stamp_kind||'风景日戳')+'）'}]}
+   quickDrafts.set(key,d)
+ }
+ create(d,offices.value,false,office)
 }
 function review(print=false){
  if(draft.value&&selected.value)create(draft.value,offices.value,print,selected.value)
@@ -77,6 +89,7 @@ async function lookup(){
     <small>{{first.source}} · 戳种及函寄服务待核实</small>
     <a v-if="citation" class="lead-source" :href="citation.url" target="_blank" rel="noopener noreferrer">{{citation.title}} <ExternalLink/></a></div>
    <n-button v-if="draft" type="primary" size="small" @click="choose(first)">选这家</n-button>
+   <n-button v-else-if="guide&&first.address&&can('manage_records')&&(first.source_index||first.source?.includes('图鉴'))" size="small" type="primary" secondary @click="requestOne(first)">一键求戳</n-button>
    <small v-else>可继续补充载体和数量</small>
   </div>
   <div v-else-if="lead" class="found-office"><div>
@@ -92,7 +105,7 @@ async function lookup(){
   <div v-if="more" class="source-sheet">
    <small v-if="first">{{first.detail}}</small>
    <small v-for="o in leads.slice(first?0:1)" :key="o.office_name">{{o.office_name}} · {{o.reason}}</small>
-   <button v-for="o in offices.slice(1)" :key="o.institution_name+o.address" class="search-result" @click="choose(o)"><b>{{o.institution_name}}</b>{{o.postal_code}} {{o.address}}</button>
+   <button v-for="o in offices.slice(1)" :key="o.institution_name+o.address" class="search-result" @click="draft?choose(o):requestOne(o)"><b>{{o.institution_name}}</b>{{o.postal_code}} {{o.address}}</button>
    <a v-for="link in sources" :key="link.url" :href="link.url" rel="noopener noreferrer" target="_blank">{{link.title}} <ExternalLink/></a>
    <div class="actions" v-if="guide">
     <a :href="xhs" rel="noopener noreferrer" target="_blank">搜小红书 <ExternalLink/></a>
