@@ -40,7 +40,8 @@ function contextFor(answer?:Reply):Draft|undefined{
  if(answer?.draft)return answer.draft
  const g=answer?.guide
  if(!g||answer?.intent!=='stamp')return
- return {region:g.region,keyword:g.keyword,nearby:false,total_quantity:null,return_request:'',warnings:[],items:[{name:'',participant:'本人',stamp_name:g.keyword+'（'+(g.stamp_kind||'风景日戳')+'）',quantity:null}]}
+ const mark=g.stamp_name||(g.landmark?'':g.keyword)
+ return {region:g.region,keyword:g.keyword,office_hint:g.office_name,stamp_name:g.stamp_name,stamp_kind:g.stamp_kind,landmark:g.landmark,office_area:g.office_area,nearby:false,total_quantity:null,return_request:'',warnings:[],items:[{name:'',participant:'本人',stamp_name:mark?mark+'（'+(g.stamp_kind||'风景日戳')+'）':g.stamp_kind||'风景日戳',quantity:null}]}
 }
 function cancelPending(){
  const current=pending.value
@@ -73,7 +74,7 @@ async function send(){
   },'POST',current.controller.signal)
   // 只接收本次仍在等待的回复，停止和切换对话后也可能有旧响应到达。
   if(pending.value!==current)return
-  restored.value=false;prior=contextFor(result);chat.value.push({message,answer:result});if(chat.value.length>8)chat.value.shift()
+  restored.value=false;prior=contextFor(result);chat.value.push({message,answer:result})
  }catch(e){
   if(pending.value!==current)return
   text.value=current.message
@@ -93,14 +94,14 @@ function pick(r:RecordRow,intent:Intent){
  show(row,intent==='mail'&&can('send_parcels')?'mail':intent==='receive'&&can('receive_units')?'receive':'detail')
 }
 function resume(id:string,turns:{message:string;answer:Reply}[]){
- clear();conversation=id;restored.value=true;chat.value=turns.slice(-8)
+ clear();conversation=id;restored.value=true;chat.value=turns.slice()
  const recent=chat.value.at(-1)?.answer
  prior=contextFor(recent)
  if(recent?.letters?.length===1)lastRow.value=recent.letters[0]
  nextTick(()=>{if(feed.value)feed.value.scrollTop=feed.value.scrollHeight;input.value?.focus()})
 }
 function clear(){cancelPending();stopped.value=false;restored.value=false;conversation=newConversation();prior=undefined;lastRow.value=undefined;chat.value=[];text.value=''}
-function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON.stringify({keyword:answer.guide.keyword,region:answer.guide.region,stamp_kind:answer.guide.stamp_kind}));go('atlas')}
+function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON.stringify({keyword:answer.guide.keyword,region:answer.guide.region,stamp_kind:answer.guide.stamp_kind,stamp_name:answer.guide.stamp_name,landmark:answer.guide.landmark,office_area:answer.guide.office_area}));go('atlas')}
 </script>
 <template>
 <section class="agent" @keydown.esc="stop">
@@ -109,6 +110,7 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
  <div v-if="chat.length||pending" class="chat" ref="feed" aria-live="polite">
   <div v-for="(pair,i) in chat" :key="i" :inert="!!pending">
    <p class="bubble">{{pair.message}}</p><p v-if="i!==chat.length-1||restored||!pair.answer.office_stamps&&!pair.answer.draft&&pair.answer.intent!=='stamp'">{{pair.answer.reply}}</p>
+   <small v-if="(i!==chat.length-1||restored)&&pair.answer.guide" class="prior-topic">{{pair.answer.guide.query}}</small>
    <template v-if="i===chat.length-1&&!restored">
     <OfficeStamps v-if="pair.answer.office_stamps" :key="pair.message+i" :initial="pair.answer.office_stamps"/>
     <AgentDraft v-else-if="pair.answer.draft||pair.answer.intent==='stamp'" :key="pair.message+i" :answer="pair.answer" :searchable="searchable"/>
@@ -132,12 +134,13 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
   </div>
  </form>
  <small v-if="stopped" class="privacy" role="status">已停止，可修改后重新发送。</small>
- <small v-else-if="text" class="privacy">{{preview?'原型演示使用示例数据，推荐使用上方示例。':'指令可能发送给模型。请使用代称，勿输入联系方式或私人地址。'}}</small>
+ <small v-else-if="text" class="privacy">{{preview?'原型演示使用示例数据，推荐使用上方示例。':'同一对话中的查戳、建单内容可能发送给模型。请使用代称，勿输入私人资料。'}}</small>
 </section>
 </template>
 <style scoped>
 .history-open{display:flex;align-items:center;gap:4px}.history-open .lucide{width:15px;height:15px}
 .chat{position:relative;max-height:min(62vh,535px)}
+.prior-topic{display:block;overflow-wrap:anywhere}
 .pending-message{margin-bottom:2px}
 .processing,.processing [role=status]{display:flex;align-items:center;gap:8px}
 .processing{justify-content:space-between;padding-top:12px;color:var(--sub);font-size:13px}

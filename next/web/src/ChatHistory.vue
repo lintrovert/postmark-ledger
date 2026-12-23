@@ -53,6 +53,7 @@ watch(open,v=>{if(v)void fetchRows();else{++version;messages.value=[];rooms.valu
   <article v-for="entry in messages" :key="entry.id" class="history-turn">
    <small>{{date(entry.created)}}</small>
    <p class="bubble">{{entry.message}}</p><p>{{entry.answer.reply}}</p>
+   <small v-if="entry.answer.guide">{{entry.answer.guide.query}}</small>
    <div v-for="s in entry.answer.office_stamps?.stamps" :key="s.stamp_name+s.stamp_kind+s.stamp_no">{{s.stamp_name}} {{s.stamp_kind===s.stamp_name?'':'· '+s.stamp_kind}} · {{s.source}}<small> · {{stampTime(s)}}</small></div>
    <p v-for="o in entry.answer.candidates?.slice(0,3)" :key="o.institution_name+o.address">{{o.institution_name}}　{{o.address}} {{o.postal_code}}<small v-if="o.source_index"> · {{stampTime(o)}}</small></p>
    <div v-for="(row,i) in entry.answer.draft?.items" :key="i">{{row.participant||'本人'}} · {{row.name}} × {{row.quantity??'待填'}} · {{row.stamp_name}}</div>

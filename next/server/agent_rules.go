@@ -16,6 +16,10 @@ type agentItem struct {
 	Quantity    *int   `json:"quantity"`
 }
 type agentDraft struct {
+	StampName     string      `json:"stamp_name,omitempty"`
+	Landmark      string      `json:"landmark,omitempty"`
+	OfficeArea    string      `json:"office_area,omitempty"`
+	StampKind     string      `json:"stamp_kind,omitempty"`
 	StampCount    *int        `json:"stamp_count,omitempty"`
 	OfficeHint    string      `json:"office_hint,omitempty"`
 	Region        string      `json:"region"`
@@ -50,7 +54,7 @@ func agentUnique(items []string) []string {
 	return out
 }
 func (d *agentDraft) valid() bool {
-	if d == nil || d.OfficeHint != "" && (!agentText(d.OfficeHint, 64) || !guideOfficeRE.MatchString(d.OfficeHint)) || !agentText(d.Region, 80) || !agentText(d.Keyword, 100) || !agentText(d.ReturnRequest, 1000) || len(d.Items) > 50 || len(d.Warnings) > 20 {
+	if d == nil || d.OfficeHint != "" && (!agentText(d.OfficeHint, 64) || !guideOfficeRE.MatchString(d.OfficeHint)) || !agentText(d.Region, 80) || !agentText(d.Keyword, 100) || !agentText(d.StampName, 100) || !agentText(d.StampKind, 24) || !agentText(d.Landmark, 64) || !agentText(d.OfficeArea, 64) || !agentText(d.ReturnRequest, 1000) || len(d.Items) > 50 || len(d.Warnings) > 20 {
 		return false
 	}
 	count := func(n *int) bool { return n == nil || (*n >= 1 && *n <= 1000) }
@@ -300,7 +304,7 @@ func agentOfficeCorrection(text string, d *agentDraft) string {
 }
 
 func agentReconcile(d *agentDraft, text string, previous *agentDraft) {
-	if previous != nil && d.Region == previous.Region && d.Keyword == previous.Keyword && d.OfficeHint == "" {
+	if previous != nil && d.Region == previous.Region && d.Keyword == previous.Keyword && d.OfficeArea == previous.OfficeArea && d.Landmark == previous.Landmark && d.StampKind == previous.StampKind && d.OfficeHint == "" {
 		d.OfficeHint = previous.OfficeHint
 	}
 	if previous == nil {
@@ -367,7 +371,10 @@ func agentDiff(previous, current *agentDraft) []string {
 		}
 	}
 	compare("地区", previous.Region, current.Region)
-	compare("地点", previous.Keyword, current.Keyword)
+	compare("所求邮戳", previous.StampName, current.StampName)
+	compare("地标", previous.Landmark, current.Landmark)
+	compare("网点所在地", previous.OfficeArea, current.OfficeArea)
+	compare("戳种", previous.StampKind, current.StampKind)
 	if current.Nearby != previous.Nearby {
 		changes = append(changes, "已更改是否查找附近网点")
 	}

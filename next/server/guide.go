@@ -7,11 +7,15 @@ import (
 )
 
 type guidePlan struct {
-	StampKind string `json:"stamp_kind"`
-	Region    string `json:"region"`
-	Keyword   string `json:"keyword"`
-	Query     string `json:"query"`
-	SearchURL string `json:"search_url"`
+	OfficeName string `json:"office_name,omitempty"`
+	StampName  string `json:"stamp_name,omitempty"`
+	Landmark   string `json:"landmark,omitempty"`
+	OfficeArea string `json:"office_area,omitempty"`
+	StampKind  string `json:"stamp_kind"`
+	Region     string `json:"region"`
+	Keyword    string `json:"keyword"`
+	Query      string `json:"query"`
+	SearchURL  string `json:"search_url"`
 }
 type guideSource struct {
 	Index int    `json:"index"`
@@ -72,7 +76,26 @@ func guideNewPlan(region, keyword string, category ...string) *guidePlan {
 		return nil
 	}
 	q := region + " " + keyword + " " + kind
-	return &guidePlan{kind, region, keyword, q, "https://www.xiaohongshu.com/search_result?keyword=" + url.QueryEscape(q)}
+	return &guidePlan{StampKind: kind, Region: region, Keyword: keyword, Query: q, SearchURL: "https://www.xiaohongshu.com/search_result?keyword=" + url.QueryEscape(q)}
+}
+
+func guideForTarget(d *agentDraft, term, kind string) *guidePlan {
+	p := guideNewPlan(d.Region, term, kind)
+	if p == nil {
+		return nil
+	}
+	for _, v := range []string{d.StampName, d.Landmark, d.OfficeArea} {
+		if v != "" && (!guidePublicPlace(p.Region, v) || guideSensitiveRE.MatchString(compactOffice(v))) {
+			return nil
+		}
+	}
+	p.StampName, p.Landmark, p.OfficeArea = d.StampName, d.Landmark, d.OfficeArea
+	if d.OfficeHint != "" && guideOfficeRE.MatchString(d.OfficeHint) && guidePublicPlace(p.Region, d.OfficeHint) {
+		p.OfficeName = d.OfficeHint
+	}
+	p.Query = strings.Join(agentUnique([]string{p.Region, p.OfficeArea, p.OfficeName, term, p.Landmark, p.StampKind}), " ")
+	p.SearchURL = "https://www.xiaohongshu.com/search_result?keyword=" + url.QueryEscape(p.Query)
+	return p
 }
 
 func guideLandmark(s string) string {
@@ -149,15 +172,22 @@ func guideNativeSearch(c *RequestContext, cfg agentConfig, prompt, query string)
 
 func agentGuide(c *RequestContext) error {
 	var in struct {
-		Region    string `json:"region"`
-		Keyword   string `json:"keyword"`
-		StampKind string `json:"stamp_kind"`
-		Online    bool   `json:"online"`
+		StampName  string `json:"stamp_name,omitempty"`
+		Landmark   string `json:"landmark,omitempty"`
+		OfficeArea string `json:"office_area,omitempty"`
+		Region     string `json:"region"`
+		Keyword    string `json:"keyword"`
+		StampKind  string `json:"stamp_kind"`
+		Online     bool   `json:"online"`
 	}
 	if err := c.DecodeStrict(&in); err != nil {
 		return err
 	}
-	plan := guideNewPlan(in.Region, in.Keyword, in.StampKind)
+	d := agentDraft{Region: in.Region, Keyword: in.Keyword, StampName: in.StampName, Landmark: in.Landmark, OfficeArea: in.OfficeArea}
+	if d.StampName != "" {
+		d.Keyword = d.StampName
+	}
+	plan := guideForTarget(&d, guideLandmark(d.Keyword), in.StampKind)
 	if plan == nil {
 		return apiError(422, "查攻略只接受公开城市和地标，请移除私人信息、地址或留言。")
 	}
@@ -187,7 +217,7 @@ func agentGuide(c *RequestContext) error {
 	}
 	var inWarning []string
 	result.Candidates, inWarning = stampMerge(approved, result.Candidates)
-	result.Candidates = result.eligible(result.Candidates)
+	result.Candidates = result.eligible(limitToOfficeArea(c, plan, result.Candidates))
 	result.Warnings = append(result.Warnings, inWarning...)
 	result.Warnings = append(result.Warnings, "游记和图鉴仅供参考，寄出前请向网点确认当前可盖戳种。")
 	return c.JSON(200, result)
