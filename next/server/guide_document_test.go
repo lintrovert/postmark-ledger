@@ -223,3 +223,24 @@ func TestJointExpiryRequiresExplicitCommonDate(t *testing.T) {
 		t.Fatal("标题明确指向其他邮政局")
 	}
 }
+func TestOfficeSourceQuality(t *testing.T) {
+	r, data := inventorySource()
+	data.Output.SearchInfo.Results[0].Title = "鹤州星桥邮政支局 - 邮编、地址及联系电话"
+	data.Output.SearchInfo.Results[0].URL = "https://www.ip.cn/youju/245673.html"
+	data.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"stamps":[{"index":1,"office_name":"星桥邮政支局","stamp_kind":"风景日戳","stamp_names":["松山"],"evidence":"鹤州星桥邮政支局可加盖松山风景日戳"}]}`}, "stop"}}
+	attachOfficeStamps(&r, data)
+	if len(r.Stamps) > 0 || len(sourceIndex(data)) > 0 {
+		t.Fatal("名录网页不能认定戳种")
+	}
+	r, data = inventorySource()
+	data.Output.SearchInfo.Results[0].Title = "鹤州候鸟归来十五周年文化日戳启用！"
+	data.articles = map[int]string{1: "近日启用候鸟归来十五周年文化日戳。\n本次文化日戳鹤州市星桥邮政支局使用红色，松桥邮政支局使用黑色，截至使用日期均为2028年12月31日。"}
+	attachOfficeStamps(&r, data)
+	if len(r.Stamps) != 1 || r.Stamps[0].Until != "2028-12-31" || r.Stamps[0].Name != "候鸟归来十五周年" {
+		t.Fatalf("原文漏掉共同期限或戳名 %+v", r.Stamps)
+	}
+	r.add(stampOption{Name: "湿地候鸟归来十五周年", Kind: "文化日戳", Source: "网页线索", Link: &data.Output.SearchInfo.Results[0]})
+	if len(r.Stamps) != 1 || r.Stamps[0].Until != "2028-12-31" {
+		t.Fatal("同一公告不应重复列出同一枚戳")
+	}
+}
