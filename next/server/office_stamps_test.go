@@ -213,3 +213,59 @@ func TestOfficeInventoryIsolation(t *testing.T) {
 		t.Fatal("已过期线索不可复用")
 	}
 }
+func TestOfficeTopicVerification(t *testing.T) {
+	c := guideTestArea(t)
+	o, ok := stampCatalogMatch(c, "鹤州", "青石路支局")
+	if !ok {
+		t.Fatal("合成名录失效")
+	}
+	o.ID = directoryID(o.Region, o.Name, o.Address)
+	initial := func(title string) officeStampResult {
+		r := officeStampResult{Office: &o}
+		var data guideNative
+		data.Output.SearchInfo.Results = []guideSource{{1, title, "https://post.example.gov.cn/doc/20261212/123456.html"}}
+		data.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"stamps":[{"index":1,"office_name":"青石路支局","stamp_name":"松塔","stamp_kind":"文化日戳","evidence":"鹤州启用松塔文化日戳，未给出门牌"}]}`}, "stop"}}
+		attachOfficeStamps(&r, data)
+		return r
+	}
+	titleOnly := officeStampResult{Office: &o}
+	titleOnly.considerTitle(guideSource{Title: "鹤州市邮政启用“云桥”风景日戳"})
+	if titleOnly.followUp == nil || titleOnly.followUp.Keyword != "云桥" || len(titleOnly.Stamps) > 0 {
+		t.Fatal("标题仅可生成公开查询词")
+	}
+	unknown := initial("鹤州启用文化日戳")
+	if unknown.followUp != nil || len(unknown.Stamps) > 0 {
+		t.Fatal("不能按摘要虚构的名称继续查戳")
+	}
+	r := initial("鹤州启用松塔文化日戳")
+	if r.followUp == nil || len(r.Stamps) > 0 {
+		t.Fatal("标题只可作查询词")
+	}
+	var calls int
+	search := func(p *guidePlan) (guideNative, error) {
+		calls++
+		if p.Query != "鹤州 松塔 文化日戳" {
+			t.Fatal("二次查询混入原文")
+		}
+		var d guideNative
+		d.Output.SearchInfo.Results = []guideSource{{2, "鹤州松塔文化日戳", "https://post.example.gov.cn/doc/20261212/456789.html"}}
+		d.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"matches":[{"index":2,"office_name":"青石路邮政支局","evidence":"青石路邮政支局使用松塔文化日戳"}]}`}, "stop"}}
+		return d, nil
+	}
+	r.Query.LocalOnly = true
+	verifyOfficeTopic(c, agentConfig{}, &r, search)
+	if calls != 0 {
+		t.Fatal("只查本地不应触发联网")
+	}
+	r.Query.LocalOnly = false
+	verifyOfficeTopic(c, agentConfig{}, &r, search)
+	if calls != 1 || len(r.Stamps) != 1 || r.Stamps[0].Name != "松塔" || r.Stamps[0].Link.Index != 2 {
+		t.Fatalf("未按局名核实 %+v", r.Stamps)
+	}
+	r.Stamps = nil
+	o.ID = directoryID(o.Region, o.Name, "新地址")
+	verifyOfficeTopic(c, agentConfig{}, &r, search)
+	if calls != 1 || len(r.Stamps) > 0 {
+		t.Fatal("缓存复用不得套用至新地址")
+	}
+}
