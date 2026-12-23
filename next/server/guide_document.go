@@ -11,7 +11,7 @@ var (
 	kindFirst       = regexp.MustCompile(`(风景日?戳|文化日?戳|普通日?戳|常设日戳|营业日戳)[：:]?“([^”]{1,28})”`)
 	documentKind    = regexp.MustCompile(`(?:风景|文化|普通)(?:邮政)?日?戳`)
 	otherPostmark   = regexp.MustCompile(`(?:纪念邮?|邮资机(?:宣传)?|首日|宣传|销票|临时|特种|机宣)戳|纪念章`)
-	officeInArticle = regexp.MustCompile(`邮政支局|邮政所|邮政营业所|邮电支局|邮局|支局`)
+	officeInArticle = regexp.MustCompile(`邮政支局|邮政所|邮政营业所|邮电支局|邮政局|邮电局|邮局|支局`)
 	namedSet        = regexp.MustCompile(`(?:“[^”]{1,32}”[、，,和与及\s]*){1,24}(?:等|共计|共|这|的|以|为|[一二两三四五六七八九十百0-9]+|枚|个|款|图案|元素|题材|设计|制作|系列|彩色|套色|套印|分别|使用|启用|组成|主题){0,18}((?:风景|普通|文化)(?:邮政)?日?戳)`)
 	quotedMark      = regexp.MustCompile(`“([^”]{1,32})”`)
 )
@@ -70,6 +70,35 @@ func containsOtherKind(line, kind string) bool {
 	}
 	return false
 }
+
+var sharedExpiry = regexp.MustCompile(`(?:截[止至](?:使用)?(?:日期|时间)?|使用期(?:限)?|有效期)(?:均|都|统一)(?:为|至|到)|(?:均|都)(?:使用|有效|延长)至`)
+
+// 仅在原文明示多个网点共用同一截止日时，才能跨网点读取期限。不能据此新增戳名。
+func commonDeadline(o stampOffice, title, paragraph, kind, name string, district bool) (stampPeriod, bool) {
+	if !sharedExpiry.MatchString(paragraph) || !branchMentioned(o, o.Name, paragraph) || !hasMarkKind(paragraph, kind) || containsOtherKind(paragraph, kind) || agentHas(paragraph, "分别截至", "分别截止", "分别为") || invalidAssociation.MatchString(paragraph) {
+		return stampPeriod{}, false
+	}
+	_, area := officeAreaNames(o)
+	if district && !strings.Contains(paragraph, area) {
+		return stampPeriod{}, false
+	}
+	topic := cleanTarget(name)
+	matched := topic != "" && name != kind && strings.Contains(cleanTarget(title+paragraph), topic)
+	if !matched && hasMarkKind(title, kind) {
+		if m := officeTitleTopic.FindStringSubmatch(title); m != nil {
+			shared := cleanTarget(strings.Trim(m[1], "“”‘’《》"))
+			for _, word := range areaNames(o.Region) {
+				shared = strings.TrimPrefix(shared, word)
+			}
+			matched = len([]rune(shared)) >= 4 && strings.HasSuffix(topic, shared)
+		}
+	}
+	if !matched {
+		return stampPeriod{}, false
+	}
+	p, ok := stampValidity(paragraph, "")
+	return stampPeriod{Until: p.Until}, ok && p.Until != ""
+}
 func scopedParagraphs(o stampOffice, title, article, kind, name string, district bool) []string {
 	if article == "" || !hasAreaText(o, title+article, district) {
 		return nil
@@ -77,6 +106,10 @@ func scopedParagraphs(o stampOffice, title, article, kind, name string, district
 	var matches []string
 	paras := strings.Split(article, "\n")
 	for i, p := range paras {
+		if common, ok := commonDeadline(o, title, p, kind, name, district); ok {
+			matches = append(matches, "有效至"+common.Until)
+			continue
+		}
 		titleOffice := clearBranch(o, title) && !officeInArticle.MatchString(p) && hasMarkKind(p, kind) && name != "" && strings.Contains(p, name)
 		if !clearBranch(o, p) && !titleOffice || invalidAssociation.MatchString(p) {
 			continue
@@ -92,7 +125,7 @@ func scopedParagraphs(o stampOffice, title, article, kind, name string, district
 		if district && !strings.Contains(p+title, area) {
 			continue
 		}
-		if i+1 < len(paras) && !officeInArticle.MatchString(paras[i+1]) && strings.HasPrefix(paras[i+1], "该戳") {
+		if i+1 < len(paras) && !officeInArticle.MatchString(paras[i+1]) && (strings.HasPrefix(paras[i+1], "该戳") || strings.HasPrefix(paras[i+1], "使用期限") || strings.HasPrefix(paras[i+1], "有效期至") || strings.HasPrefix(paras[i+1], "截止使用日期")) {
 			p += "。" + paras[i+1]
 		}
 		matches = append(matches, p)

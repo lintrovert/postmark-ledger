@@ -424,7 +424,7 @@ func officeSupplement(o stampOffice) string {
 func verifyOfficeTopic(c *RequestContext, cfg agentConfig, r *officeStampResult, fetch func(*guidePlan) (guideNative, error)) {
 	p := r.followUp
 	if p == nil || r.Office == nil || r.Office.Edited || r.Query.LocalOnly || r.RequireDistrict || slices.ContainsFunc(r.Stamps, func(s stampOption) bool {
-		return s.Kind == p.StampKind && cleanTarget(s.Name) == cleanTarget(p.Keyword)
+		return s.Kind == p.StampKind && cleanTarget(s.Name) == cleanTarget(p.Keyword) && (s.Until != "" || s.Kind != "文化日戳" || s.Review)
 	}) {
 		return
 	}
@@ -460,7 +460,15 @@ func verifyOfficeTopic(c *RequestContext, cfg agentConfig, r *officeStampResult,
 		if !ok {
 			continue
 		}
-		r.add(stampOption{Name: p.Keyword, Kind: p.StampKind, Link: &src, Source: "交叉查询", From: period.From, Until: period.Until})
+		name := p.Keyword
+		// 同一篇报道中的带前缀全称和短标题，可共用期限，不跨来源猜测简称。
+		for _, it := range r.Stamps {
+			if it.Link != nil && it.Link.URL == src.URL && it.Kind == p.StampKind && len([]rune(p.Keyword)) >= 4 && strings.HasSuffix(cleanTarget(it.Name), cleanTarget(p.Keyword)) {
+				name = it.Name
+				break
+			}
+		}
+		r.add(stampOption{Name: name, Kind: p.StampKind, Link: &src, Source: "交叉查询", From: period.From, Until: period.Until})
 		return
 	}
 }
@@ -556,7 +564,7 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 		if !officeText.MatchString(office) || !officeSuffix.MatchString(office) || !sameBranch(*r.Office, office) {
 			continue
 		}
-		if officeInArticle.MatchString(src.Title) && !branchMentioned(*r.Office, office, cleanTarget(src.Title)) && agentHas(src.Title, "邮政支局", "邮政所", "邮政局", "邮电局", "邮电所") && len(data.articles[id]) == 0 {
+		if !branchMentioned(*r.Office, office, cleanTarget(src.Title)) && agentHas(src.Title, "邮政支局", "邮政所", "邮政局", "邮电局", "邮电所") && len(data.articles[id]) == 0 {
 			continue
 		}
 		evidence := entry.Evidence
