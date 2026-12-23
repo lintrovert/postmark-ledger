@@ -18,9 +18,13 @@ const selected=ref<Office|undefined>(props.answer.candidates?.find(o=>o.institut
 const offices=computed(()=>[...new Map([...(props.answer.candidates||[]),...extra.value].map(r=>[r.institution_name+'|'+r.address,r])).values()])
 const sources=computed(()=>[...new Map([...(props.answer.sources||[]),...links.value].filter(x=>/^https:\/\/[^/]+\//.test(x.url)).map(x=>[x.url,x])).values()])
 const first=computed(()=>offices.value[0])
-const keyword=computed(()=>[guide.value?.region,guide.value?.keyword,guide.value?.stamp_kind||'风景日戳','盖戳'].filter(Boolean).join(' '))
+const keyword=computed(()=>[guide.value?.query,'盖戳'].filter(Boolean).join(' '))
+const hints=computed(()=>{
+ const g=guide.value
+ return [g?.office_area&&'网点所在地 · '+g.office_area,g?.landmark&&'地标 · '+g.landmark].filter((value):value is string=>!!value)
+})
 const xhs=computed(()=>'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent(keyword.value))
-const issues=computed(()=>[...new Set((props.answer.warnings||[]).filter(x=>/重名|重复|未回收|冲突|超出|缺少|未能保存|核对重复/.test(x)))])
+const issues=computed(()=>[...new Set((props.answer.warnings||[]).filter(x=>/重名|重复|未回收|冲突|超出|缺少|未能保存|历史对话暂不可用|已按本轮明确补充|核对重复/.test(x)))])
 const total=computed(()=>draft.value?.items.reduce((sum,item)=>sum+(item.quantity||0),0)||0)
 const self=computed(()=>draft.value?.items.every(i=>!i.participant||i.participant==='本人'))
 const citation=computed(()=>{
@@ -52,12 +56,13 @@ function split(spare:boolean){
 }
 const quickDrafts=new Map<string,Draft>()
 function requestOne(office:Office){
+ if(!office.source_index&&!office.source?.includes("图鉴")){flash("该网点仅匹配了地点，请先核实持戳情况。");return}
  const g=guide.value
  if(!g||!can('manage_records')||!office.address||!canRequestStamp(office))return
- const key=JSON.stringify([office.institution_name,office.address,g.region,g.keyword,g.stamp_kind])
+ const key=JSON.stringify([office.institution_name,office.address,g.query])
  let d=quickDrafts.get(key)
  if(!d){
-   d={region:g.region,keyword:g.keyword,nearby:false,total_quantity:null,return_request:'',warnings:[],items:[{name:'明信片',participant:'本人',quantity:1,stamp_name:g.keyword+'（'+(g.stamp_kind||'风景日戳')+'）'}]}
+   d={region:g.region,keyword:g.keyword,stamp_name:g.stamp_name,stamp_kind:g.stamp_kind,landmark:g.landmark,office_area:g.office_area,nearby:false,total_quantity:null,return_request:'',warnings:[],items:[{name:'明信片',participant:'本人',quantity:1,stamp_name:g.landmark&&!g.stamp_name?g.stamp_kind||'风景日戳':(g.stamp_name||g.keyword)+'（'+(g.stamp_kind||'风景日戳')+'）'}]}
    quickDrafts.set(key,d)
  }
  create(d,offices.value,false,office)
@@ -70,7 +75,7 @@ async function lookup(){
  looking.value=true
  try{
   const g=guide.value
-  const result=await api('agent/guide',{region:g.region,keyword:g.keyword,stamp_kind:g.stamp_kind,online:true})
+  const result=await api('agent/guide',{region:g.region,keyword:g.keyword,stamp_name:g.stamp_name,stamp_kind:g.stamp_kind,landmark:g.landmark,office_area:g.office_area,online:true})
   extra.value=result.candidates||[]
   links.value=result.sources||[]
   newLeads.value=result.leads||[]
@@ -82,12 +87,13 @@ async function lookup(){
 <section class="draft-answer">
  <template v-if="!selected||!draft">
   <div class="row lookup-head" v-if="guide">
-   <strong>{{guide.region}} · {{guide.keyword}} · {{guide.stamp_kind}}</strong>
+   <strong>{{[guide.region,guide.stamp_name||(guide.landmark?'':guide.keyword),guide.stamp_kind].filter(Boolean).join(' · ')}}</strong>
    <small>{{sourceInfo}}</small>
   </div>
+  <div v-if="hints.length" class="lookup-hints"><small v-for="hint in hints" :key="hint">{{hint}}</small></div>
   <div v-if="first" class="found-office">
    <div><b>{{first.institution_name}}</b><p>{{first.address}}　{{first.postal_code}}</p>
-    <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · 函寄待核实</small>
+    <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · {{first.source_index?'函寄待核实':'持戳及函寄待核实'}}</small>
     <a v-if="citation" class="lead-source" :href="citation.url" target="_blank" rel="noopener noreferrer">{{citation.title}} <ExternalLink/></a></div>
    <n-button v-if="draft" type="primary" size="small" @click="choose(first)">选这家</n-button>
    <n-button v-else-if="guide&&first.address&&canRequestStamp(first)&&can('manage_records')&&(first.source_index||first.source?.includes('图鉴'))" size="small" type="primary" secondary @click="requestOne(first)">一键求戳</n-button>
@@ -154,6 +160,7 @@ async function lookup(){
 </n-modal>
 </template>
 <style scoped>
+.lookup-hints{display:flex;gap:4px 16px;flex-wrap:wrap}.lookup-hints small{font-size:12px}
 .lead-source{font-size:12px}.lead-source .lucide{width:13px;height:13px}
 .draft-answer{display:grid;gap:10px;padding:15px 17px;margin:9px 0 12px;background:var(--soft);border:1px solid var(--line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .draft-lines,.source-sheet{display:grid;gap:6px}

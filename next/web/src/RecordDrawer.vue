@@ -66,7 +66,7 @@ watch(drawer,async value=>{
    international.value=false;country.value='';recipient.value=card.value?'':'工作人员'
    returnAddress.value='';email.value='';stampDate.value='';points.value=[];officeNotice.value=''
    if(chosenDraftOffice.value)choose(chosenDraftOffice.value)
-   loading.value=false;officeQuery.value=draft.value?.keyword||'';return
+   loading.value=false;officeQuery.value=draft.value?.office_area||draft.value?.landmark||draft.value?.keyword||'';return
  }
  const row=selected.value;if(!row)return
  loading.value=true

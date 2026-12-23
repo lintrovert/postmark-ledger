@@ -152,8 +152,20 @@ func agentHandle(c *RequestContext) error {
 	for number := range seen {
 		in.LetterNo = number
 	}
+	var history conversationContext
+	if in.Conversation != "" && in.LetterNo == "" {
+		var err error
+		history, err = readConversation(c, in.Conversation)
+		if err != nil {
+			out.Warnings = append(out.Warnings, "历史对话暂不可用，本次只用当前输入和草稿。")
+		}
+	}
+	follow, recalled := history.prepare(&in)
 	out.Intent = agentLocalIntent(in.Message, in.Previous, in.LetterNo)
-	if query, ok := officeQuestion(in); ok {
+	if follow.field != "" || recalled {
+		out.Intent = in.Previous.lookupIntent()
+	}
+	if query, ok := officeQuestion(in); ok && follow.field == "" && !recalled {
 		result, err := lookupOfficeStamps(c, query)
 		if err != nil {
 			return err
@@ -164,16 +176,18 @@ func agentHandle(c *RequestContext) error {
 		}
 		return c.JSON(http.StatusOK, out)
 	}
-	if lookup := continueLookup(in); lookup != nil {
+	if follow.field == "office" {
+		out.Draft = follow.apply(in.Previous)
+	} else if lookup := continueLookup(in); lookup != nil {
 		out.Intent = "create"
 		out.Draft = lookup
 	} else if in.Previous != nil && in.LetterNo == "" && agentHas(in.Message, "小红书", "查网页", "查一下网页", "重新查", "联网查", "查找网页", "再搜索") && !agentQuantityRE.MatchString(in.Message) && !agentKindRE.MatchString(in.Message) {
-		out.Intent = "create"
+		out.Intent = in.Previous.lookupIntent()
 		out.Draft = agentClone(in.Previous)
 	} else if resolved := resolveStampSplit(in.Message, in.Previous); resolved != nil && in.LetterNo == "" {
 		out.Intent = "create"
 		out.Draft = resolved
-	} else if name := agentOfficeCorrection(in.Message, in.Previous); in.LetterNo == "" && name != "" {
+	} else if name := agentOfficeCorrection(in.Message, in.Previous); follow.field == "" && in.LetterNo == "" && name != "" {
 		out.Intent = "create"
 		out.Draft = agentClone(in.Previous)
 		out.Draft.OfficeHint = name
@@ -196,11 +210,16 @@ func agentHandle(c *RequestContext) error {
 				return err
 			}
 
-			result, err := agentExtract(c.Context(), cfg, in.Message, in.Previous)
+			result, err := extractConversation(c.Context(), cfg, in.Message, in.Previous, &history)
 			if err != nil {
-				return err
+				if err != errAgentFormat || follow.field == "" {
+					return err
+				}
+				out.Draft = follow.apply(in.Previous)
+				out.Warnings = append(out.Warnings, "模型结果无法解析，已按本轮明确补充更新。")
+			} else {
+				out.Intent, out.Draft, out.Mode = result.Intent, result.Draft, "model"
 			}
-			out.Intent, out.Draft, out.Mode = result.Intent, result.Draft, "model"
 			if out.Intent == "stamp" && (agentMakeRE.MatchString(in.Message) || enclosedCount.MatchString(in.Message)) {
 				out.Intent = "create"
 				if out.Draft == nil || len(out.Draft.Items) == 0 {
@@ -216,6 +235,7 @@ func agentHandle(c *RequestContext) error {
 
 		}
 	}
+	applyFollow(&out, in, follow, recalled)
 	switch out.Intent {
 	case "create", "stamp":
 		if out.Draft == nil {
@@ -223,6 +243,7 @@ func agentHandle(c *RequestContext) error {
 		}
 		agentReconcile(out.Draft, in.Message, in.Previous)
 		enrichRequest(c, &out, in)
+		normalizeTarget(out.Draft, in)
 		if out.Intent == "stamp" {
 			out.Draft.Keyword = guideLandmark(out.Draft.Keyword)
 		}

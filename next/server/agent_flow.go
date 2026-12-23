@@ -223,7 +223,7 @@ func researchOffice(c *RequestContext, out *agentResponse, in agentInput, r *gui
 	if in.Review != nil || out.Draft.OfficeHint != "" || in.Message == "" || agentIsDemo(c) || !c.Allow("manage_records") {
 		return
 	}
-	if agentHas(in.Message, "别联网", "不用联网", "不要联网", "别查网页", "只查本地") {
+	if agentHas(in.Message, "不联网", "别联网", "不用联网", "不要联网", "别查网页", "只查本地", "仅查本地") {
 		return
 	}
 	plan := out.Guide
@@ -241,7 +241,15 @@ func researchOffice(c *RequestContext, out *agentResponse, in agentInput, r *gui
 	if !ok {
 		return
 	}
-	skip := in.Previous != nil && in.Previous.Region == plan.Region && guideLandmark(in.Previous.Keyword) == plan.Keyword && !agentHas(in.Message, "查", "搜", "攻略", "网页", "小红书")
+	skip := false
+	if prev := in.Previous; prev != nil {
+		priorKind := prev.StampKind
+		if priorKind == "" && len(prev.Items) > 0 {
+			priorKind = guideCategory(prev.Items[0].StampName)
+		}
+		old := guideForTarget(prev, guideLandmark(prev.Keyword), priorKind)
+		skip = old != nil && old.Query == plan.Query && !priorSubject.MatchString(in.Message) && !agentHas(in.Message, "查", "搜", "攻略", "网页", "小红书")
+	}
 	result, status := searchGuideMemo(c, provider, "stamp", plan.Query, agentHas(in.Message, "重新查", "刷新搜索"), skip, func() (guideNative, error) { return guideSearch(c, provider, plan) })
 	out.SearchStatus = status
 	if status == "web" || status == "cached" || status == "earlier" {

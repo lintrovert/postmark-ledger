@@ -45,7 +45,10 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 	if !stampWordsRE.MatchString(term) || term == "邮政" {
 		out.Warnings = append(out.Warnings, "请补充具体地标、邮局名、街道或邮编。")
 	} else {
-		kind := guideCategory(in.Message)
+		kind := d.StampKind
+		if kind == "" {
+			kind = guideCategory(in.Message)
+		}
 		if kind == "" && len(d.Items) > 0 {
 			kind = guideCategory(d.Items[0].StampName)
 		}
@@ -55,7 +58,7 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 		}
 		related := []stampOffice{}
 		var found *guideResult
-		out.Guide = guideNewPlan(d.Region, term, kind)
+		out.Guide = guideForTarget(d, term, kind)
 		if out.Guide != nil {
 			local := guideLocal(c, out.Guide)
 			research(c, out, in, &local)
@@ -104,6 +107,9 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 		var warnings []string
 		out.Candidates, warnings = stampMerge(approved, related, direct)
 		out.Warnings = append(out.Warnings, warnings...)
+		if d.OfficeHint == "" {
+			out.Candidates = limitToOfficeArea(c, out.Guide, out.Candidates)
+		}
 		if d.OfficeHint != "" {
 			out.Candidates = []stampOffice{}
 			if row, ok := stampCatalogMatch(c, d.Region, d.OfficeHint); ok {
@@ -117,6 +123,8 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 		out.Candidates = found.eligible(out.Candidates)
 		if len(out.Candidates) == 0 && len(out.Leads) > 0 {
 			out.Reply = "有网页线索，尚未匹配到唯一的网点地址。"
+		} else if len(out.Candidates) > 0 && out.Candidates[0].Source == "地点线索 · 名录匹配" {
+			out.Reply = "名录中有符合地点的网点，持戳情况待核实。"
 		} else if len(out.Candidates) > 0 {
 			out.Reply = fmt.Sprintf("找到 %d 个待核实的盖戳网点。", len(out.Candidates))
 		} else {

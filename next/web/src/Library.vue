@@ -25,16 +25,16 @@ function listStamps(){
 const region=ref(preview?'南昌':''),keyword=ref(preview&&guide?'滕王阁':''),rows=ref<Office[]>(preview?presets:[]),selected=ref(0)
 const current=computed(()=>rows.value[selected.value])
 const leads=ref<StampLead[]>([])
-const stampCategory=ref('风景日戳')
+const stampCategory=ref('风景日戳'),landmarkHint=ref(''),areaHint=ref('')
 watch(keyword,s=>{
  const found=readStamp(s).kinds
  if(found.length===1)stampCategory.value=categories.find(c=>c.kind===found[0])!.label
 },{flush:'sync'})
 const landmark=computed(()=>keyword.value.trim().replace(/(?:风景日戳|风景戳|景戳|文化日戳|文化戳|普通日戳|普通戳)$/,'').trim())
-const query=computed(()=>[region.value,landmark.value,stampCategory.value,'邮局'].join(' '))
+const query=computed(()=>[...new Set([region.value,areaHint.value,landmark.value,landmarkHint.value,stampCategory.value,'邮局'].filter(Boolean))].join(' '))
 const canSearch=ref(false)
 let revision=0
-watch([keyword,region,stampCategory],()=>{
+watch([keyword,region,stampCategory,landmarkHint,areaHint],()=>{
  revision++;rows.value=[];places.value=[];msg.value='';selected.value=0;sources.value=[];leads.value=[]
 },{flush:'sync'})
 const busy=ref(false),msg=ref(''),sources=ref<{title:string,url:string}[]>([]),entry=ref('')
@@ -55,7 +55,8 @@ async function lookup(type:string,place=''){
   if(type==='map' && !place && !confirm('将确认的城市、地标和公开名录门牌发给高德估算距离？'))return
 
   rows.value=[];places.value=[];leads.value=[]
-  const result=await api(type==='map'?'agent/map':'agent/guide',{region:region.value.trim(),keyword:landmark.value,stamp_kind:stampCategory.value,...(type==='map'?{nearby:true,geocode_catalog:true,landmark_id:place}:{online:type==='online'})})
+  const point=landmarkHint.value.trim()||landmark.value
+  const result=await api(type==='map'?'agent/map':'agent/guide',{region:region.value.trim(),keyword:type==='map'?point:landmark.value||point,stamp_kind:stampCategory.value,...(type==='map'?{nearby:true,geocode_catalog:true,landmark_id:place}:{stamp_name:landmark.value,landmark:landmarkHint.value.trim(),office_area:areaHint.value.trim(),online:type==='online'})})
   if (request!==revision)return
   places.value=result.landmarks||[]
   rows.value=(result.candidates||result.rows||result).map((r:any)=>({...r,institution_name:r.institution_name||r.name}))
@@ -66,14 +67,14 @@ async function lookup(type:string,place=''){
 }
 function useOffice(){
  if(!current.value||busy.value||!canRequestStamp(current.value))return
- create({region:region.value,keyword:landmark.value,nearby:false,total_quantity:null,items:[{name:'明信片',participant:'本人',stamp_name:guide?landmark.value+stampCategory.value:'',quantity:1}],return_request:'',warnings:[]},[current.value])
+ create({region:region.value,keyword:landmark.value||landmarkHint.value,stamp_name:landmark.value,landmark:landmarkHint.value,office_area:areaHint.value,stamp_kind:stampCategory.value,nearby:false,total_quantity:null,items:[{name:'明信片',participant:'本人',stamp_name:guide?landmark.value+stampCategory.value:'',quantity:1}],return_request:'',warnings:[]},[current.value])
 }
 onMounted(()=>{
  if(guide&&!preview)void api('agent/settings').then(r=>canSearch.value=r.can_search).catch(()=>{})
  if(guide&&sessionStorage.getItem('guide')){
    const info=JSON.parse(sessionStorage.getItem('guide')||'{}')
-   region.value=info.region;keyword.value=info.keyword;stampCategory.value=info.stamp_kind||'风景日戳';sessionStorage.removeItem('guide')
-   if(region.value&&keyword.value)void lookup('guide')
+   region.value=info.region;keyword.value=info.stamp_name||(info.landmark?'':info.keyword);landmarkHint.value=info.landmark||'';areaHint.value=info.office_area||'';stampCategory.value=info.stamp_kind||'风景日戳';sessionStorage.removeItem('guide')
+   if(region.value&&(keyword.value||landmarkHint.value))void lookup('guide')
  }
 })
 </script>
@@ -98,12 +99,21 @@ onMounted(()=>{
    <OfficeStamps v-if="officeRequest" :query="officeRequest"/>
   </div>
   <div v-show="direction===0">
-  <form class="panel searchline" @submit.prevent="lookup(guide?'guide':'offices')">
+  <form class="panel guide-form" @submit.prevent="lookup('guide')">
+   <div class="searchline">
     <label>所在城市<n-input v-model:value="region" placeholder="城市" maxlength="50"/></label>
     <label class="kind-picker">邮戳类别<n-select v-model:value="stampCategory" :options="categories.map(c=>({label:c.label,value:c.label}))"/></label>
-    <label>{{guide?'地标或戳名':'网点名称或邮编'}}<n-input v-model:value="keyword" :placeholder="guide?'例如，滕王阁':'输入关键词'" maxlength="80" clearable/></label>
+    <label>所求戳名<n-input v-model:value="keyword" placeholder="输入图案或戳名" maxlength="80" clearable/></label>
     <n-button type="primary" attr-type="submit" :loading="busy"><template #icon><Search/></template>{{guide?'查找邮戳':'查询名录'}}</n-button>
     <n-button v-if="guide" @click="lookup('map')" :disabled="busy"><template #icon><LocateFixed/></template>高德查附近</n-button>
+   </div>
+   <details class="guide-filter" :open="!!(areaHint||landmarkHint)">
+    <summary>补充定位线索</summary>
+    <div class="grid2">
+     <label>网点所在地<n-input v-model:value="areaHint" placeholder="区县、乡镇或街道" maxlength="32" clearable/></label>
+     <label>地标<n-input v-model:value="landmarkHint" placeholder="景点、场馆等" maxlength="32" clearable/></label>
+    </div>
+   </details>
   </form>
   <div v-if="msg" class="notice">{{msg}}</div>
   <div v-if="places.length" class="panel stack office-detail"><h3>选择地标位置</h3>
@@ -121,7 +131,7 @@ onMounted(()=>{
       <template v-if="current">
         <div class="row"><Stamp :record="{...current,region:current.region||region,stamp_kind:stampCategory,stamp_name:landmark}"/><div><h2>{{current.institution_name}}</h2><small>{{current.postal_code||'邮编待查'}} · {{current.address}}</small></div></div>
         <div v-if="guide" class="stamp-clue">
-          <h3>{{landmark}} · {{stampCategory}}</h3>
+          <h3>{{[landmark,stampCategory].filter(Boolean).join(' · ')}}</h3>
           <small v-if="current.source_index">{{stampTime(current)}}</small>
           <p>{{current.detail||'地点匹配，仍需确认戳种与函寄服务。'}}</p>
           <a v-if="preview&&selected===0" href="https://post.smzdm.com/p/ad79prdz/" target="_blank" rel="noopener noreferrer">查看公开记录 <ArrowUpRight/></a>
@@ -135,7 +145,7 @@ onMounted(()=>{
           <small v-else>{{lead.office_name}} · {{lead.reason}}<br>{{lead.source.title}}</small>
         </template>
         <a class="source" v-for="source in sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{source.title}}<ArrowUpRight/></a>
-        <a class="source" v-if="keyword" :href="'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent(query)" target="_blank" rel="noopener noreferrer"><BookOpen/>在小红书搜索「{{query}}」<ArrowUpRight/></a>
+        <a class="source" v-if="keyword||landmarkHint" :href="'https://www.xiaohongshu.com/search_result?keyword='+encodeURIComponent(query)" target="_blank" rel="noopener noreferrer"><BookOpen/>在小红书搜索「{{query}}」<ArrowUpRight/></a>
         <small>攻略仅供参考。景区纪念章与邮政日戳不同，寄出前请核对营业和函寄情况。</small>
       </template>
     </section>
@@ -147,11 +157,12 @@ onMounted(()=>{
 .direction{max-width:292px;margin-bottom:16px;gap:0}
 .direction :deep(span:first-child){position:absolute;clip-path:inset(50%)}
 @media(max-width:600px){.direction{max-width:none}.office-query label,.office-query button{flex-basis:100%}}
+.guide-form{margin-bottom:20px}.guide-form .searchline{margin-bottom:0;padding-bottom:14px}.guide-filter{padding:0 24px 17px}.guide-filter summary{cursor:pointer;color:var(--muted);font-size:13px}.guide-filter .grid2{margin-top:12px}
 .searchline{display:flex;align-items:end;gap:12px;padding:21px 24px;margin-bottom:20px;flex-wrap:wrap}.searchline label{flex:1 1 210px}.searchline label:first-child:not(:only-of-type){max-width:210px}
 .searchline .kind-picker{flex:1 1 125px;max-width:155px}
 .split{display:grid;grid-template-columns:minmax(290px,2fr) minmax(0,3fr);gap:20px;align-items:start}
 .offices{overflow:hidden}.office-option{display:grid;width:100%;text-align:left;gap:5px;border-top:1px solid var(--line);padding:17px 22px}.office-option.picked{background:var(--tint);box-shadow:inset 3px 0 var(--blue)}.office-option:hover{background:var(--hover)}
 .office-option .row{flex-wrap:wrap}.office-option .row small{margin-left:auto}.office-option>small{padding-left:28px}.office-option svg{color:var(--blue)}
 .office-detail{padding:26px}.office-detail .stamp{width:76px}.stamp-clue{border-top:1px solid var(--line);padding-top:18px;line-height:1.9}.stamp-clue p{margin:5px 0}.source{display:flex;gap:8px;align-items:center;font-weight:500}.library-item{padding:16px 24px}.library-item:last-child{border:none}
-@media(max-width:800px){.split{grid-template-columns:1fr}.searchline{padding:17px}.searchline label:first-child:not(:only-of-type){max-width:none}.office-detail{padding:19px}}
+@media(max-width:800px){.guide-filter{padding-inline:17px}.split{grid-template-columns:1fr}.searchline{padding:17px}.searchline label:first-child:not(:only-of-type){max-width:none}.office-detail{padding:19px}}
 </style>
