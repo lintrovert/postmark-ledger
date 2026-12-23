@@ -41,14 +41,15 @@ window.onhashchange=()=>{route.value=location.hash.slice(1)||'home'; window.scro
 export const toast=ref('')
 let timer:number
 export function flash(msg:string){toast.value=msg;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3500)}
-export async function api<T=any>(path:string,body?:unknown,method=body?'POST':'GET'):Promise<T>{
+export async function api<T=any>(path:string,body?:unknown,method=body?'POST':'GET',signal?:AbortSignal):Promise<T>{
   if(preview) throw Error('原型仅使用本地示例数据。')
   const headers:Record<string,string>={}
   if(!(body instanceof FormData))headers['Content-Type']='application/json'
   const pin=sessionStorage.getItem('postmark-browser')
   if(pin&&path!=='auth')headers['X-Admin-Token']=pin
-  const res=await fetch('/api/'+path,{method,cache:'no-store',credentials:'same-origin',headers,
+  const res=await fetch('/api/'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers,
     body:body instanceof FormData?body:body?JSON.stringify(body):undefined})
+  if(signal?.aborted)throw signal.reason
   if(res.status===401||path==='auth?action=logout'&&res.ok){user.value=null;sessionStorage.removeItem('postmark-browser')}
   const reply=await res.json()
   if(!res.ok)throw Error(reply.error||'操作未完成，请重试。')
