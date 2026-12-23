@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {gunzipSync} from 'node:zlib'
 const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const root=path.dirname(base)
-const release=path.join(base,'release','rc7')
+const release=path.join(base,'release','rc7.1')
 const bin=process.env.LEDGER_BIN_DIR
 if(!bin)throw Error('请设置 LEDGER_BIN_DIR，指向包含 windows 和 linux 两个二进制目录的路径。')
 if(existsSync(release))throw Error('交付目录已存在，为防止覆盖，请先另存现有版本。')
@@ -47,7 +47,7 @@ for(const line of new Set(go(['list','-deps','-f','{{if .Module}}{{.Module.Path}
 }
 const hashes=[]
 for(const platform of ['windows','linux','source']){
- const tag='postmark-2.0-rc7-'+platform+(platform==='source'?'':'-x64')
+ const tag='postmark-2.0-rc7.1-'+platform+(platform==='source'?'':'-x64')
  const dir=path.join(release,tag)
  const app=platform==='source'?path.join(dir,'next'):dir
  make(app)

@@ -283,6 +283,37 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			refs = append(refs, guideClaim{src.Index, match[1], src.Title})
 		}
 	}
+	// 原文与来源标题可能采用不同表述。只用同一段内明确出现的网点、目标戳和戳种补充引用。
+	verified := map[guideClaim]bool{}
+	for _, src := range items {
+		if data.articles[src.Index] == "" || invalidAssociation.MatchString(src.Title) {
+			continue
+		}
+		for _, cl := range refs[:min(len(refs), 24)] {
+			if cl.Evidence == "" || invalidAssociation.MatchString(cl.Evidence) {
+				continue
+			}
+			if _, ok := srcs[cl.Index]; !ok {
+				continue
+			}
+			o := stampOffice{Name: cl.Name, Region: r.Region}
+			for _, p := range scopedParagraphs(o, src.Title, data.articles[src.Index], r.StampKind, r.Keyword, false) {
+				if !clearBranch(o, p) || !hasMarkKind(p, r.StampKind) || !strings.Contains(cleanTarget(p), cleanTarget(r.Keyword)) || !agentHas(p, "启用", "保管", "可盖", "使用", "加盖", "实寄") {
+					continue
+				}
+				if !slices.ContainsFunc(quotedMarks(p), func(it stampOption) bool {
+					return it.Kind == r.StampKind && cleanTarget(it.Name) == cleanTarget(r.Keyword)
+				}) {
+					continue
+				}
+				evidence := guideClaim{src.Index, cl.Name, p}
+				if !verified[evidence] {
+					verified[evidence] = true
+					refs = append(refs, evidence)
+				}
+			}
+		}
+	}
 	type scored struct {
 		ref    guideClaim
 		weight int
@@ -295,6 +326,10 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			if m, valid := indirectRef(data, ref.Index, r.guidePlan, ref); valid {
 				incomplete = append(incomplete, guideLead{ref.Name, m, "来源不能直接核验，暂不填地址"})
 			}
+			continue
+		}
+		if verified[ref] {
+			queue = append(queue, scored{ref, 25})
 			continue
 		}
 		if rank := guideClaimScore(r.guidePlan, src, ref); rank > 0 {
