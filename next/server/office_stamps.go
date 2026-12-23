@@ -26,6 +26,7 @@ type stampOption struct {
 	Expired bool         `json:"expired,omitempty"`
 }
 type officeStampResult struct {
+	followUp        *guidePlan
 	Related         []guideSource    `json:"related,omitempty"`
 	Query           officeStampQuery `json:"query"`
 	Office          *stampOffice     `json:"office,omitempty"`
@@ -205,9 +206,12 @@ func lookupOfficeStamps(c *RequestContext, q officeStampQuery) (officeStampResul
 					city, _ := officeAreaNames(office)
 					result.RequireDistrict = len(catalogMatches(c, city, []string{office.Name}, true)[office.Name]) > 1
 					attachOfficeStamps(&result, data)
+					if status == "web" && result.followUp != nil && len(result.Stamps) == 0 && !guideNegative(data) && !result.RequireDistrict {
+						verifyOfficeTopic(c, provider, &result, func(plan *guidePlan) (guideNative, error) { return guideSearch(c, provider, plan) })
+					}
 					if status == "web" {
 						for _, it := range result.Stamps {
-							if it.Source == "网页线索" {
+							if it.Source == "网页线索" || it.Source == "交叉查询" {
 								rememberStamp(c, office, it)
 							}
 						}
@@ -294,7 +298,7 @@ var markLabel = regexp.MustCompile(`[（(](?:普通|文化|风景)日?戳[）)]$
 
 func cleanStampName(s string) string {
 	s = strings.TrimSuffix(strings.TrimSpace(s), "（演示）")
-	return strings.Trim(strings.TrimSpace(guideLandmark(markLabel.ReplaceAllString(s, ""))), "《》“”")
+	return strings.Trim(strings.TrimSpace(guideLandmark(markLabel.ReplaceAllString(s, ""))), "《》“”‘’")
 }
 
 func (r *officeStampResult) add(it stampOption) {
@@ -394,6 +398,82 @@ func stampCutoff(text, declared string) (string, bool) {
 	return date, true
 }
 
+// 仅在首轮没有可用记录时用一个公开主题反查，复用同一账号的检索限额和缓存。
+func verifyOfficeTopic(c *RequestContext, cfg agentConfig, r *officeStampResult, fetch func(*guidePlan) (guideNative, error)) {
+	p := r.followUp
+	if p == nil || r.Office == nil || r.Office.Edited || r.Query.LocalOnly || len(r.Stamps) > 0 || r.RequireDistrict {
+		return
+	}
+	data, status := searchGuideMemo(c, cfg, "stamp", p.Query, r.Query.Refresh, false, func() (guideNative, error) { return fetch(p) })
+	if status != "web" && status != "cached" {
+		return
+	}
+	body, err := agentAnswer(data.Output.Choices)
+	if err != nil {
+		return
+	}
+	rows, ok := parseGuideClaims(body)
+	if !ok {
+		return
+	}
+	srcs := sourceIndex(data)
+	for _, item := range rows {
+		src, ok := srcs[item.Index]
+		if !ok || guideClaimScore(*p, src, item) == 0 || !hasSubject(src.Title, *p) || !strings.Contains(cleanTarget(src.Title), cleanTarget(p.Keyword)) || !sameBranch(*r.Office, item.Name) {
+			continue
+		}
+		if !branchMentioned(*r.Office, item.Name, cleanTarget(item.Evidence)) || !agentHas(item.Evidence, "加盖", "盖戳", "可盖", "启用", "保管", "使用", "投放", "放置", "经办") {
+			continue
+		}
+		if !strings.Contains(src.Title+item.Evidence, p.Region) || !agentHas(src.Title+item.Evidence, p.StampKind, strings.ReplaceAll(p.StampKind, "日", "")) {
+			continue
+		}
+		o, unique := stampCatalogMatch(c, p.Region, item.Name)
+		if !unique || o.Edited || directoryID(o.Region, o.Name, o.Address) != r.Office.ID {
+			continue
+		}
+		until, ok := stampCutoff(src.Title+" "+item.Evidence, "")
+		if !ok {
+			continue
+		}
+		r.add(stampOption{Name: p.Keyword, Kind: p.StampKind, Link: &src, Source: "交叉查询", Until: until})
+		return
+	}
+}
+
+// 只使用本次检索返回的公开标题构造关键词。标题本身不作为网点持戳的依据。
+var officeTitleTopic = regexp.MustCompile(`^([^，。,|！:：·、]{2,32}?)(风景日?戳|文化日?戳)(?:启用|上线|发行|发布|[，。_！!|丨（( ]|$)`)
+
+func (r *officeStampResult) considerTopic(title, name, kind string) {
+	if r.followUp != nil || r.Office == nil || kind != "风景日戳" && kind != "文化日戳" || !categoryConsistent(title, kind) || !agentHas(title, kind, strings.ReplaceAll(kind, "日", "")) {
+		return
+	}
+	city, _ := officeAreaNames(*r.Office)
+	area := strings.TrimSuffix(city, "市")
+	if !guidePublicPlace(area, name) || !strings.Contains(title, area) || !strings.Contains(title, name) || agentHas(name, "纪念戳", "首日戳", "新款", "哪些", "加盖", "启用", "发布", "推出", "上线", "邮局", "支局", "集邮", "邮政", "最新", "专属", "戳", "攻略", "套色版", "合集", "新年版") {
+		return
+	}
+	r.followUp = guideNewPlan(area, name, kind)
+}
+func (r *officeStampResult) considerTitle(src guideSource) {
+	if r.followUp != nil || r.Office == nil {
+		return
+	}
+	city, _ := officeAreaNames(*r.Office)
+	area := strings.TrimSuffix(city, "市")
+	if !strings.HasPrefix(src.Title, area) {
+		return
+	}
+	tail := strings.TrimPrefix(strings.TrimPrefix(src.Title, area), "市")
+	tail = strings.TrimLeft(tail, " ：:·")
+	tail = strings.TrimPrefix(tail, "邮政")
+	for _, word := range []string{"正式启用", "启用", "推出", "发布", "上线"} {
+		tail = strings.TrimPrefix(tail, word)
+	}
+	if m := officeTitleTopic.FindStringSubmatch(tail); m != nil {
+		r.considerTopic(src.Title, strings.Trim(m[1], " “”‘’《》「」"), atlasKind(m[2]))
+	}
+}
 func attachOfficeStamps(r *officeStampResult, data guideNative) {
 	srcs := sourceIndex(data)
 	if r.Office == nil {
@@ -409,6 +489,7 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 		_, grade := canonicalSource(src.URL)
 		if grade >= 2 && len([]rune(stem)) >= 2 && (strings.Contains(src.Title, stem) || city != "" && strings.Contains(src.Title, strings.TrimSuffix(city, "市"))) && !slices.ContainsFunc(r.Related, func(v guideSource) bool { return v.URL == src.URL }) {
 			r.Related = append(r.Related, src)
+			r.considerTitle(src)
 		}
 		if len(r.Related) == 3 {
 			break
@@ -471,6 +552,9 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 			continue
 		}
 		name := cleanStampName(entry.Name)
+		if strings.HasSuffix(name, "彩色邮戳") || strings.HasSuffix(name, "套色邮戳") {
+			name = strings.TrimSuffix(name, "邮戳")
+		}
 		if agentHas(name, "纪念戳", "纪念邮戳", "临时戳", "首日戳", "邮资机戳", "纪念章", "纪念日戳", "邮资机宣传戳", "不详", "未明确", "未说明", "未知", "待查") {
 			continue
 		}
@@ -481,6 +565,7 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 			name = kind
 		}
 		text := cleanTarget(src.Title + evidence)
+		r.considerTopic(src.Title, name, kind)
 		if !branchMentioned(*r.Office, office, text) {
 			continue
 		}
