@@ -138,8 +138,8 @@ func scopedPeriod(text, kind, name string) (stampPeriod, bool) {
 }
 func periodFor(data guideNative, src guideSource, o stampOffice, kind, name, evidence, period, until string, district bool) (stampPeriod, bool) {
 	var doc stampPeriod
-	found := false
-	for _, s := range scopedParagraphs(o, src.Title, data.articles[src.Index], kind, name, district) {
+	paragraphs := scopedParagraphs(o, src.Title, data.articles[src.Index], kind, name, district)
+	for _, s := range paragraphs {
 		next, ok := scopedPeriod(s, kind, name)
 		if !ok {
 			return doc, false
@@ -149,34 +149,28 @@ func periodFor(data guideNative, src guideSource, o stampOffice, kind, name, evi
 			if !ok {
 				return doc, false
 			}
-			found = true
 		}
+	}
+	// 同一原文可记录多次换戳。不得从下一次启用倒推出上一枚的失效日。
+	if len(paragraphs) > 0 {
+		return doc, true
 	}
 	supplied, ok := scopedPeriod(src.Title+"。"+evidence, kind, name)
 	if !ok {
-		if !found {
-			return supplied, false
-		}
-		supplied = stampPeriod{}
+		return supplied, false
 	}
-	if period != "" && !containsOtherKind(period, kind) && !containsOtherKind(evidence, kind) && !agentHas(period, "活动时间", "发行时间", "营业时间") {
+	if period != "" && !containsOtherKind(period, kind) && !containsOtherKind(evidence, kind) && !agentHas(period, "活动时间", "发行时间", "营业时间", "推测", "推算", "推断") {
 		more, valid := stampValidity(period, "")
-		if !valid && !found {
+		if !valid {
 			return supplied, false
 		}
-		if valid {
-			supplied, valid = mergePeriod(supplied, more)
-			if !valid {
-				return supplied, false
-			}
+		if more.Until != "" && supplied.Until == "" && agentHas(evidence, "先后", "再次", "分别", "多次", "重新启用") {
+			return supplied, true
 		}
-	}
-	if found {
-		merged, agree := mergePeriod(doc, supplied)
-		if !agree {
-			return doc, false
+		supplied, valid = mergePeriod(supplied, more)
+		if !valid {
+			return supplied, false
 		}
-		supplied = merged
 	}
 	if until != "" && until != supplied.Until {
 		if _, ok := stampValidity("", until); !ok {

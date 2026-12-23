@@ -175,3 +175,26 @@ func TestRecentExpiryRevocation(t *testing.T) {
 		t.Fatal("不得从近期记录恢复已失效的戳")
 	}
 }
+func TestVerifiedParagraphOverridesInferredDate(t *testing.T) {
+	c := guideTestArea(t)
+	p := guideNewPlan("鹤州", "湖心亭", "风景日戳")
+	r := guideResult{guidePlan: *p}
+	var data guideNative
+	src := guideSource{1, "《湖心亭》邮票原地探微", "https://finance.sina.com.cn/roll/2026-07-18/doc-abcdef123456789.shtml"}
+	data.Output.SearchInfo.Results = []guideSource{src}
+	data.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"matches":[{"index":1,"office_name":"青石路邮政支局","evidence":"报道讨论邮票原地"}]}`}, "stop"}}
+	data.articles = map[int]string{1: "鹤州青石路邮政支局使用“青石路”普通日戳，该支局还使用“湖心亭”风景日戳。\n另一家邮局分别于2010年5月1日和2014年1月2日启用过同题戳。"}
+	guideAttach(c, &r, data)
+	if len(r.Candidates) != 1 || r.Candidates[0].Name != "青石路邮政支局" {
+		t.Fatalf("漏掉有明确原文的网点 %+v", r)
+	}
+	w, ok := periodFor(data, src, r.Candidates[0], "风景日戳", "湖心亭", "青石路邮政支局使用湖心亭风景日戳", "2010年5月1日至2014年1月1日", "", false)
+	if !ok || w.Until != "" || w.From != "" {
+		t.Fatalf("不得用下一次启用日期倒推有效期 %+v", w)
+	}
+	data.articles[1] = "鹤州青石路邮政支局使用“湖心亭”风景日戳，有效至2025年11月30日。"
+	w, ok = periodFor(data, src, r.Candidates[0], "风景日戳", "湖心亭", "青石路邮政支局使用湖心亭风景日戳", "2010年5月1日至2014年1月1日", "", false)
+	if !ok || w.Until != "2025-11-30" {
+		t.Fatalf("未采用原文的明确期限 %+v", w)
+	}
+}
