@@ -198,3 +198,28 @@ func TestVerifiedParagraphOverridesInferredDate(t *testing.T) {
 		t.Fatalf("未采用原文的明确期限 %+v", w)
 	}
 }
+func TestJointExpiryRequiresExplicitCommonDate(t *testing.T) {
+	r, d := inventorySource()
+	src := d.Output.SearchInfo.Results[0]
+	src.Title = "鹤州候鸟归来十五周年文化日戳启用"
+	joint := "本次文化日戳由鹤州市星桥邮政支局使用红色，南区石塔邮政支局使用黑色，截止使用日期均为2028年12月31日。"
+	d.articles = map[int]string{1: "鹤州星桥邮政支局首日为邮友加盖文化日戳。\n" + joint}
+	for _, name := range []string{"候鸟归来十五周年", "湿地候鸟归来十五周年"} {
+		w, ok := periodFor(d, src, *r.Office, "文化日戳", name, "鹤州市星桥邮政支局加盖文化日戳", "", "", false)
+		if !ok || w.Until != "2028-12-31" {
+			t.Errorf("多网点共用期限丢失 %s %+v", name, w)
+		}
+	}
+	for _, p := range []string{strings.ReplaceAll(joint, "均为", "为"), strings.ReplaceAll(joint, "星桥", "白沙"), strings.ReplaceAll(joint, "文化日戳", "普通日戳")} {
+		if _, ok := commonDeadline(*r.Office, src.Title, p, "文化日戳", "候鸟归来十五周年", false); ok {
+			t.Fatal("不应跨网点或类别套用时间")
+		}
+	}
+	d.Output.SearchInfo.Results[0].Title = "鹤州青杉路邮政局有风景日戳吗"
+	d.articles = nil
+	d.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"stamps":[{"index":1,"office_name":"星桥邮政支局","stamp_kind":"风景日戳","stamp_names":["松山"],"evidence":"鹤州星桥邮政支局可加盖松山风景日戳"}]}`}, "stop"}}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 0 {
+		t.Fatal("标题明确指向其他邮政局")
+	}
+}
