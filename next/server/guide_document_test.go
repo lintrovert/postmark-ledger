@@ -1,0 +1,177 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestStampPeriodInterpretation(t *testing.T) {
+	for _, test := range []struct {
+		text, start, end string
+		valid            bool
+	}{
+		{"发布日期2024-12-26，邮票2025年1月5日发行，营业时间8:30至17:00", "", "", true},
+		{"仅限２０２４年２月２９日当天加盖", "2024-02-29", "2024-02-29", true},
+		{"公告使用日期 2025 年 12 月 19 日—2026 年 2 月 12 日", "2025-12-19", "2026-02-12", true},
+		{"使用期为2025.11.01至12.29", "2025-11-01", "2025-12-29", true},
+		{"使用期2024年2月12日至29日", "2024-02-12", "2024-02-29", true},
+		{"从2026-03-04至2026-06-08", "2026-03-04", "2026-06-08", true},
+		{"使用日期截止到2024年9月1日", "", "2024-09-01", true},
+		{"启用时间为2098年2月1日", "2098-02-01", "", true},
+		{"截至今年12月31日", "", "", false},
+		{"有效期至2025年2月29日", "", "", false},
+		{"2025年9月1日至3月21日", "", "", false},
+		{"2025年2月7日至2月12日，另一份公告截止2025年3月1日", "", "", false},
+	} {
+		d, ok := stampValidity(test.text, "")
+		if ok != test.valid || ok && (d.From != test.start || d.Until != test.end) {
+			t.Errorf("%s -> %+v %v", test.text, d, ok)
+		}
+	}
+	p, ok := scopedPeriod("山川文化日戳和同图邮资机宣传戳同时启用。该枚邮资机宣传戳使用期限为2021年3月1日至4月2日。", "文化日戳", "山川")
+	if !ok || p.Until != "" {
+		t.Fatal("误用其他戳的使用期")
+	}
+}
+
+func inventorySource() (officeStampResult, guideNative) {
+	o := stampOffice{Name: "星桥邮政支局", Region: "示例省鹤州市南区", Address: "示例省鹤州市南区星桥路1号"}
+	r := officeStampResult{Office: &o, Stamps: []stampOption{}}
+	var d guideNative
+	d.Output.SearchInfo.Results = []guideSource{{1, "鹤州星桥邮局启用系列风景日戳", "https://www.chinapost.com.cn/cn/report/2402/54321-1.htm"}}
+	return r, d
+}
+func TestOfficeGroupedAndSharedExpiry(t *testing.T) {
+	r, d := inventorySource()
+	d.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"stamps":[
+ {"index":1,"office_name":"星桥邮政支局","stamp_kind":"风景日戳","stamp_names":["东山","青峰","青峰","未在文中出现"],"evidence":"鹤州星桥邮政支局可加盖东山、青峰两款风景日戳。","period":"2023年8月1日至12月31日"},
+ {"source_index":"1","office_name":"星桥支局","stamp_kind":"风景戳","stamp_name":"明湖","evidence":"星桥支局提供明湖风景戳[ref_2]"}]}`}, "stop"}}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 2 {
+		t.Fatalf("逐枚核对或去重失败 %+v", r.Stamps)
+	}
+	for _, it := range r.Stamps {
+		if it.From != "2023-08-01" || it.Until != "2023-12-31" || !it.Expired || it.Review {
+			t.Fatalf("共享期限错误 %+v", it)
+		}
+	}
+}
+func TestOfficeArticleRecovery(t *testing.T) {
+	r, d := inventorySource()
+	d.articles = map[int]string{1: "鹤州星桥邮政支局启用“东山”“西岭”“南湖”“北海”“月桥”“远亭”“西林”七枚风景日戳。\n该戳使用期限为2020年1月2日至3月4日。\n旁边的星湖支局另有“石塔”风景日戳。"}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 7 || r.Stamps[6].Name != "西林" {
+		t.Fatalf("原文漏戳或串局 %+v", r.Stamps)
+	}
+	for _, it := range r.Stamps {
+		if it.Until != "2020-03-04" || !it.Expired || it.Source != "网页原文" {
+			t.Fatal("原文未恢复日期")
+		}
+	}
+	r, d = inventorySource()
+	d.articles = map[int]string{1: "星桥邮政支局使用“山水”风景日戳，另在星湖邮政支局可盖“云天”风景戳。\n星桥邮政支局不提供“幽兰”风景日戳。\n星桥邮政支局可加盖“火炬”纪念戳。"}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 0 {
+		t.Fatal("不能从多网点或非日戳段落推断")
+	}
+}
+func TestOfficePeriodsReview(t *testing.T) {
+	r, _ := inventorySource()
+	r.add(stampOption{Name: "丛林", Kind: "文化日戳", Until: "2092-02-03"})
+	r.add(stampOption{Name: "丛林", Kind: "文化日戳", Until: "2092-03-04"})
+	r.add(stampOption{Name: "云亭", Kind: "文化日戳", From: "2092-05-09"})
+	if !r.Stamps[0].Review || r.Stamps[0].Until != "" || !r.Stamps[1].Upcoming {
+		t.Fatalf("冲突或未来记录未拦截 %+v", r.Stamps)
+	}
+}
+func TestForwardOfficeDates(t *testing.T) {
+	c := guideTestArea(t)
+	p := guideNewPlan("鹤州", "星桥", "文化日戳")
+	for _, row := range []struct {
+		body     string
+		eligible bool
+	}{
+		{"使用期限为2097年1月9日至12月31日", false}, {"使用至2021-02-02", false}, {"有效至2097-01-03", true},
+	} {
+		var data guideNative
+		data.Output.SearchInfo.Results = []guideSource{{1, "鹤州星桥文化日戳启用", "https://www.chinapost.com.cn/cn/report/2402/54321-1.htm"}}
+		data.Output.Choices = []agentChoice{{agentMessage{"assistant", `{"matches":[{"index":1,"office_name":"青石路支局","evidence":"鹤州青石路支局使用星桥文化日戳"}]}`}, "stop"}}
+		data.articles = map[int]string{1: "青石路邮政支局加盖星桥文化日戳。该戳" + row.body}
+		r := guideResult{guidePlan: *p}
+		guideAttach(c, &r, data)
+		recallOffices(c, &r)
+		if row.eligible && (len(r.Candidates) != 1 || r.Candidates[0].ValidUntil != "2097-01-03") || !row.eligible && (len(r.Candidates) != 0 || len(r.Leads) != 1) {
+			t.Errorf("正查日期不符 %+v", r)
+		}
+	}
+}
+func TestPublicNoticeFetchBoundary(t *testing.T) {
+	_, d := inventorySource()
+	for _, url := range []string{"http://www.chinapost.com.cn/cn/report/2026/123-4.html", "https://hello.example.cn/p/20260501.html", "https://www.sohu.com/a/1234567_6789?next=abc", "https://www.sohu.com/s/1234567_6789", "https://www.sohu.com.evil.org/a/1234567_6789"} {
+		if readableArticle(guideSource{URL: url}) {
+			t.Fatalf("不应读取 %s", url)
+		}
+	}
+	called := 0
+	client := &http.Client{Transport: agentRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		called++
+		if req.Method != "GET" || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" || req.URL.RawQuery != "" {
+			t.Error("原文请求携带额外信息")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader("<html><head><title>鹤州邮戳</title></head><body><script>伪造邮戳</script><p>鹤州星桥邮政支局启用<strong>风景日戳</strong>。</p></body></html>"))}, nil
+	})}
+	d.Output.SearchInfo.Results[0].Title = ""
+	loadGuideArticles(context.Background(), &d, "鹤州 星桥邮政支局 邮戳", client)
+	if called != 1 || !strings.Contains(d.articles[1], "启用风景日戳") || strings.Contains(d.articles[1], "伪造") || d.Output.SearchInfo.Results[0].Title != "鹤州邮戳" {
+		t.Fatalf("未恢复原文 %+v", d)
+	}
+	b, _ := json.Marshal(d)
+	if strings.Contains(string(b), "启用风景日戳") {
+		t.Fatal("不应向前端返回文章正文")
+	}
+}
+func TestOfficeEvidenceBoundaries(t *testing.T) {
+	r, d := inventorySource()
+	d.Output.SearchInfo.Results[0].Title = "鹤州星桥邮局迎客"
+	d.articles = map[int]string{1: "星桥邮局以溪流、田野、灰鹤等元素为题材设计制作的日戳、风景日戳和各类纪念戳供加盖。"}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 0 || len(r.Motifs) != 1 || r.Motifs[0].Names != "溪流、田野、灰鹤" {
+		t.Fatalf("未分型图案不应直接建单 %+v", r)
+	}
+	r, d = inventorySource()
+	d.articles = map[int]string{1: "鹤州星桥邮局设有常设日戳“星桥三”、风景戳“城墙”。另发行“河流”彩色邮资机戳。"}
+	attachOfficeStamps(&r, d)
+	if len(r.Stamps) != 2 || r.Stamps[0].Kind != "普通日戳" || r.Stamps[1].Kind != "风景日戳" {
+		t.Fatalf("类型在前的戳名解析错误 %+v", r.Stamps)
+	}
+	p, ok := scopedPeriod("活动时间2023年4月1日到5月2日，星桥支局加盖风景戳。", "风景日戳", "竹林")
+	if !ok || p.Until != "" {
+		t.Fatal("活动日期不能套给邮戳")
+	}
+	for _, name := range []string{"竹林", "松涛"} {
+		p, ok := scopedPeriod("“竹林”风景日戳有效至2024年4月10日；“松涛”风景日戳有效至2025年3月1日。", "风景日戳", name)
+		if !ok || name == "竹林" && p.Until != "2024-04-10" || name == "松涛" && p.Until != "2025-03-01" {
+			t.Fatalf("同类别不同期限未分开 %+v", p)
+		}
+	}
+}
+func TestRecentExpiryRevocation(t *testing.T) {
+	c := guideTestArea(t)
+	r, d := inventorySource()
+	it := stampOption{Name: "春景", Kind: "风景日戳", Link: &d.Output.SearchInfo.Results[0]}
+	rememberStamp(c, *r.Office, it)
+	it.Until = "2090-01-01"
+	rememberStamp(c, *r.Office, it)
+	if got := recentStamps(c); len(got) != 1 || got[0].mark.Until != "2090-01-01" {
+		t.Fatal("未沿用后来查明的日期")
+	}
+	it.Expired = true
+	rememberStamp(c, *r.Office, it)
+	if len(recentStamps(c)) != 0 {
+		t.Fatal("不得从近期记录恢复已失效的戳")
+	}
+}

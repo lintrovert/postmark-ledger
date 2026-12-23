@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// 不抓取返回链接，只处理百炼提供的公开来源元数据。仅重建文章的规范地址。
+// 这里仅重建百炼返回的文章规范地址。原文核对另有更小的域名和路径允许列表。
 var (
 	domainName     = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,20}$`)
 	articlePath    = regexp.MustCompile(`^/[a-zA-Z0-9_./~-]+$`)
@@ -92,7 +92,7 @@ func canonicalSource(raw string) (string, int) {
 		if guideSMZDMRE.MatchString(p) {
 			return base + p, 2
 		}
-	case host == "www.fanshouji.com":
+	case host == "www.fanshouji.com" || host == "fanshouji.com":
 		if socialSlug.MatchString(p) {
 			return base + p, 2
 		}
@@ -120,7 +120,9 @@ func canonicalSource(raw string) (string, int) {
 		if phoenixArticle.MatchString(p) {
 			return base + p, 3
 		}
-	case host == "news.qq.com":
+	case host == "www.toutiao.com" && strings.HasPrefix(p, "/article/") && numbered.MatchString(strings.TrimSuffix(strings.TrimPrefix(p, "/article/"), "/")):
+		return base + p, 2
+	case host == "news.qq.com" || host == "new.qq.com":
 		if strings.HasPrefix(p, "/rain/a/") && articleID.MatchString(p) {
 			return base + p, 4
 		}
@@ -214,10 +216,19 @@ func sortedSources(sources []guideSource, p guidePlan) {
 func sourceIndex(data guideNative) map[int]guideSource {
 	index := map[int]guideSource{}
 	duplicates := map[int]bool{}
+	seenRaw := map[int]string{}
 	for i, raw := range data.Output.SearchInfo.Results {
 		if i >= 40 {
 			break
 		}
+		if old, known := seenRaw[raw.Index]; known && old != raw.URL {
+			if a, _ := canonicalSource(old); a == "" {
+				duplicates[raw.Index] = true
+			} else if b, _ := canonicalSource(raw.URL); a != b {
+				duplicates[raw.Index] = true
+			}
+		}
+		seenRaw[raw.Index] = raw.URL
 		src, ok := guideValidateSource(raw)
 		if !ok {
 			continue

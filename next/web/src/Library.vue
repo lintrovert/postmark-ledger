@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref,computed,onMounted,defineAsyncComponent,watch } from 'vue'
 import { section, type OfficeQuery } from './core'
+import {stampTime,canRequestStamp} from './stampTime'
 import ChoiceStrip from './ChoiceStrip.vue'
 import OfficeStamps from './OfficeStamps.vue'
 const Dispatch=defineAsyncComponent(()=>import('./Dispatch.vue'))
@@ -64,7 +65,7 @@ async function lookup(type:string,place=''){
  }catch(e){if(request===revision)msg.value=(e as Error).message}finally{busy.value=false}
 }
 function useOffice(){
- if(!current.value||busy.value)return
+ if(!current.value||busy.value||!canRequestStamp(current.value))return
  create({region:region.value,keyword:landmark.value,nearby:false,total_quantity:null,items:[{name:'明信片',participant:'本人',stamp_name:guide?landmark.value+stampCategory.value:'',quantity:1}],return_request:'',warnings:[]},[current.value])
 }
 onMounted(()=>{
@@ -121,10 +122,11 @@ onMounted(()=>{
         <div class="row"><Stamp :record="{...current,region:current.region||region,stamp_kind:stampCategory,stamp_name:landmark}"/><div><h2>{{current.institution_name}}</h2><small>{{current.postal_code||'邮编待查'}} · {{current.address}}</small></div></div>
         <div v-if="guide" class="stamp-clue">
           <h3>{{landmark}} · {{stampCategory}}</h3>
+          <small v-if="current.source_index">{{stampTime(current)}}</small>
           <p>{{current.detail||'地点匹配，仍需确认戳种与函寄服务。'}}</p>
           <a v-if="preview&&selected===0" href="https://post.smzdm.com/p/ad79prdz/" target="_blank" rel="noopener noreferrer">查看公开记录 <ArrowUpRight/></a>
         </div>
-        <div><n-button type="primary" @click="useOffice">用此网点建单</n-button></div>
+        <div><n-button v-if="canRequestStamp(current)" type="primary" @click="useOffice">用此网点建单</n-button></div>
       </template>
       <template v-if="guide">
         <div class="actions"><h3>公开攻略</h3><span class="spacer"/><n-button v-if="canSearch" :disabled="busy" @click="lookup('online')" size="small">百炼联网查证</n-button></div>

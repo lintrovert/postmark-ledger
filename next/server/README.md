@@ -127,3 +127,9 @@ go build -o "$env:TEMP\postmark-server.exe" .
 登录且拥有信件管理权限的账号可调用 `POST /api/agent/office-stamps`，提交 `{"office":"样例路邮政所","region":"示例市","local_only":true}`。地区和仅查本地开关可选。返回 `choices` 时，保留原查询并传回选中项的 `office_id`（选中项的 `id` 值）。共享名录页面可直接传对应行的 `lookup_id`。服务端重新比对名称、地区和地址，已变更的选项需要重新查找。
 
 结果按 `office`、`stamps`、`search_status` 返回。网页查询使用站点单独启用的百炼搜索，不传整段留言、收藏或个人联系方式。重复查询复用同一账号近期的结果，传 `refresh: true` 可刷新，仍受每分钟次数限制。该接口不创建信件。工作台通过 `POST /api/agent` 查询时，返回 `intent=office_stamps`，沿用当前账号的对话历史。
+
+### 来源和日期
+
+检索只使用公开关键词。对返回的新闻、政务和邮政公告，程序只尝试读取可识别的公开文章路径。单页限 1 MiB，不跟随跳转，不加载脚本或附属资源。超时或页面不可用时保留检索资料，正文不返回前端、不写入对话。相同来源缺失或矛盾时，不用邻近网点补位。
+
+反查每个戳可带 `valid_from` 和 `valid_until`。两端日期都包含当天，使用北京时间。`expired`、`upcoming` 和 `period_review` 区分过期、尚未启用和待核对。缺失日期不表示永久有效。`motifs` 只列出报道中未逐枚指明戳种的图案，`unconfirmed_titles` 不包含原始跳转链接。

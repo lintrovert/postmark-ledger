@@ -105,6 +105,29 @@ async function run(){
    await button('取消').last().click()
    await get('.detail').waitFor({state:'hidden'})
    await button('新对话').click()
+   const inventory={query:{office:'春湖邮政支局'},office:{id:'fixture',institution_name:'春湖邮政支局',region:'样例市',address:'样例市春湖路1号',postal_code:'000001'},stamps:[
+     {stamp_name:'湖心岛',stamp_kind:'风景日戳',source:'演示资料',valid_from:'2020-01-01',valid_until:'2099-12-31'},
+     {stamp_name:'古城墙',stamp_kind:'文化日戳',source:'演示资料',valid_until:'2020-12-31'},
+     {stamp_name:'春湖',stamp_kind:'普通日戳',source:'演示资料'},
+     {stamp_name:'水榭',stamp_kind:'风景日戳',source:'演示资料',valid_from:'2099-08-01'},
+     {stamp_name:'白鹭',stamp_kind:'风景日戳',source:'演示资料',period_review:true},
+     {stamp_name:'石桥',stamp_kind:'风景日戳',source:'演示资料',valid_from:'2021-01-01'},
+     {stamp_name:'芦花',stamp_kind:'风景日戳',source:'演示资料',valid_until:'2099-09-30'}
+   ],search_status:'local'}
+   await page.route('**/api/agent',route=>route.fulfill({json:{ok:true,data:{intent:'office_stamps',reply:'春湖邮政支局',office_stamps:inventory}}}),{times:1})
+   await agent('春湖邮政支局有哪些戳')
+   await button('查看全部 7 款').click()
+   checked(await get('.office-mark').count()===7&&await button('一键求戳').count()===4,'多枚戳的过期、待启用和冲突记录不可一键求戳')
+   const periods=await get('.office-stamps').innerText()
+   checked(['未查到明确期限','已过期','未启用','使用期限待核对','2020-01-01 至 2099-12-31'].every(t=>periods.includes(t)),'逐枚显示期限和缺失提示')
+   checked(await get('.office-mark').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth+1)),'时间与按钮排列不溢出')
+   await snap('多枚戳和使用期限')
+   await get('.office-mark').filter({hasText:'芦花'}).getByRole('button').click()
+   await get('.detail .stamp-fields input:not([type=checkbox])').first().waitFor()
+   checked(await get('.detail .stamp-fields input:not([type=checkbox])').first().inputValue()==='芦花'&&requests.filter(x=>x[1]==='/api/letters').length===countBefore,'展开后所选戳种正确且没有提交')
+   await button('取消').last().click()
+   await get('.detail').waitFor({state:'hidden'})
+   await button('新对话').click()
    const bay=await agent('我要求一个南昌八一起义纪念馆的风景戳 内含两张明信片')
    await button('选这家').waitFor()
    checked(bay.draft?.items[0]?.participant==='本人'&&bay.draft?.total_quantity===2&&bay.draft?.stamp_count===1,'先查戳，戳数与内件分离')

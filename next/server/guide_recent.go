@@ -19,15 +19,28 @@ func guideCache(c *RequestContext) *guideMemo {
 }
 
 func rememberStamp(c *RequestContext, o stampOffice, it stampOption) {
-	if o.Edited || o.Address == "" || it.Expired || it.Link == nil || it.Link.URL == "" || it.Name == "" || it.Name == it.Kind {
+	if o.Edited || o.Address == "" || it.Link == nil || it.Link.URL == "" || it.Name == "" || it.Name == it.Kind {
 		return
 	}
 	memo := guideCache(c)
 	memo.Lock()
 	defer memo.Unlock()
 	id := directoryID(o.Region, o.Name, o.Address)
-	for _, prev := range memo.stamps {
+	if it.Upcoming || it.Review || it.Expired {
+		memo.stamps = slices.DeleteFunc(memo.stamps, func(v recentStamp) bool {
+			return v.id == id && v.owner == c.User.ID && v.install == c.User.install && v.mark.Name == it.Name && v.mark.Kind == it.Kind
+		})
+		return
+	}
+	for i, prev := range memo.stamps {
 		if prev.owner == c.User.ID && prev.install == c.User.install && prev.id == id && prev.mark.Name == it.Name && prev.mark.Kind == it.Kind && prev.mark.Link.URL == it.Link.URL && time.Since(prev.at) < 20*time.Minute {
+			if (prev.mark.Until == "" && it.Until != "") || (prev.mark.From == "" && it.From != "") {
+				p, valid := mergePeriod(stampPeriod{prev.mark.From, prev.mark.Until}, stampPeriod{it.From, it.Until})
+				if valid {
+					memo.stamps[i].mark.From = p.From
+					memo.stamps[i].mark.Until = p.Until
+				}
+			}
 			return
 		}
 	}
@@ -43,7 +56,7 @@ func recentStamps(c *RequestContext) []recentStamp {
 	defer memo.Unlock()
 	var current []recentStamp
 	for _, v := range memo.stamps {
-		if v.owner == c.User.ID && v.install == c.User.install && time.Since(v.at) < 20*time.Minute && (v.mark.Until == "" || v.mark.Until >= letterToday()) {
+		if v.owner == c.User.ID && v.install == c.User.install && time.Since(v.at) < 20*time.Minute && (v.mark.Until == "" || v.mark.Until >= letterToday()) && (v.mark.From == "" || v.mark.From <= letterToday()) {
 			current = append(current, v)
 		}
 	}
@@ -58,11 +71,11 @@ func rememberGuide(c *RequestContext, r *guideResult, row stampOffice, claim gui
 	if !agentHas(cleanTarget(claim.Evidence), officeBase(row.Name), officeBase(claim.Name)) || !agentHas(claim.Evidence, "加盖", "盖戳", "使用", "保管", "启用", "投放", "可盖") {
 		return
 	}
-	until, ok := stampCutoff(src.Title+" "+claim.Evidence, "")
-	if !ok || until != "" && until < letterToday() {
+	until := row.ValidUntil
+	if until != "" && until < letterToday() {
 		return
 	}
-	rememberStamp(c, row, stampOption{Name: r.Keyword, Kind: r.StampKind, Link: &src, Until: until})
+	rememberStamp(c, row, stampOption{Name: r.Keyword, Kind: r.StampKind, Link: &src, From: row.ValidFrom, Until: until})
 }
 
 func recallOffices(c *RequestContext, r *guideResult) {
@@ -70,7 +83,7 @@ func recallOffices(c *RequestContext, r *guideResult) {
 		return
 	}
 	for _, v := range recentStamps(c) {
-		if v.mark.Kind != r.StampKind || cleanTarget(v.mark.Name) != cleanTarget(r.Keyword) {
+		if r.excluded[v.id] || v.mark.Kind != r.StampKind || cleanTarget(v.mark.Name) != cleanTarget(r.Keyword) {
 			continue
 		}
 		o, unique := stampCatalogMatch(c, r.Region, v.office)
@@ -91,12 +104,20 @@ func recallOffices(c *RequestContext, r *guideResult) {
 		o.Source = "近期网页线索 · 站内名录"
 		o.Detail = "近期查询曾找到这枚邮戳，请先核实当前办理情况。"
 		o.Citation = src.Index
+		o.ValidFrom = v.mark.From
+		o.ValidUntil = v.mark.Until
 		r.Candidates = append(r.Candidates, o)
 		r.Warnings = slices.DeleteFunc(r.Warnings, func(s string) bool {
 			return agentHas(s, "没有可与网点名录", "未返回可核实", "未能完整解析")
 		})
 		break
 	}
+}
+func (r *guideResult) eligible(rows []stampOffice) []stampOffice {
+	if r == nil || len(r.excluded) == 0 {
+		return rows
+	}
+	return slices.DeleteFunc(rows, func(o stampOffice) bool { return r.excluded[directoryID(o.Region, o.Name, o.Address)] })
 }
 func guideNegative(data guideNative) bool {
 	if text, e := agentAnswer(data.Output.Choices); e == nil && invalidAssociation.MatchString(text) {
