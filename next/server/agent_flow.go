@@ -160,12 +160,62 @@ func resolveStampSplit(message string, prior *agentDraft) *agentDraft {
 	return d
 }
 
-// 仅缓存公开检索返回的候选结果。同账号追问数量或核对草稿不再次扣费。
-type searchMemo struct {
+// 仅复用同一账号的公开检索响应。为不同网点分别保留结果，限制总容量。
+type guideMemoEntry struct {
+	tag  string
+	at   time.Time
+	data guideNative
+}
+type guideMemo struct {
 	sync.Mutex
-	query  string
-	when   time.Time
-	result guideNative
+	entries []guideMemoEntry
+	stamps  []recentStamp
+}
+
+func searchGuideMemo(c *RequestContext, cfg agentConfig, mode, query string, refresh, skip bool, fetch func() (guideNative, error)) (guideNative, string) {
+	memo := guideCache(c)
+	tag := strings.Join([]string{c.User.ID, c.User.install, cfg.Model, mode, query}, "\x00")
+	memo.Lock()
+	memo.entries = slices.DeleteFunc(memo.entries, func(entry guideMemoEntry) bool { return time.Since(entry.at) > 12*time.Hour })
+	var prev guideMemoEntry
+	for _, item := range memo.entries {
+		if item.tag == tag {
+			prev = item
+			break
+		}
+	}
+	memo.Unlock()
+	if !refresh && prev.tag != "" && (time.Since(prev.at) < 20*time.Minute || skip) {
+		return prev.data, "cached"
+	}
+	if skip {
+		return guideNative{}, "local"
+	}
+	if err := agentLimit(c, "guide", 8); err != nil {
+		if prev.tag != "" {
+			return prev.data, "earlier"
+		}
+		return guideNative{}, "limited"
+	}
+	data, err := fetch()
+	if err != nil {
+		if prev.tag != "" {
+			return prev.data, "earlier"
+		}
+		return guideNative{}, "failed"
+	}
+	if len(data.Output.SearchInfo.Results) == 0 && len(prev.data.Output.SearchInfo.Results) > 0 && !guideNegative(data) {
+		return prev.data, "earlier"
+	}
+	memo.Lock()
+	defer memo.Unlock()
+	memo.entries = slices.DeleteFunc(memo.entries, func(item guideMemoEntry) bool { return item.tag == tag })
+	memo.entries = append(memo.entries, guideMemoEntry{tag, time.Now(), data})
+	if len(memo.entries) > 48 {
+		memo.entries[0] = guideMemoEntry{}
+		memo.entries = memo.entries[1:]
+	}
+	return data, "web"
 }
 
 func researchOffice(c *RequestContext, out *agentResponse, in agentInput, r *guideResult) {
@@ -191,31 +241,15 @@ func researchOffice(c *RequestContext, out *agentResponse, in agentInput, r *gui
 	if !ok {
 		return
 	}
-	lookup, _ := c.Server.State.LoadOrStore("agent.public-guide."+c.User.ID, &searchMemo{})
-	memo := lookup.(*searchMemo)
-	memo.Lock()
-	defer memo.Unlock()
-	tag := provider.Model + " " + plan.Query
-	if memo.query == tag && time.Since(memo.when) < 20*time.Minute && !agentHas(in.Message, "重新查", "刷新搜索") {
-		guideAttach(c, r, memo.result)
-		out.SearchStatus = "cached"
-		return
+	skip := in.Previous != nil && in.Previous.Region == plan.Region && guideLandmark(in.Previous.Keyword) == plan.Keyword && !agentHas(in.Message, "查", "搜", "攻略", "网页", "小红书")
+	result, status := searchGuideMemo(c, provider, "stamp", plan.Query, agentHas(in.Message, "重新查", "刷新搜索"), skip, func() (guideNative, error) { return guideSearch(c, provider, plan) })
+	out.SearchStatus = status
+	if status == "web" || status == "cached" || status == "earlier" {
+		guideAttach(c, r, result)
+		if !agentHas(in.Message, "重新查", "刷新搜索") && !guideNegative(result) {
+			recallOffices(c, r)
+		}
 	}
-	if in.Previous != nil && in.Previous.Region == plan.Region && in.Previous.Keyword == plan.Keyword && !agentHas(in.Message, "查", "搜", "攻略", "网页", "小红书") {
-		return
-	}
-	if err := agentLimit(c, "guide", 8); err != nil {
-		out.SearchStatus = "limited"
-		return
-	}
-	result, err := guideSearch(c, provider, plan)
-	if err != nil {
-		out.SearchStatus = "failed"
-		return
-	}
-	memo.result, memo.when, memo.query = result, time.Now(), tag
-	out.SearchStatus = "web"
-	guideAttach(c, r, result)
 }
 
 var followItems = regexp.MustCompile(`^(?:给我|我要|就要|要|做|那就|帮我|寄|来|用|内含|生成|加|再来|[ ，,])*` + agentCount + `\s*(明信片|戳卡|信封|邮票|卡片|邮简)[ 。！!]*$`)

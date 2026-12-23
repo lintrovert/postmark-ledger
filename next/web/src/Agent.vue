@@ -2,12 +2,13 @@
 import {numberFor} from './printText'
 import { nextTick,ref,onMounted } from 'vue'
 import ChatHistory from './ChatHistory.vue'
+import OfficeStamps from './OfficeStamps.vue'
 import AgentDraft from './AgentDraft.vue'
-import { ArrowUp,Sparkles,FilePlus2,Search,Inbox,MapPinned,ArrowRight,RotateCcw,History,Send } from '@lucide/vue'
+import { ArrowUp,Sparkles,FilePlus2,Search,Inbox,MapPinned,ArrowRight,RotateCcw,History,Landmark } from '@lucide/vue'
 import {api,can,preview,admin,records,states,lastRow,show,create,presets,flash,go,type Reply,type Intent,type RecordRow,type Draft} from './core'
 const historyOpen=ref(false),restored=ref(false)
 const text=ref(''),busy=ref(false),chat=ref<{message:string,answer:Reply}[]>([]),feed=ref<HTMLElement>(),input=ref<HTMLTextAreaElement>()
-const shortcuts=[['帮我寄两张明信片去南昌滕王阁附近的邮局，一张盖风景戳，一张盖普通日戳，先别合并寄回','留言建单',FilePlus2],['检查还没寄出的信件','检查待寄',Search],['有哪些信可以登记回收','登记回收',Inbox],['南昌滕王阁的风景日戳去哪里盖？','找风景戳',MapPinned]] as const
+const shortcuts=[['帮我寄两张明信片去南昌滕王阁附近的邮局，一张盖风景戳，一张盖普通日戳，先别合并寄回','留言建单',FilePlus2],['检查还没寄出的信件','检查待寄',Search],['有哪些信可以登记回收','登记回收',Inbox],['南昌滕王阁的风景日戳去哪里盖？','找风景戳',MapPinned],['南昌胜利路邮政所有哪些戳？','按邮局查戳',Landmark]] as const
 const newConversation=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 let conversation=newConversation()
 let prior:Draft|undefined
@@ -69,9 +70,10 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
  <ChatHistory v-model:show="historyOpen" @resume="resume" @removed="id=>{if(id===conversation)clear()}"/>
  <div v-if="chat.length" class="chat" ref="feed" aria-live="polite">
   <div v-for="(pair,i) in chat" :key="i">
-   <p class="bubble">{{pair.message}}</p><p v-if="i!==chat.length-1||restored||!pair.answer.draft&&pair.answer.intent!=='stamp'">{{pair.answer.reply}}</p>
+   <p class="bubble">{{pair.message}}</p><p v-if="i!==chat.length-1||restored||!pair.answer.office_stamps&&!pair.answer.draft&&pair.answer.intent!=='stamp'">{{pair.answer.reply}}</p>
    <template v-if="i===chat.length-1&&!restored">
-    <AgentDraft v-if="pair.answer.draft||pair.answer.intent==='stamp'" :key="pair.message+i" :answer="pair.answer" :searchable="searchable"/>
+    <OfficeStamps v-if="pair.answer.office_stamps" :key="pair.message+i" :initial="pair.answer.office_stamps"/>
+    <AgentDraft v-else-if="pair.answer.draft||pair.answer.intent==='stamp'" :key="pair.message+i" :answer="pair.answer" :searchable="searchable"/>
     <button v-if="pair.answer.intent==='stamp'" class="linky" @click="guide(pair.answer)">查看网点和盖戳攻略<ArrowRight/></button>
     <button class="search-result" v-for="r in pair.answer.letters" :key="r.id" @click="pick(r,pair.answer.intent)"><strong>{{r.institution_name}}</strong><small :title="r.letter_no">{{numberFor(r)}}</small><span class="spacer"/>{{states[r.status]}} <ArrowRight/></button>
     <template v-if="!pair.answer.draft&&pair.answer.intent!=='stamp'"><p v-for="s in pair.answer.warnings" :key="s" class="notice">{{s}}</p></template>
@@ -81,7 +83,7 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
  </div>
  <form @submit.prevent="send">
   <textarea ref="input" v-model="text" rows="2" maxlength="4000" :disabled="busy" @keydown.enter.exact="e=>{if(!e.isComposing){e.preventDefault();send()}}"
-   :placeholder="busy?'正在查戳和核对名录…':chat.length?'补充要求，或继续查询…':'想办什么？例如，帮我寄两张明信片去南昌滕王阁，盖风景戳…'" aria-label="输入寄信指令"></textarea>
+   :placeholder="busy?'正在查戳和核对名录…':chat.length?'补充要求，或继续查询…':'输入邮局名查有哪些戳，或告诉我想求什么戳…'" aria-label="输入寄信指令"></textarea>
   <div class="composer"><button v-for="[m,label,icon] in shortcuts" :key="label" type="button" class="example" @click="example(m)"><component :is="icon"/>{{label}}</button><span class="spacer"/>
    <button class="send" :disabled="busy||!text.trim()" aria-label="发送指令"><ArrowUp/></button>
   </div>
@@ -95,5 +97,6 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
 .engine{color:var(--muted);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.engine:hover{color:var(--blue)}
 .agent-head b,.agent-head .linky{white-space:nowrap;flex:none}
+@media(max-width:680px){.composer .example:nth-of-type(4){display:none}}
 @media(max-width:680px){.agent-prompt{display:none}.engine{max-width:28%}.agent-head:has(.linky:not(.history-open)) .engine{display:none}.agent-head{flex-wrap:wrap}}
 </style>

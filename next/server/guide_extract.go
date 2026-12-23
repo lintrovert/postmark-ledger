@@ -22,7 +22,7 @@ type guideClaim struct {
 var (
 	citationMarker     = regexp.MustCompile(`(?i)\[(?:ref_|citation:)([0-9]{1,4})\]`)
 	bareCitation       = regexp.MustCompile(`\[([0-9]{1,4})\]`)
-	invalidAssociation = regexp.MustCompile(`不(?:提供|受理|开放|能盖|能加盖|可盖|可加盖|支持|确定|在此|包含该戳)|没(?:有|找到|查到)|未(?:发现|查到|确认|核实|找到|提供|提及|能证实)|无法(?:确认|核实|加盖)|已(?:停用|撤销|撤并|搬迁|关闭|停止)|已无|仅供参考|附近的?邮局|仅售|非邮政|旅游纪念章|景区纪念章|仅为推测|暂不|不一定|未必|并非`)
+	invalidAssociation = regexp.MustCompile(`不(?:提供|受理|开放|能盖|能加盖|可盖|可加盖|支持|确定|在此|包含该戳)|没(?:有|找到|查到)|未(?:发现|查到|确认|核实|找到|提供|提及|能证实)|无法(?:确认|核实|加盖)|已(?:停用|撤销|撤并|搬迁|关闭|停止)|已无|仅供参考|附近的?邮局|仅售|非邮政|旅游纪念章|景区纪念章|仅为推测|未能找到|并未|现已停|已过期|已失效|已撤下|不再提供|停止使用|无此戳|没有此戳|暂不|不一定|未必|并非`)
 	sourceNumber       = regexp.MustCompile(`^(?:[0-9]{1,4}|\[?(?:ref_|citation:)?[0-9]{1,4}\]?)$`)
 	numberInTag        = regexp.MustCompile(`[0-9]{1,4}`)
 	namedInTitle       = regexp.MustCompile(`(?:^|[，。！：、,；: 【】“”》]|前往|可在|请到|可到|设在|位于|在|到|由)([\p{Han}0-9·]{2,19}?(?:邮政支局|邮电支局|邮政所|邮电所|邮政局|邮电局|邮局|支局|营业所))(?:启用|推出|加盖|开办|盖戳|可盖|正式|有|独家|[ ，。！：、,；:【】“”])`)
@@ -44,6 +44,41 @@ func readIndex(v any) int {
 	id, _ := strconv.Atoi(numberInTag.FindString(s))
 	return id
 }
+
+// 模型可能把同一条依据的来源合并成数组。多组编号必须一致，正文角标也只能引用其中的编号。
+func claimIndices(row map[string]any) []int {
+	var ids []int
+	for _, field := range []string{"index", "source_index", "indices", "source_indices"} {
+		v, exists := row[field]
+		if !exists {
+			continue
+		}
+		raw, ok := v.([]any)
+		if !ok {
+			raw = []any{v}
+		}
+		if len(raw) == 0 || len(raw) > 6 {
+			return nil
+		}
+		var current []int
+		for _, n := range raw {
+			id := readIndex(n)
+			if id < 1 || id > 1000 {
+				return nil
+			}
+			if !slices.Contains(current, id) {
+				current = append(current, id)
+			}
+		}
+		slices.Sort(current)
+		if len(ids) > 0 && !slices.Equal(current, ids) {
+			return nil
+		}
+		ids = current
+	}
+	return ids
+}
+
 func claimRows(value any) ([]guideClaim, bool) {
 	rows, ok := value.([]any)
 	if !ok {
@@ -67,17 +102,14 @@ func claimRows(value any) ([]guideClaim, bool) {
 		}
 		name, _ := row["office_name"].(string)
 		evidence, _ := row["evidence"].(string)
-		id := readIndex(row["index"])
-		if id == 0 {
-			id = readIndex(row["source_index"])
-		}
-		if id == 0 || id > 1000 {
+		ids := claimIndices(row)
+		if len(ids) == 0 {
 			continue
 		}
 		conflicted := false
 		for _, rx := range []*regexp.Regexp{citationMarker, bareCitation} {
 			for _, marker := range rx.FindAllStringSubmatch(name+" "+evidence, -1) {
-				if readIndex(marker[1]) != id {
+				if !slices.Contains(ids, readIndex(marker[1])) {
 					conflicted = true
 				}
 			}
@@ -88,7 +120,9 @@ func claimRows(value any) ([]guideClaim, bool) {
 		if conflicted || !officeText.MatchString(name) || !officeSuffix.MatchString(strings.TrimRight(name, "）)")) || !agentText(evidence, 220) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(evidence) {
 			continue
 		}
-		out = append(out, guideClaim{id, name, evidence})
+		for _, id := range ids {
+			out = append(out, guideClaim{id, name, evidence})
+		}
 	}
 	return out, len(rows) == 0 || len(out) > 0
 }
@@ -187,14 +221,14 @@ func guideClaimScore(p guidePlan, src guideSource, ref guideClaim) int {
 	name := officeSuffix.ReplaceAllString(officeBase(ref.Name), "")
 	attributed := len([]rune(name)) >= 2 && strings.Contains(body, name)
 	if !attributed && body != "" {
-		for _, piece := range officePieces(ref.Name) {
+		for _, piece := range officeForms(officeBase(ref.Name), p.Region) {
 			stem := officeSuffix.ReplaceAllString(piece, "")
 			if len([]rune(stem)) >= 2 && strings.Contains(body, stem) {
 				attributed = true
 			}
 		}
 	}
-	direct := about && sourceTypeWord.MatchString(src.Title)
+	direct := about && sourceTypeWord.MatchString(src.Title) && (body == "" || attributed || strings.Contains(src.Title, ref.Name))
 	strong := attributed && hasSubject(body, p) && agentHas(body, "盖", "启用", "戳", "保管", "受理")
 	if !direct && !strong {
 		return 0
@@ -258,7 +292,15 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			continue
 		}
 		if rank := guideClaimScore(r.guidePlan, src, ref); rank > 0 {
+			if until, valid := stampCutoff(src.Title+" "+ref.Evidence, ""); !valid || until != "" && until < letterToday() {
+				incomplete = append(incomplete, guideLead{ref.Name, src, "公告期限已过或不明确，暂不填地址"})
+				continue
+			}
 			queue = append(queue, scored{ref, rank})
+		} else if gradeText := cleanTarget(ref.Evidence); strings.Contains(gradeText, officeBase(ref.Name)) && hasSubject(gradeText, r.guidePlan) && categoryConsistent(src.Title, r.StampKind) && categoryConsistent(gradeText, r.StampKind) && !invalidAssociation.MatchString(src.Title) && agentHas(gradeText, r.StampKind, strings.ReplaceAll(r.StampKind, "日", "")) && agentHas(gradeText, "加盖", "启用", "保管", "可盖", "盖有", "实寄") {
+			if _, grade := canonicalSource(src.URL); grade >= 2 && agentHas(gradeText, strings.TrimSuffix(r.Region, "市"), r.Region) {
+				incomplete = append(incomplete, guideLead{ref.Name, src, "检索摘要提及网点，标题未能印证，地址待核实"})
+			}
 		}
 	}
 	sort.SliceStable(queue, func(i, j int) bool { return queue[i].weight > queue[j].weight })
@@ -304,6 +346,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 		row.Source = "网页线索 · 站内名录"
 		row.Detail = "来源提及" + ref.Name + "。名录核对了网点和地址，请确认现有戳种和函寄安排。"
 		r.Candidates = append(r.Candidates, row)
+		rememberGuide(c, r, row, ref, src)
 	}
 	for _, s := range items {
 		if sourceRank(s, r.guidePlan) > 0 && categoryConsistent(s.Title, r.StampKind) && len(r.Sources) < 12 {

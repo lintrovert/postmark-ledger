@@ -9,9 +9,12 @@ export type RecordRow={items?:import('./printText').PrintItem[],id:number,letter
 export type Item={participant:string,name:string,stamp_name:string,quantity:number|null}
 export type Draft={stamp_count?:number;office_hint?:string,region:string,keyword:string,nearby:boolean,items:Item[],return_request:string,total_quantity:number|null,warnings:string[]}
 export type StampLead={office_name:string;reason:string;source:{index:number;title:string;url:string}}
-export type Office={source_index?:number;institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
-export type Intent='create'|'check'|'mail'|'receive'|'stamp'|'unknown'
-export interface Reply {leads?:StampLead[];search_status?:string;intent:Intent,reply:string,mode?:string,mock?:boolean,sources?:{index?:number,title:string,url:string}[],draft?:Draft,letters?:RecordRow[],warnings?:string[],changes?:string[],
+export type Office={id?:string|number;edited?:boolean;source_index?:number;institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
+export type OfficeQuery={office:string;region?:string;office_id?:string;refresh?:boolean;local_only?:boolean}
+export type StampAtOffice={stamp_name:string;stamp_kind:string;stamp_no?:string;source:string;link?:StampLead['source'];valid_until?:string;expired?:boolean}
+export type OfficeInventory={related?:StampLead['source'][];query:OfficeQuery;office?:Office;choices?:Office[];stamps:StampAtOffice[];search_status:string;note?:string}
+export type Intent='office_stamps'|'create'|'check'|'mail'|'receive'|'stamp'|'unknown'
+export interface Reply {office_stamps?:OfficeInventory;leads?:StampLead[];search_status?:string;intent:Intent,reply:string,mode?:string,mock?:boolean,sources?:{index?:number,title:string,url:string}[],draft?:Draft,letters?:RecordRow[],warnings?:string[],changes?:string[],
   candidates?:Office[],guide?:{keyword:string,region:string,stamp_kind?:string,query:string,search_url:string}}
 export const dateISO=(days=0)=>{
   const date=new Date()

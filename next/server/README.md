@@ -121,3 +121,9 @@ go build -o "$env:TEMP\postmark-server.exe" .
 ```
 
 默认测试使用合成数据、内存库及本机模拟服务。Windows 如具备 MariaDB 测试程序，还可显式设置 `POSTMARK_TEST_MYSQL_HOME` 为包含 `bin/mysql_install_db.exe` 和 `bin/mysqld.exe` 的程序目录，再执行 `go test -count=1 -v ./...`。测试会在临时目录创建独立数据库进程，使用随机本机端口和临时口令，核对进程编号与数据目录后才初始化测试表。不要传业务库连接串。邮件业务测试使用内存模拟投递，不验证真实邮箱送达。
+
+## 按邮局查戳
+
+登录且拥有信件管理权限的账号可调用 `POST /api/agent/office-stamps`，提交 `{"office":"样例路邮政所","region":"示例市","local_only":true}`。地区和仅查本地开关可选。返回 `choices` 时，保留原查询并传回选中项的 `office_id`（选中项的 `id` 值）。共享名录页面可直接传对应行的 `lookup_id`。服务端重新比对名称、地区和地址，已变更的选项需要重新查找。
+
+结果按 `office`、`stamps`、`search_status` 返回。网页查询使用站点单独启用的百炼搜索，不传整段留言、收藏或个人联系方式。重复查询复用同一账号近期的结果，传 `refresh: true` 可刷新，仍受每分钟次数限制。该接口不创建信件。工作台通过 `POST /api/agent` 查询时，返回 `intent=office_stamps`，沿用当前账号的对话历史。

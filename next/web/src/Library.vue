@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref,computed,onMounted,defineAsyncComponent,watch } from 'vue'
-import { section } from './core'
+import { section, type OfficeQuery } from './core'
+import ChoiceStrip from './ChoiceStrip.vue'
+import OfficeStamps from './OfficeStamps.vue'
 const Dispatch=defineAsyncComponent(()=>import('./Dispatch.vue'))
 const Atlas=defineAsyncComponent(()=>import('./Atlas.vue'))
 const OfficeDirectory=defineAsyncComponent(()=>import('./OfficeDirectory.vue'))
@@ -14,6 +16,11 @@ import {categories,readStamp} from './stampKinds'
 import Stamp from './Stamp.vue'
 defineProps<{title:string}>()
 const guide=page.value==='atlas'
+const direction=ref(0),officeName=ref(''),officeRegion=ref(''),officeRequest=ref<OfficeQuery>()
+watch([officeName,officeRegion],()=>{officeRequest.value=undefined},{flush:'sync'})
+function listStamps(){
+ if(officeName.value.trim())officeRequest.value={office:officeName.value.trim(),region:officeRegion.value.trim()}
+}
 const region=ref(preview?'南昌':''),keyword=ref(preview&&guide?'滕王阁':''),rows=ref<Office[]>(preview?presets:[]),selected=ref(0)
 const current=computed(()=>rows.value[selected.value])
 const leads=ref<StampLead[]>([])
@@ -80,6 +87,16 @@ onMounted(()=>{
 <Dispatch v-else-if="page==='dispatch'||page==='mine'" :mine="page==='mine'"/>
 <Atlas v-else-if="guide && section==='library'" :review="false"/>
 <template v-else-if="guide">
+  <ChoiceStrip class="direction" label="查询方式" v-model:value="direction" :options="['按戳找邮局','按邮局查戳']"/>
+  <div v-show="direction===1">
+   <form class="panel searchline office-query" @submit.prevent="listStamps">
+    <label>城市或区县（选填）<n-input v-model:value="officeRegion" placeholder="缩小范围" maxlength="20" clearable/></label>
+    <label>邮局名称<n-input v-model:value="officeName" placeholder="输入邮局名或关键词" maxlength="80" clearable/></label>
+    <n-button type="primary" attr-type="submit" :disabled="!officeName.trim()"><template #icon><Search/></template>查本局邮戳</n-button>
+   </form>
+   <OfficeStamps v-if="officeRequest" :query="officeRequest"/>
+  </div>
+  <div v-show="direction===0">
   <form class="panel searchline" @submit.prevent="lookup(guide?'guide':'offices')">
     <label>所在城市<n-input v-model:value="region" placeholder="城市" maxlength="50"/></label>
     <label class="kind-picker">邮戳类别<n-select v-model:value="stampCategory" :options="categories.map(c=>({label:c.label,value:c.label}))"/></label>
@@ -121,9 +138,13 @@ onMounted(()=>{
       </template>
     </section>
   </div>
+  </div>
 </template>
 </template>
 <style scoped>
+.direction{max-width:292px;margin-bottom:16px;gap:0}
+.direction :deep(span:first-child){position:absolute;clip-path:inset(50%)}
+@media(max-width:600px){.direction{max-width:none}.office-query label,.office-query button{flex-basis:100%}}
 .searchline{display:flex;align-items:end;gap:12px;padding:21px 24px;margin-bottom:20px;flex-wrap:wrap}.searchline label{flex:1 1 210px}.searchline label:first-child:not(:only-of-type){max-width:210px}
 .searchline .kind-picker{flex:1 1 125px;max-width:155px}
 .split{display:grid;grid-template-columns:minmax(290px,2fr) minmax(0,3fr);gap:20px;align-items:start}

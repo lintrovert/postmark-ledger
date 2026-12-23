@@ -1,6 +1,6 @@
 <script lang="ts">
 type OfficeRow={
-  id:string|number,revision:number,institution_name:string,address:string,postal_code:string,
+  id:string|number,lookup_id?:string,revision:number,institution_name:string,address:string,postal_code:string,
   region?:string,edited?:boolean,recipient?:string,notes?:string,longitude?:number|string|null,latitude?:number|string|null
 }
 const exampleBase:OfficeRow[]=[
@@ -14,10 +14,11 @@ let exampleNext=1
 </script>
 
 <script setup lang="ts">
-import {ref,computed,onMounted,onBeforeUnmount} from 'vue'
+import OfficeStamps from './OfficeStamps.vue'
+import {ref,computed,onMounted,onBeforeUnmount,watch} from 'vue'
 import {NButton,NInput,NCascader,NDrawer,NDrawerContent,NAlert,type CascaderOption} from 'naive-ui'
 import {BookOpen,Star,MapPin,Search,ChevronRight,ChevronLeft,Plus,FileDown,RotateCcw,PenLine,Trash2,ArrowRight} from '@lucide/vue'
-import {api,can,admin,preview,create,flash} from './core'
+import {api,can,admin,preview,create,flash,type OfficeQuery} from './core'
 
 type List={
   installed:boolean,can_import?:boolean,can_manage:boolean,matched:number,count:number,
@@ -33,6 +34,11 @@ const areas=ref<CascaderOption[]>([]),region=ref<string|null>(null),keyword=ref(
 const selected=ref<OfficeRow>(),writing=ref(false),mode=ref<Mode>('favorite')
 const empty=():OfficeRow=>({id:'',revision:0,institution_name:'',address:'',postal_code:'',recipient:'',notes:''})
 const form=ref<OfficeRow>(empty())
+const inventory=ref<OfficeQuery>()
+watch(selected,()=>{inventory.value=undefined},{flush:'sync'})
+function listStamps(r:OfficeRow){
+ if(!inFavorites.value)inventory.value={office:r.institution_name,region:r.region,office_id:r.lookup_id}
+}
 const manager=computed(()=>admin.value&&canManage.value&&!inFavorites.value)
 const personal=computed(()=>can('manage_records'))
 const title=computed(()=>mode.value==='edit'?'修订共享名录':inFavorites.value&&form.value.id?'编辑收藏':'收藏网点')
@@ -204,10 +210,12 @@ onBeforeUnmount(()=>{sequence++})
       </dl>
       <div class="directory-bar" v-if="personal">
         <n-button type="primary" @click="choose(selected)">用此网点建单<ArrowRight/></n-button>
+        <n-button v-if="!inFavorites" @click="listStamps(selected)">查本局邮戳</n-button>
         <n-button @click="edit('favorite',selected)"><template #icon><Star/></template>{{inFavorites?'编辑收藏':'收藏网点'}}</n-button>
         <button class="linky" v-if="inFavorites" :disabled="saving" @click="revert(selected)"><Trash2/>取消收藏</button>
       </div>
-      <small>寄出前请核对地址、邮编和实际办理业务。{{inFavorites?'收藏为个人副本，名录修订不会自动同步。':''}}</small>
+      <OfficeStamps v-if="inventory&&!inFavorites" :query="inventory" compact/>
+      <small v-else>寄出前请核对地址、邮编和实际办理业务。{{inFavorites?'收藏为个人副本，名录修订不会自动同步。':''}}</small>
       <div class="directory-admin directory-bar" v-if="manager">
         <button class="linky" @click="edit('edit',selected)"><PenLine/>修订共享名录</button>
         <button v-if="selected.edited" class="linky" :disabled="saving" @click="revert(selected)"><RotateCcw/>恢复原始资料</button>
