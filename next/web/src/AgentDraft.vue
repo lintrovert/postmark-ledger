@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {stampTime,canRequestStamp} from './stampTime'
 import {computed,ref} from 'vue'
 import {NModal,NButton,NInput} from 'naive-ui'
 import {ArrowRight,ExternalLink,FileText,ChevronDown} from '@lucide/vue'
@@ -52,7 +53,7 @@ function split(spare:boolean){
 const quickDrafts=new Map<string,Draft>()
 function requestOne(office:Office){
  const g=guide.value
- if(!g||!can('manage_records')||!office.address)return
+ if(!g||!can('manage_records')||!office.address||!canRequestStamp(office))return
  const key=JSON.stringify([office.institution_name,office.address,g.region,g.keyword,g.stamp_kind])
  let d=quickDrafts.get(key)
  if(!d){
@@ -86,10 +87,10 @@ async function lookup(){
   </div>
   <div v-if="first" class="found-office">
    <div><b>{{first.institution_name}}</b><p>{{first.address}}　{{first.postal_code}}</p>
-    <small>{{first.source}} · 戳种及函寄服务待核实</small>
+    <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · 函寄待核实</small>
     <a v-if="citation" class="lead-source" :href="citation.url" target="_blank" rel="noopener noreferrer">{{citation.title}} <ExternalLink/></a></div>
    <n-button v-if="draft" type="primary" size="small" @click="choose(first)">选这家</n-button>
-   <n-button v-else-if="guide&&first.address&&can('manage_records')&&(first.source_index||first.source?.includes('图鉴'))" size="small" type="primary" secondary @click="requestOne(first)">一键求戳</n-button>
+   <n-button v-else-if="guide&&first.address&&canRequestStamp(first)&&can('manage_records')&&(first.source_index||first.source?.includes('图鉴'))" size="small" type="primary" secondary @click="requestOne(first)">一键求戳</n-button>
    <small v-else>可继续补充载体和数量</small>
   </div>
   <div v-else-if="lead" class="found-office"><div>
@@ -119,7 +120,7 @@ async function lookup(){
   </div>
  </template>
  <template v-else>
-  <div class="row selected-office"><b>{{selected.institution_name}}</b><small>{{selected.address}}</small><button class="linky" @click="undo">更换</button></div>
+  <div class="row selected-office"><b>{{selected.institution_name}}</b><small>{{selected.address}}<template v-if="selected.source_index"> · {{stampTime(selected)}}</template></small><button class="linky" @click="undo">更换</button></div>
   <template v-if="needCount">
    <p>{{active?.name}}有 {{total}} {{unitFor(active?.name||'')}}，想怎么盖？</p>
    <div class="actions"><n-button size="small" @click="split(false)">每张都盖</n-button><n-button size="small" @click="split(true)">盖 {{draft.stamp_count}} 张，其余备用</n-button></div>

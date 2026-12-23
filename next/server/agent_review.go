@@ -54,10 +54,12 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 			out.Warnings = append(out.Warnings, "已审核邮戳图鉴暂不可用。")
 		}
 		related := []stampOffice{}
+		var found *guideResult
 		out.Guide = guideNewPlan(d.Region, term, kind)
 		if out.Guide != nil {
 			local := guideLocal(c, out.Guide)
 			research(c, out, in, &local)
+			found = &local
 			out.Sources = local.Sources
 			out.Leads = local.Leads
 			related = local.Candidates
@@ -112,6 +114,7 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 				out.Warnings = append(out.Warnings, "指定网点未能唯一匹配，暂未采用其他地址。")
 			}
 		}
+		out.Candidates = found.eligible(out.Candidates)
 		if len(out.Candidates) == 0 && len(out.Leads) > 0 {
 			out.Reply = "有网页线索，尚未匹配到唯一的网点地址。"
 		} else if len(out.Candidates) > 0 {

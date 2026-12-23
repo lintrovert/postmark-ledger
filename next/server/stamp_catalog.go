@@ -15,21 +15,23 @@ import (
 )
 
 type stampOffice struct {
-	LookupID  string `json:"lookup_id,omitempty"`
-	ID        string `json:"id,omitempty"`
-	Revision  int    `json:"revision"`
-	Name      string `json:"institution_name"`
-	Address   string `json:"address"`
-	Postal    string `json:"postal_code"`
-	Region    string `json:"region"`
-	Source    string `json:"source"`
-	Detail    string `json:"detail"`
-	Edited    bool   `json:"edited"`
-	Distance  *int   `json:"distance_m,omitempty"`
-	Estimated bool   `json:"estimated,omitempty"`
-	Citation  int    `json:"source_index,omitempty"`
-	catalog   bool
-	coord     string
+	ValidFrom  string `json:"valid_from,omitempty"`
+	ValidUntil string `json:"valid_until,omitempty"`
+	LookupID   string `json:"lookup_id,omitempty"`
+	ID         string `json:"id,omitempty"`
+	Revision   int    `json:"revision"`
+	Name       string `json:"institution_name"`
+	Address    string `json:"address"`
+	Postal     string `json:"postal_code"`
+	Region     string `json:"region"`
+	Source     string `json:"source"`
+	Detail     string `json:"detail"`
+	Edited     bool   `json:"edited"`
+	Distance   *int   `json:"distance_m,omitempty"`
+	Estimated  bool   `json:"estimated,omitempty"`
+	Citation   int    `json:"source_index,omitempty"`
+	catalog    bool
+	coord      string
 }
 type stampPage struct {
 	Rows    []stampOffice `json:"rows"`

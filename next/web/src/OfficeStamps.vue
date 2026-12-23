@@ -3,6 +3,7 @@ import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {NButton} from 'naive-ui'
 import {ArrowUpRight,ChevronRight,MapPin,RefreshCw} from '@lucide/vue'
 import {api,preview,create,can,drawer,type Office,type Draft,type StampAtOffice,type OfficeInventory,type OfficeQuery} from './core'
+import {stampTime,canRequestStamp} from './stampTime'
 import {fromAtlas} from './stampKinds'
 
 const props=defineProps<{initial?:OfficeInventory;query?:OfficeQuery;compact?:boolean}>()
@@ -36,7 +37,7 @@ function choose(row:Office){
 }
 function requestMark(item:StampAtOffice){
  const dest=office.value
- if(!dest||busy.value||item.expired||drawer.value||!can('manage_records'))return
+ if(!dest||busy.value||!canRequestStamp(item)||drawer.value||!can('manage_records'))return
  const key=JSON.stringify([dest.id,item.stamp_kind,item.stamp_name,item.stamp_no])
  let draft=drafts.get(key)
  if(!draft){
@@ -67,10 +68,16 @@ function requestMark(item:StampAtOffice){
     <button v-if="result.search_status!=='local'" type="button" title="重新联网查询" aria-label="重新联网查询" @click="load({...result.query,refresh:true})"><RefreshCw/></button>
    </div>
    <small v-if="!compact||!query?.office_id">{{office.address}}　{{office.postal_code}}</small>
-   <p v-if="!stamps.length" class="inventory-empty">暂未找到能对上这家邮局的戳种记录。</p>
-   <details v-if="!stamps.length&&result.related?.length" class="related">
-    <summary>相关报道 · 尚未确认由本局盖戳</summary>
+   <p v-if="!stamps.length&&!result.motifs?.length" class="inventory-empty">暂未找到能对上这家邮局的戳种记录。</p>
+   <div v-for="group in result.motifs" :key="group.source.url" class="motif">
+    <strong>{{group.names}}</strong>
+    <small>报道未逐一说明戳种。<a :href="group.source.url" rel="noopener noreferrer" target="_blank">查看原文 <ArrowUpRight/></a></small>
+   </div>
+   <details v-if="!stamps.length&&(result.related?.length||result.unconfirmed_titles?.length)" class="related">
+    <summary>待核对的公开资料</summary>
+    <small>以下资料尚未证实由本局盖戳。</small>
     <a v-for="s in result.related" :key="s.url" :href="s.url" rel="noopener noreferrer" target="_blank">{{s.title}}<ArrowUpRight/></a>
+    <small v-for="s in result.unconfirmed_titles" :key="s" class="hint-title">仅有标题 · {{s}}</small>
    </details>
    <small v-if="!stamps.length&&!office.edited&&!result.query.local_only"><a :href="xhs" target="_blank" rel="noopener noreferrer">在小红书查看相关笔记 <ArrowUpRight/></a></small>
    <div v-for="s in visible" :key="s.stamp_kind+s.stamp_name+s.stamp_no" class="office-mark">
@@ -83,12 +90,17 @@ function requestMark(item:StampAtOffice){
       <a v-if="s.link?.url?.startsWith('https://')" :href="s.link.url" target="_blank" rel="noopener noreferrer" :title="s.link.title">{{s.source}} <ArrowUpRight/></a>
       <template v-else>{{s.source}}</template>
       <template v-if="s.stamp_name===s.stamp_kind&&s.stamp_kind!=='普通日戳'"> · 图案未注明</template>
-      <template v-if="s.valid_until"> · {{s.expired?'已过公告期':'有效至'}} {{s.valid_until}}</template>
+      <span class="stamp-time" :class="{uncertain:!canRequestStamp(s)}">{{stampTime(s)}}</span>
+      <a v-if="s.period_source?.url?.startsWith('https://')&&s.period_source.url!==s.link?.url" :href="s.period_source.url" target="_blank" rel="noopener noreferrer">期限出处 <ArrowUpRight/></a>
      </small>
     </div>
-    <n-button v-if="!s.expired&&can('manage_records')" size="small" type="primary" secondary @click="requestMark(s)">一键求戳</n-button>
+    <n-button v-if="canRequestStamp(s)&&can('manage_records')" size="small" type="primary" secondary @click="requestMark(s)">一键求戳</n-button>
    </div>
    <button v-if="stamps.length>4" class="linky expand" @click="more=!more">{{more?'收起':'查看全部 '+stamps.length+' 款'}}</button>
+   <details v-if="stamps.length&&result.unconfirmed_titles?.length" class="related">
+    <summary>其他线索 · 待核对</summary>
+    <small v-for="s in result.unconfirmed_titles" :key="s" class="hint-title">仅有标题 · {{s}}</small>
+   </details>
    <small v-if="result.note">{{result.note}}</small>
    <small v-else-if="stamps.length">记录仅供参考。请在寄出前确认戳种和函寄服务。</small>
   </template>
@@ -109,6 +121,7 @@ function requestMark(item:StampAtOffice){
 .kind,.mark-number{font-size:12px;color:var(--muted)}
 .kind{padding:2px 7px;border-radius:5px;background:var(--hover);font-weight:500;color:var(--sub)}
 .related{font-size:13px;line-height:1.6}.related summary{color:var(--muted);cursor:pointer}.related a{display:flex;margin-top:6px}
-.expand{justify-self:start}
-@media(max-width:550px){.office-stamps,.agent .office-stamps,.office-stamps.compact{padding:13px}.office-mark{gap:8px}.stamp-top{gap:5px}}
+.uncertain{color:var(--sub);font-weight:550}.hint-title,.related small{display:block;margin-top:6px}.office-mark :deep(.n-button){flex-shrink:0}
+.expand{justify-self:start}.motif{display:grid;gap:4px;line-height:1.7}.motif a{display:inline-flex;align-items:center}.stamp-time{display:inline-block;max-width:100%;text-wrap:balance}.stamp-time::before{content:" · ";white-space:pre}.office-mark small{line-height:1.65}
+@media(max-width:550px){.stamp-time{display:block}.stamp-time::before{content:none}.office-stamps,.agent .office-stamps,.office-stamps.compact{padding:13px}.office-mark{gap:8px}.stamp-top{gap:5px}}
 </style>

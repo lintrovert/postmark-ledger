@@ -102,6 +102,9 @@ func claimRows(value any) ([]guideClaim, bool) {
 		}
 		name, _ := row["office_name"].(string)
 		evidence, _ := row["evidence"].(string)
+		if period, _ := row["period"].(string); period != "" && agentText(period, 120) && !otherPostmark.MatchString(period) {
+			evidence += "。" + period
+		}
 		ids := claimIndices(row)
 		if len(ids) == 0 {
 			continue
@@ -117,7 +120,7 @@ func claimRows(value any) ([]guideClaim, bool) {
 			evidence = rx.ReplaceAllString(evidence, "")
 		}
 		name = strings.Trim(strings.TrimSpace(name), "“”「」")
-		if conflicted || !officeText.MatchString(name) || !officeSuffix.MatchString(strings.TrimRight(name, "）)")) || !agentText(evidence, 220) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(evidence) {
+		if conflicted || !officeText.MatchString(name) || !officeSuffix.MatchString(strings.TrimRight(name, "）)")) || !agentText(evidence, 320) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(evidence) {
 			continue
 		}
 		for _, id := range ids {
@@ -255,6 +258,9 @@ func guideClaimScore(p guidePlan, src guideSource, ref guideClaim) int {
 
 func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	srcs := sourceIndex(data)
+	if r.excluded == nil {
+		r.excluded = map[string]bool{}
+	}
 	body, err := agentAnswer(data.Output.Choices)
 	var refs []guideClaim
 	parsed := false
@@ -292,10 +298,6 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			continue
 		}
 		if rank := guideClaimScore(r.guidePlan, src, ref); rank > 0 {
-			if until, valid := stampCutoff(src.Title+" "+ref.Evidence, ""); !valid || until != "" && until < letterToday() {
-				incomplete = append(incomplete, guideLead{ref.Name, src, "公告期限已过或不明确，暂不填地址"})
-				continue
-			}
 			queue = append(queue, scored{ref, rank})
 		} else if gradeText := cleanTarget(ref.Evidence); strings.Contains(gradeText, officeBase(ref.Name)) && hasSubject(gradeText, r.guidePlan) && categoryConsistent(src.Title, r.StampKind) && categoryConsistent(gradeText, r.StampKind) && !invalidAssociation.MatchString(src.Title) && agentHas(gradeText, r.StampKind, strings.ReplaceAll(r.StampKind, "日", "")) && agentHas(gradeText, "加盖", "启用", "保管", "可盖", "盖有", "实寄") {
 			if _, grade := canonicalSource(src.URL); grade >= 2 && agentHas(gradeText, strings.TrimSuffix(r.Region, "市"), r.Region) {
@@ -327,6 +329,25 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	}
 	before := len(r.Candidates)
 	known := map[string]bool{}
+	periods := map[string]stampPeriod{}
+	conflicts := map[string]bool{}
+	for _, s := range queue {
+		ref := s.ref
+		rows := offices[ref.Name]
+		if len(rows) != 1 {
+			continue
+		}
+		o := rows[0]
+		key := directoryID(o.Region, o.Name, o.Address)
+		p, valid := periodFor(data, srcs[ref.Index], o, r.StampKind, r.Keyword, ref.Evidence, "", "", false)
+		combined, agree := mergePeriod(periods[key], p)
+		if !valid || !agree {
+			conflicts[key] = true
+			continue
+		}
+		periods[key] = combined
+	}
+
 	for _, s := range queue {
 		ref := s.ref
 		src := add(srcs[ref.Index])
@@ -342,6 +363,24 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			continue
 		}
 		row := rows[0]
+		key := directoryID(row.Region, row.Name, row.Address)
+		p := periods[key]
+		if conflicts[key] || p.ended() || p.future() {
+			reason := "各来源的使用期限需核对"
+			if !conflicts[key] && p.ended() {
+				reason = "公告期已过 · " + p.label()
+			}
+			if !conflicts[key] && p.future() {
+				reason = "尚未启用 · " + p.label()
+			}
+			if len(r.Leads) < 4 {
+				r.Leads = append(r.Leads, guideLead{ref.Name, src, reason})
+			}
+			r.excluded[key] = true
+			continue
+		}
+		row.ValidFrom = p.From
+		row.ValidUntil = p.Until
 		row.Citation = src.Index
 		row.Source = "网页线索 · 站内名录"
 		row.Detail = "来源提及" + ref.Name + "。名录核对了网点和地址，请确认现有戳种和函寄安排。"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {stampTime} from './stampTime'
 import {ref,watch} from 'vue'
 import {NDrawer,NDrawerContent,NButton,NPopconfirm} from 'naive-ui'
 import {ChevronLeft,ChevronRight,MessageSquare,Trash2} from '@lucide/vue'
@@ -52,8 +53,8 @@ watch(open,v=>{if(v)void fetchRows();else{++version;messages.value=[];rooms.valu
   <article v-for="entry in messages" :key="entry.id" class="history-turn">
    <small>{{date(entry.created)}}</small>
    <p class="bubble">{{entry.message}}</p><p>{{entry.answer.reply}}</p>
-   <div v-for="s in entry.answer.office_stamps?.stamps" :key="s.stamp_name+s.stamp_kind+s.stamp_no">{{s.stamp_name}} {{s.stamp_kind===s.stamp_name?'':'· '+s.stamp_kind}} · {{s.source}}<small v-if="s.valid_until">（截至 {{s.valid_until}}）</small></div>
-   <p v-for="o in entry.answer.candidates?.slice(0,3)" :key="o.institution_name+o.address">{{o.institution_name}}　{{o.address}} {{o.postal_code}}</p>
+   <div v-for="s in entry.answer.office_stamps?.stamps" :key="s.stamp_name+s.stamp_kind+s.stamp_no">{{s.stamp_name}} {{s.stamp_kind===s.stamp_name?'':'· '+s.stamp_kind}} · {{s.source}}<small> · {{stampTime(s)}}</small></div>
+   <p v-for="o in entry.answer.candidates?.slice(0,3)" :key="o.institution_name+o.address">{{o.institution_name}}　{{o.address}} {{o.postal_code}}<small v-if="o.source_index"> · {{stampTime(o)}}</small></p>
    <div v-for="(row,i) in entry.answer.draft?.items" :key="i">{{row.participant||'本人'}} · {{row.name}} × {{row.quantity??'待填'}} · {{row.stamp_name}}</div>
    <small v-if="entry.answer.draft?.return_request">{{entry.answer.draft.return_request}}</small>
    <p v-for="l in entry.answer.letters" :key="l.id">{{l.institution_name}} · {{l.letter_no}}</p>
