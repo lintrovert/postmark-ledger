@@ -337,7 +337,8 @@ func (r *officeStampResult) add(it stampOption) {
 	it.Expired = it.Until != "" && it.Until < letterToday()
 	it.Upcoming = it.From != "" && it.From > letterToday()
 	for i, prev := range r.Stamps {
-		if prev.Kind != it.Kind || cleanTarget(prev.Name) != cleanTarget(it.Name) || prev.Number != it.Number {
+		sameNotice := prev.Source == "网页原文" && prev.Link != nil && it.Link != nil && prev.Link.URL == it.Link.URL && prev.Until != "" && len([]rune(prev.Name)) >= 4 && strings.HasSuffix(cleanTarget(it.Name), cleanTarget(prev.Name)) && strings.Contains(prev.Link.Title, prev.Name)
+		if prev.Kind != it.Kind || (!sameNotice && cleanTarget(prev.Name) != cleanTarget(it.Name)) || prev.Number != it.Number {
 			continue
 		}
 		a, b := stampPeriod{prev.From, prev.Until}, stampPeriod{it.From, it.Until}

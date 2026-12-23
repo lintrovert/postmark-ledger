@@ -246,6 +246,24 @@ func quotedMarks(line string) []stampOption {
 	}
 	return out
 }
+
+// 报道标题中的戳名和正文中列出的网点必须同时匹配。只接受明确列出的共同期限，不能凭标题推断。
+func (r *officeStampResult) attachCommonNotice(src guideSource, article string) {
+	tmp := officeStampResult{Office: r.Office}
+	tmp.considerTitle(src)
+	p := tmp.followUp
+	if p == nil || !strings.Contains(cleanTarget(article), cleanTarget(p.Keyword)) {
+		return
+	}
+	for _, line := range strings.Split(article, "\n") {
+		end, ok := commonDeadline(*r.Office, src.Title, line, p.StampKind, p.Keyword, r.RequireDistrict)
+		if !ok || !hasAreaText(*r.Office, src.Title+line, r.RequireDistrict) || !agentHas(line, "加盖", "使用", "盖戳", "提供") {
+			continue
+		}
+		r.add(stampOption{Name: p.Keyword, Kind: p.StampKind, Source: "网页原文", Link: &src, Until: end.Until})
+	}
+}
+
 func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative) {
 	o := *r.Office
 	article := data.articles[src.Index]
@@ -253,6 +271,7 @@ func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative)
 		return
 	}
 	city, district := officeAreaNames(o)
+	r.attachCommonNotice(src, article)
 	for _, p := range strings.Split(article, "\n") {
 		if (clearBranch(o, p) || clearBranch(o, src.Title) && !officeInArticle.MatchString(strings.ReplaceAll(p, "该邮局", ""))) && !invalidAssociation.MatchString(p) && (!r.RequireDistrict || strings.Contains(src.Title+p, district)) {
 			if m := mixedMotifs.FindStringSubmatch(p); m != nil && strings.Contains(m[1], "、") && !agentPrivateRE.MatchString(m[1]) && len(r.Motifs) < 2 {

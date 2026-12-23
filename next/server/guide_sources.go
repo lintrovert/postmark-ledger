@@ -213,6 +213,17 @@ func sortedSources(sources []guideSource, p guidePlan) {
 }
 
 // 索引只属于本次响应。两个不同链接占用同一编号时，两个链接都不参与匹配。
+func addressListing(src guideSource) bool {
+	u, err := url.Parse(src.URL)
+	if err != nil {
+		return true
+	}
+	if isPlatform(strings.ToLower(u.Hostname()), "ip.cn", "chashudi.com", "qcc.com", "tianyancha.com", "kuaidi.com", "bendibao.com", "map.baidu.com", "amap.com", "dianping.com", "aiqicha.baidu.com") {
+		return true
+	}
+	return agentHas(src.Title, "邮编、地址", "邮政编码查询", "邮编查询", "地址及联系电话", "网点电话", "快递查询", "企业信息", "营业网点查询")
+}
+
 func sourceIndex(data guideNative) map[int]guideSource {
 	index := map[int]guideSource{}
 	duplicates := map[int]bool{}
@@ -230,7 +241,7 @@ func sourceIndex(data guideNative) map[int]guideSource {
 		}
 		seenRaw[raw.Index] = raw.URL
 		src, ok := guideValidateSource(raw)
-		if !ok {
+		if !ok || addressListing(src) {
 			continue
 		}
 		if seen, found := index[src.Index]; found && seen.URL != src.URL {
