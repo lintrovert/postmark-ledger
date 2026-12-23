@@ -87,6 +87,7 @@ async function run(){
     return result.data
    }
    const countBefore=requests.filter(x=>x[1]==='/api/letters').length
+   await require('./agent-pending.cjs')({page,checked,snap})
    const stamps=await agent('南昌胜利路邮政所有哪些戳？')
    checked(stamps.intent==='office_stamps'&&!stamps.draft&&stamps.office_stamps?.office?.postal_code==='330008','局名直接查戳')
    await get('.office-mark').first().waitFor()
