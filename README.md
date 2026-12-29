@@ -2,20 +2,20 @@
 
 求戳信、明信片与多人合寄管理。把一段留言整理成草稿，核对盖戳网点和物品数量，打印求戳信，收到回信后按人分寄。
 
-**社区版源码 · V.0.1.88.beta**　[上次发布的安装包 V.0.1.83.beta](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta)。演示模式使用合成数据，不需要数据库或模型密钥。
+**社区版 · V.0.1.89.beta**　[V.0.1.89.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.89.beta)。演示模式使用合成数据，不需要数据库或模型密钥。
 
 [使用指南](next/README.md) · [安装与配置](next/server/README.md) · [数据库](next/DATABASE.md) · [迁移与备份](next/ops/README.md) · [HOTA 更新](next/HOTA.md) · [测试记录](next/TESTS.md) · [待办](next/TODO.md)
 
 ## 下载与试用
 
-下表对应上一次发布的安装包。要使用固定公钥和新版更新流程，请按[源码构建步骤](next/README.md)构建当前版本。
+下表为本次 Beta 发行包。社区版仍使用 `community` 和独立的验签公钥，公开下载无需令牌。更新页标明发行版，拒绝旧标识和其他发行版的签名清单。
 
 | 下载 | 运行方式 |
 | --- | --- |
-| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
-| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
-| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
-| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/SHA256SUMS.txt) | 按文件名核对下载内容 |
+| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.89.beta/postmark-community-V.0.1.89.beta-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
+| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.89.beta/postmark-community-V.0.1.89.beta-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
+| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.89.beta/postmark-community-V.0.1.89.beta-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
+| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.89.beta/SHA256SUMS.txt) | 按文件名核对下载内容 |
 
 ```sh
 chmod +x postmark postmark-migrate postmark-hota
@@ -35,10 +35,10 @@ chmod +x postmark postmark-migrate postmark-hota
 3. **寄送与打印**　地址和二维码分开打印，二维码标明总包或单件。求戳信与清单共用一个入口，可用 A4 纸或标签纸，另有外封贴纸。
 4. **回收与分寄**　扫码核收，登记缺失或损坏。可将同一人的多封回信合并寄回，跟踪寄回批次和签收情况。
 
-## V.0.1.88.beta 源码更新
+## V.0.1.89.beta 源码更新
 
 - 系统更新中，切换通道、管理推送、改为手动检查或定期提醒可直接保存。只有授权自动更新时才要输入管理员密码。手动安装时确认版本即可。
-- 本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改对应发行版的源码并重新编译。社区版公开下载无需令牌。版本使用 `0.1.88.beta`，界面显示 `V.0.1.88.beta`。旧协议升级时先备份并从当前源码手动构建，保留配置和业务数据。详见[接入步骤](next/HOTA.md)。
+- 本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改对应发行版的源码并重新编译。社区版公开下载无需令牌。版本使用 `0.1.89.beta`，界面显示 `V.0.1.89.beta`。旧协议升级时先备份并手动切换到本版完整安装包，保留配置和业务数据。详见[接入步骤](next/HOTA.md)。
 - 数据库设置显示当前连接的加密状态、TLS 协议和密码套件。MySQL 环境连接支持指定 CA 和端点证书绑定。
 
 ## 日历与寄信提醒

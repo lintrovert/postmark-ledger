@@ -138,7 +138,7 @@ async function send(action:'check'|'install'|'settings'|'defer'){
    </div>
    <div class="details">
     <small>HOTA 更新源</small><span>{{status.source}}</span>
-    <small>程序标识</small><span>{{status.app}} · {{status.edition}} · {{status.platform}}</span>
+    <small>程序标识</small><span>{{status.app}} · {{status.edition==='private'?'私人版':status.edition==='community'?'社区版':'未知发行版'}}（{{status.edition}}） · {{status.platform}}</span>
     <small>上次检查</small><span>{{displayTime(status.last_check)}}</span>
    </div>
   </template>

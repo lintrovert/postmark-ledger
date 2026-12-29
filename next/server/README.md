@@ -2,7 +2,7 @@
 
 使用 Go 1.27 和 Gin 提供接口。业务数据库支持 MySQL、MariaDB 与 PostgreSQL，名录使用 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
 
-当前源码版本为 `V.0.1.88.beta`，发行版标识为 `community`。[上次发布的安装包 V.0.1.83.beta](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) 仍采用旧协议。使用本版时请按下文从源码构建。
+当前源码版本为 `V.0.1.89.beta`，发行版标识为 `community`。[V.0.1.89.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.89.beta) 可直接安装，也可按下文从源码构建。
 
 ## 本机演示
 

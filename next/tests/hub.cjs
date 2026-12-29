@@ -49,7 +49,7 @@ async function main(){
    const {app,domain,edition,version,platform,channel,notes,sha256,bytes}=meta
    assert.equal(app,'postmark-ledger')
    assert.equal(domain,'otahelp.npcteam.com')
-   assert(['community','personal'].includes(edition)&&['windows-amd64','linux-amd64'].includes(platform))
+   assert(['community','private'].includes(edition)&&['windows-amd64','linux-amd64'].includes(platform))
    assert(['beta','release'].includes(channel))
    const zip=fs.readFileSync(path.join(folder,'package.zip'))
    assert.equal(sum(zip),sha256)
@@ -69,7 +69,7 @@ async function main(){
    assert.equal(job.value.deliveries?.length||0,0)
    const dir='/'+app+'/v1/'+edition+'/'+channel+'/'+platform+'/'
    const headers={}
-   if(edition==='personal'){
+   if(edition==='private'){
     for(const file of ['latest.json',sha256+'.zip'])assert.equal((await request(dir+file)).status,404)
     headers.Authorization='Bearer '+fs.readFileSync(path.join(data,'download',app,edition+'.txt'),'utf8').trim()
    }

@@ -7,7 +7,7 @@ export type Entry={
 }
 export type News={current:Entry;available?:Entry;monitor?:boolean}
 export type UpdateState=News&{
-  app:string;domain:string;edition:'community'|'personal';accept_push:boolean;push_url:string;
+  app:string;domain:string;edition:'community'|'private';accept_push:boolean;push_url:string;
   source:string;ready:boolean;platform:string;demo:boolean;policy:'manual'|'notify'|'auto';channel:'release'|'beta'
   checking:boolean;installing:boolean;deferred:boolean;last_check?:number;result?:string;changed?:number;problem?:string
 }

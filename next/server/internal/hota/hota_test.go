@@ -117,7 +117,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 		t.Fatal("接受篡改的清单")
 	}
 	for name, edit := range map[string]func(*Manifest){
-		"发行版":      func(m *Manifest) { m.Edition = "personal" },
+		"发行版":      func(m *Manifest) { m.Edition = "private" },
 		"平台":       func(m *Manifest) { m.Platform = "unsupported" },
 		"产品":       func(m *Manifest) { m.App = "another" },
 		"更新域名":     func(m *Manifest) { m.Domain = "unrelated.example.invalid" },
@@ -135,7 +135,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 			t.Error("未拦截", name)
 		}
 	}
-	c.Edition = "personal"
+	c.Edition = "private"
 	if c.Problem() == "" {
 		t.Fatal("独立授权缺失时不能更新")
 	}
@@ -143,7 +143,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 	hits := 0
 	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		hits++
-		if r.Header.Get("Authorization") != "Bearer isolated-fixture" {
+		if r.URL.Path != "/postmark-ledger/v1/private/beta/"+Platform+"/latest.json" || r.Header.Get("Authorization") != "Bearer isolated-fixture" {
 			t.Error("缺少独立授权")
 		}
 		resp := reply(302, nil)

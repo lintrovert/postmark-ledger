@@ -4,12 +4,12 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.88.beta'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.89.beta'))
 const version=path.basename(root)
 const sourceText=fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8')
 const wireVersion=sourceText.match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
 assert.equal(version,'V.'+wireVersion)
-const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|personal)"/)?.[1]
+const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|private)"/)?.[1]
 assert(edition&&/^(0|[1-9]\d{0,6})(?:\.(0|[1-9]\d{0,6})){2}\.(beta|release)$/.test(wireVersion),'发行版与版本号')
 const tag='postmark-'+edition+'-'+version+'-'
 const channel=wireVersion.endsWith('.beta')?'beta':'release'

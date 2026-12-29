@@ -90,6 +90,8 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 		func(n *hota.Manifest) { n.Domain = "otahelp.npcteam.com.evil.invalid" },
 		func(n *hota.Manifest) { n.Domain = "" },
 		func(n *hota.Manifest) { n.Edition = "other" },
+		func(n *hota.Manifest) { n.Edition = "personal" },
+		func(n *hota.Manifest) { n.Edition = "private" },
 		func(n *hota.Manifest) { n.Platform = "other" },
 		func(n *hota.Manifest) { n.Channel = "beta"; n.Version = "2.1.0.beta" },
 		func(n *hota.Manifest) { n.Version = "2.1.0.beta" },

@@ -27,14 +27,14 @@ import (
 const (
 	Source = "https://" + Domain
 	// 协议和程序标记只使用三段数字及通道，页面由同一版本生成展示名称。
-	Version     = "0.1.88.beta"
+	Version     = "0.1.89.beta"
 	ReleaseName = "V." + Version
 	Product     = "postmark-ledger"
 	Platform    = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle   = 64 << 20
 	maxManifest = 64 << 10
 )
-const CurrentNotes = ReleaseName + " · 固定更新来源\n本发行版只信任随程序编译的发布公钥。环境变量、外部文件和后台设置均无法替换它。手动更新仍需核对版本，自动更新由管理员单独授权。"
+const CurrentNotes = ReleaseName + " · 更新通道隔离\n社区版保留独立公钥和公开下载，更新页面显示发行版，拒绝其他发行版的清单和更新包。"
 
 type Config struct {
 	Dir, Edition string
@@ -59,10 +59,10 @@ func (c Config) Problem() string {
 	if !filepath.IsAbs(c.Dir) || filepath.Dir(filepath.Clean(c.Dir)) == filepath.Clean(c.Dir) {
 		return "请指定独立的更新目录 POSTMARK_HOTA_DIR。"
 	}
-	if c.Edition != "community" && c.Edition != "personal" {
+	if c.Edition != "community" && c.Edition != "private" {
 		return "未识别当前发行版本。"
 	}
-	if c.Edition == "personal" && c.token == "" {
+	if c.Edition == "private" && c.token == "" {
 		return "此发行版本需要独立的更新授权。"
 	}
 	if Platform != "linux-amd64" && Platform != "windows-amd64" {
@@ -201,7 +201,7 @@ func (c Config) get(ctx context.Context, channel, file string, limit int64) ([]b
 	req.Header.Set("User-Agent", "Postmark-Ledger-HOTA/1")
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("Cache-Control", "no-cache")
-	if c.token != "" && c.Edition == "personal" {
+	if c.token != "" && c.Edition == "private" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	client := http.Client{Transport: c.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
