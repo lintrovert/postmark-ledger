@@ -1,6 +1,8 @@
-# 求戳信独立版后端
+# 邮迹社区版服务端
 
 使用 Go 1.27、Gin、MySQL 和 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
+
+当前版本为 `2.0.0-beta.81`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.81)，也可在下面的源码目录构建。
 
 ## 本机演示
 
@@ -86,7 +88,7 @@ go run . -demo -web ../web/dist
 
 ## 系统更新
 
-参见 [HOTA v1](../HOTA.md)。`POSTMARK_HOTA_PUBLIC_KEY` 必须明确指向对应产品的 RSA 发布公钥，`POSTMARK_HOTA_DIR` 用于保存更新偏好、经验证的版本和回退信息。两个目录都要独立于业务数据和网页目录。未配置时当前程序正常运行，推送入口返回 404。调度和启动检查由应用完成，不需要额外的计划任务。
+参见 [HOTA v1](../HOTA.md)。`POSTMARK_HOTA_PUBLIC_KEY` 必须明确指向对应产品的 RSA 发布公钥，`POSTMARK_HOTA_DIR` 用于保存更新偏好、经验证的版本和回退信息。该公钥文件与更新目录都应放在网页目录之外。未配置时当前程序正常运行，`POST /api/hota/push` 返回 404。调度和启动检查由应用完成，不需要额外的计划任务。
 
 ## 模型与邮件
 
