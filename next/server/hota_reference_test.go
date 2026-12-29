@@ -89,8 +89,18 @@ func TestPush73DeskContract(t *testing.T) {
 		}
 		return pushFixture(t, key, b)
 	}
+	// 旧 PHP 对照夹具只用于 HTTP 互操作测试，邮迹始终使用三段数字与通道名。
+	fixtureVersion := func(appName, core, channel string) string {
+		if appName == "73desk" {
+			if channel == "release" {
+				return core
+			}
+			return core + "-beta.1"
+		}
+		return core + "." + channel
+	}
 	stamp := func(appName string) map[string]any {
-		n := map[string]any{"format": 1, "app": appName, "channel": "release", "version": "3.1.0", "notes": "跨程序对照 / 原始字节 ✓", "published": letter.Published, "expires": letter.Expires, "bytes": letter.Bytes, "sha256": letter.Hash}
+		n := map[string]any{"format": 1, "app": appName, "channel": "release", "version": fixtureVersion(appName, "3.1.0", "release"), "notes": "跨程序对照 / 原始字节 ✓", "published": letter.Published, "expires": letter.Expires, "bytes": letter.Bytes, "sha256": letter.Hash}
 		if appName == "73desk" {
 			n["domain"] = target[1]
 			n["edition"] = edition
@@ -99,8 +109,6 @@ func TestPush73DeskContract(t *testing.T) {
 			n["domain"] = hota.Domain
 			n["edition"] = hota.Edition
 			n["platform"] = hota.Platform
-			n["build"] = letter.Build
-			n["minimum_build"] = hota.Build
 		}
 		return n
 	}
@@ -180,16 +188,13 @@ func TestPush73DeskContract(t *testing.T) {
 		n["sha256"] = strings.Repeat("c", 64)
 		post(signed(n), 403)
 		newer := stamp(appName)
-		newer["version"] = "3.1.1"
-		if appName == hota.Product {
-			newer["build"] = letter.Build + 1
-		}
+		newer["version"] = fixtureVersion(appName, "3.1.1", "release")
 		post(signed(newer), 403)
 		newer["sha256"] = strings.Repeat("d", 64)
 		newer["published"] = letter.Published - 1
 		post(signed(newer), 403)
 		older := stamp(appName)
-		older["version"] = "0.0.1"
+		older["version"] = fixtureVersion(appName, "0.0.1", "release")
 		post(signed(older), 204)
 	}
 	set(false, "release")
@@ -206,7 +211,7 @@ func TestPush73DeskContract(t *testing.T) {
 		n["channel"] = "beta"
 		n["version"] = "3.2.0-rc1"
 		send(base, "POST", hota.PushPath, "application/json", signed(n), 403)
-		n["version"] = "3.2.0-beta.1"
+		n["version"] = fixtureVersion(product, "3.2.0", "beta")
 		n["sha256"] = strings.Repeat("b", 64)
 		send(base, "POST", hota.PushPath, "application/json", signed(n), 204)
 	}

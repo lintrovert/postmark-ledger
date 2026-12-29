@@ -1,0 +1,15 @@
+package hota
+
+// NPCTeam 更新中心为邮迹社区版单独签发的 RSA 验签公钥。
+const communityPublisher = `-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtpsJY2cm85hMJsViCVhl
+6Lt08TjV239iLIgMT+YqK6aYp/7AzKlFfT005KJFq7UlUuYVsciDNJwXnTjbQ2Bb
++iBQYQzATfRPvQhaGOQBXQEZlrhfF0oDuZ9oaHZVuuVnb1Blkfq4rm1zzrdBMAau
+P2JwdaC2ikiIhvOxyipP73X55cPf94PfK1gFLUeDEQZW9Cjh1oBZ2H4xv8NlEB7i
+RV8yazgPSfyYhZThRQCSfxYeuDX9csW2Qa4+A6rUCcrdlrfka38Ns3dC9g5ShxiY
+3dC20TRkpLXxM6byOBVgDvLAmIx0o6xhru9Cb4dwtwECH2Jzpu/A56Rn4kfFGkPf
+6ZZl5eqzvjUz9zJVwAjpoiQJ7F0uc3Vnf2WmX4ZIkUVjX1m72gyWXA0lJttiQqRQ
+WMLwpcPI1PuIbkE4PaW4CfWLeJFQa4vrp3Wc9gIcVujovohNUWG/GnaMvVUmc5TO
++lmpWvZDvO7ruHvGWY/Fqc1wBKLOZp/iBXM/nkS0/KbJAgMBAAE=
+-----END PUBLIC KEY-----
+`

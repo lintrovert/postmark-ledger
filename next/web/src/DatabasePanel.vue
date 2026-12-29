@@ -9,7 +9,7 @@ type Engine='mysql'|'mariadb'|'postgresql'
 type Address={driver:Engine|'demo';host:string;port:number;database:string;tls:boolean;managed:boolean}
 type Plan={tables:number;rows:number;members:number;legacy_members:number}
 type Transfer={id:string;stage:string;tables:number;rows:number;processed:number;completed:number;error?:string}
-type Result={demo:boolean;current:Address;job?:Transfer}
+type Result={demo:boolean;current:Address;job?:Transfer;transport?:{state:'tls'|'plain'|'unknown';version?:string;cipher?:string}}
 const engines={mysql:'MySQL',mariadb:'MariaDB',postgresql:'PostgreSQL',demo:'SQLite · 临时演示'}
 const choices=(['mysql','mariadb','postgresql'] as Engine[]).map(value=>({value,label:engines[value]}))
 const stageNames:Record<string,string>={waiting:'等待当前操作完成',schema:'建立目标表和索引',copy:'正在复制数据',source:'复核源库变更',verify:'核对目标内容',activate:'保存新连接',done:'已完成迁移',failed:'迁移未完成'}
@@ -127,7 +127,11 @@ async function poll(){
       <dt>数据库</dt><dd>{{state.current.database}}</dd>
       <dt>服务器</dt><dd>{{state.current.host||'本地连接'}}{{state.current.port?':'+state.current.port:''}}</dd>
       <dt>连接配置</dt><dd>{{state.current.managed?'本机加密配置':'服务环境变量'}}</dd>
-      <dt>传输加密</dt><dd>{{state.current.tls?'使用 TLS':'未启用 TLS'}}</dd>
+      <dt>加密配置</dt><dd>{{state.current.tls?'已配置 TLS':'未配置 TLS'}}</dd>
+      <dt>当前会话</dt><dd class="db-transport" :class="{danger:state.current.tls&&state.transport?.state!=='tls'}">
+       {{state.transport?.state==='tls'?state.transport.version:state.transport?.state==='plain'?'未使用 TLS':'未能核实加密状态'}}
+      </dd>
+      <template v-if="state.transport?.state==='tls'"><dt>密码套件</dt><dd class="db-cipher" translate="no">{{state.transport.cipher}}</dd></template>
      </dl>
      <small v-if="job&&finished" :class="{danger:job.stage==='failed'}">{{job.error||'上次迁移已完成。原库仍保留。'}}</small>
     </template>
@@ -199,7 +203,7 @@ async function poll(){
 .db{line-height:1.65;overflow-wrap:anywhere}.db label,.db-help{gap:8px}.db label{font-size:13px;color:var(--sub);font-weight:550}
 .db-line,.db-title,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.db-line{justify-content:space-between}
 .db-title strong{font-size:18px}.db-title svg,.verified{color:var(--blue)}.destination{background:var(--soft);padding:12px 14px;border-radius:9px;flex-wrap:nowrap}
-.db-help{padding-top:16px;border-top:1px solid var(--line)}.db-help small{display:block}.db-grid{display:grid;grid-template-columns:minmax(5em,auto) 1fr;gap:10px 24px;margin:0}
+.db-help{padding-top:16px;border-top:1px solid var(--line)}.db-help small{display:block}.db-grid{display:grid;grid-template-columns:minmax(5em,auto) minmax(0,1fr);gap:10px 24px;margin:0}
 .db-grid dt{font-size:13px;color:var(--muted)}.db-grid dd{margin:0;overflow-wrap:anywhere}
 .db-host,.db-pair{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:14px}
 .db-pair{grid-template-columns:repeat(2,minmax(0,1fr))}

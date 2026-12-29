@@ -31,8 +31,8 @@ func IsProbe(r *http.Request) bool {
 
 type program struct {
 	bin, web, dir string
-	build         int64
-	version       string
+
+	version string
 }
 type worker struct {
 	cmd  *exec.Cmd
@@ -59,14 +59,14 @@ func (c Config) program(base program, signed *envelope) (program, error) {
 	if err != nil {
 		return program{}, err
 	}
-	if r.Build <= base.build {
+	if compareVersion(r.Version, base.version) <= 0 {
 		return base, nil
 	}
 	dir, err := c.unpack(r)
 	if err != nil {
 		return program{}, err
 	}
-	return program{bin: filepath.Join(dir, executable()), web: filepath.Join(dir, "web"), dir: dir, version: r.Version, build: r.Build}, nil
+	return program{bin: filepath.Join(dir, executable()), web: filepath.Join(dir, "web"), dir: dir, version: r.Version}, nil
 }
 
 func probe(ctx context.Context, addr, host, token string, p program) bool {
@@ -99,15 +99,15 @@ func probe(ctx context.Context, addr, host, token string, p program) bool {
 		}
 		var info struct {
 			Data struct {
-				OK, Demo                   bool
-				Build                      int64
+				OK, Demo bool
+
 				Version, Product, Identity string
 			}
 		}
 		if json.Unmarshal(data, &info) != nil || info.Data.Demo {
 			return false
 		}
-		if path == "/api/health" && (!info.Data.OK || info.Data.Build != p.build || info.Data.Version != p.version || info.Data.Identity != "postmark-ledger-hota-v1/"+Edition+"/"+p.version+"/"+Platform+"/end") {
+		if path == "/api/health" && (!info.Data.OK || info.Data.Version != p.version || info.Data.Identity != "postmark-ledger-hota-v1/"+Edition+"/"+p.version+"/"+Platform+"/end") {
 			return false
 		}
 		if path == "/api/site" && info.Data.Product != Product && info.Data.Product != "postmark" {
@@ -157,19 +157,19 @@ func start(ctx context.Context, p program, addr, host string) (worker, error) {
 		}
 	}
 }
-func rollback(s slot, failed int64) slot {
+func rollback(s slot, failed string) slot {
 	s.Failed = failed
 	s.Result = "rolled_back"
 	s.Changed = time.Now().Unix()
 	return s
 }
-func (c Config) pending(current int64) (release, error) {
+func (c Config) pending(current string) (release, error) {
 	var signed envelope
 	if err := loadJSON(c.Dir, "pending.json", &signed); err != nil {
 		return release{}, err
 	}
 	r, err := c.verify(signed, "", true)
-	if err != nil || r.Build <= current || r.Minimum > current {
+	if err != nil || compareVersion(r.Version, current) <= 0 {
 		return release{}, errors.New("待安装版本不适用于当前程序")
 	}
 	var prefs preferences
@@ -178,7 +178,7 @@ func (c Config) pending(current int64) (release, error) {
 	}
 	mark := prefs.Highest[r.Channel]
 	approved := prefs.Accepted[r.Channel]
-	if !bytes.Equal(approved.Payload, signed.Payload) || !bytes.Equal(approved.Signature, signed.Signature) || mark.Build != r.Build || mark.Version != r.Version || mark.Hash != r.Hash || mark.Published != r.Published {
+	if !bytes.Equal(approved.Payload, signed.Payload) || !bytes.Equal(approved.Signature, signed.Signature) || mark.Version != r.Version || mark.Hash != r.Hash || mark.Published != r.Published {
 		return release{}, errors.New("待安装版本与已确认版本不一致")
 	}
 	return r, nil
@@ -221,7 +221,7 @@ func (c Config) Supervise(ctx context.Context, addr, host, web string) error {
 	if err != nil {
 		return err
 	}
-	base := program{bin: exe, web: web, version: Version, build: Build}
+	base := program{bin: exe, web: web, version: Version}
 	return c.supervise(ctx, addr, host, base)
 }
 func (c Config) supervise(ctx context.Context, addr, host string, base program) error {
@@ -250,7 +250,7 @@ func (c Config) supervise(ctx context.Context, addr, host string, base program) 
 			return fmt.Errorf("原版程序启动失败: %w", err)
 		}
 		failed, _ := c.verify(*s.Active, "", false)
-		s = rollback(s, failed.Build)
+		s = rollback(s, failed.Version)
 		s.Active = s.Previous
 		s.Previous = nil
 		if err = c.saveSlot(s); err != nil {
@@ -276,7 +276,7 @@ func (c Config) supervise(ctx context.Context, addr, host string, base program) 
 				return status
 			}
 		}
-		r, problem := c.pending(p.build)
+		r, problem := c.pending(p.version)
 		_ = os.Remove(filepath.Join(c.Dir, "pending.json"))
 		var next program
 		var child worker
@@ -304,7 +304,7 @@ func (c Config) supervise(ctx context.Context, addr, host string, base program) 
 		if ctx.Err() != nil {
 			return nil
 		}
-		s = rollback(s, r.Build)
+		s = rollback(s, r.Version)
 		if err = c.saveSlot(s); err != nil {
 			fmt.Fprintln(os.Stderr, "更新失败，无法写入回退记录。")
 		}

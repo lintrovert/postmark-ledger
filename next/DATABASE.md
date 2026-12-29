@@ -43,9 +43,10 @@
 | `active.bin` | 当前加密连接配置。存在时优先加载。认证失败或内容损坏时停止启动，避免误用旧连接。 |
 | `database.key` | 本机生成的加密密钥。与密文在同一私有目录，取得整个目录即可解密。限制访问并妥善备份，勿随源码、网页或 HOTA 分发。 |
 | `previous.bin` | 上一次通过向导或后台管理的连接配置。原先由环境变量配置的连接仍应自行妥善保存。 |
-| `POSTMARK_DB_CA_FILE` | 向导及后台连接使用的可信 CA 证书文件路径。开启 TLS 后验证证书和主机名。 |
+| `POSTMARK_DB_CA_FILE` | 向导、后台及 MySQL 环境连接使用的可信 CA 证书路径。标准 TLS 模式校验证书链和主机名。 |
 | `POSTMARK_DB_DRIVER` | 环境变量方式可选 `mysql`、`mariadb`、`postgresql`。保留旧 MySQL 配置时可以省略。 |
-| `POSTMARK_MYSQL_DSN` | MySQL 系列驱动连接串。先确认所选账号只能访问所需数据库。 |
+| `POSTMARK_MYSQL_DSN` | MySQL 系列驱动连接串。启用 TLS 用 `tls=true`。 |
+| `POSTMARK_MYSQL_TLS_PIN` | 仅限通过环境变量连接的业务库。端点与证书绑定格式为 `主机:端口@叶证书的64位SHA256十六进制摘要`。要求专用 CA 和 `tls=true`，禁止回退。无 SAN 的证书按绑定身份验证，有 SAN 时额外验证主机名。轮换证书后须更新。 |
 | `POSTMARK_POSTGRES_DSN` | PostgreSQL 连接 URI。缺省 TLS 模式为 `verify-full`。仅为隔离的本机连接显式使用 `sslmode=disable`。 |
 
 环境变量方式的初始化还需要管理员身份和一次性安装密码，见[服务端说明](server/README.md)。配置目录、数据库、图片和密钥都应按敏感数据保护。网站入口 HTTPS 与业务数据库 TLS 独立设置。

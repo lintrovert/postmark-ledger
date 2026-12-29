@@ -26,20 +26,15 @@ import (
 
 const (
 	Source = "https://" + Domain
-	// 产品版本用于界面、下载文件和发布页。HOTA v1 协议版本独立递增，兼容已安装的 2.x 客户端。
-	ReleaseName        = "V.0.1.83.beta"
-	Version            = "2.0.0-beta.84"
-	Build        int64 = 20804
-	Product            = "postmark-ledger"
-	Platform           = runtime.GOOS + "-" + runtime.GOARCH
-	maxBundle          = 64 << 20
-	maxManifest        = 64 << 10
-	MinimumBuild int64 = 20801
+	// 协议和程序标记只使用三段数字及通道，页面由同一版本生成展示名称。
+	Version     = "0.1.87.beta"
+	ReleaseName = "V." + Version
+	Product     = "postmark-ledger"
+	Platform    = runtime.GOOS + "-" + runtime.GOARCH
+	maxBundle   = 64 << 20
+	maxManifest = 64 << 10
 )
-const CurrentNotes = ReleaseName + " · 函寄日历和寄信提醒\n寄达时间会与戳期、指定日期及收件条件分别核对。可保存交寄计划、复核函寄地址、批量整理攻略，跟踪收藏与邮局反馈。新增合寄建议、跨信邮费和可选的定期查戳。"
-
-// 在原有 HOTA v1 标记之外，供发行工具独立核对数字构建号。
-const BuildStamp = Stamp + "/build/20804/end"
+const CurrentNotes = ReleaseName + " · 社区版在线更新\n切换通道、保存手动检查或定期提醒、开关推送、关闭自动更新无需重复输入密码。开启自动更新或授权新的自动更新通道时仍需确认密码。手动安装只需确认目标版本。内置社区版验签公钥，数据库页面可查看当前连接的加密状态。"
 
 type Config struct {
 	Dir, Edition string
@@ -49,9 +44,17 @@ type Config struct {
 }
 
 func Environment(edition string) Config {
-	// 安装授权只来自服务器显式指定的 RSA 发布公钥。
-	key := readPublisherKey(strings.TrimSpace(os.Getenv("POSTMARK_HOTA_PUBLIC_KEY")))
-	return Config{Dir: strings.TrimSpace(os.Getenv("POSTMARK_HOTA_DIR")), Edition: edition, key: key, token: strings.TrimSpace(os.Getenv("POSTMARK_HOTA_TOKEN"))}
+	cfg := Config{Dir: strings.TrimSpace(os.Getenv("POSTMARK_HOTA_DIR")), Edition: edition}
+	if edition != Edition {
+		return cfg
+	}
+	// 站长显式设置的公钥优先。路径无效时停止更新，避免意外切换信任来源。
+	if file, set := os.LookupEnv("POSTMARK_HOTA_PUBLIC_KEY"); set {
+		cfg.key = readPublisherKey(strings.TrimSpace(file))
+	} else if Edition == "community" {
+		cfg.key = parsePublisherKey([]byte(communityPublisher))
+	}
+	return cfg
 }
 func (c Config) Problem() string {
 	if c.key == nil || c.key.N.BitLen() < 2048 {
@@ -109,15 +112,14 @@ func (c Config) prepareDir(web string) error {
 }
 
 type Manifest struct {
-	Format    int    `json:"format"`
-	App       string `json:"app"`
-	Domain    string `json:"domain"`
-	Edition   string `json:"edition"`
-	Platform  string `json:"platform"`
-	Channel   string `json:"channel"`
-	Version   string `json:"version"`
-	Build     int64  `json:"build"`
-	Minimum   int64  `json:"minimum_build"`
+	Format   int    `json:"format"`
+	App      string `json:"app"`
+	Domain   string `json:"domain"`
+	Edition  string `json:"edition"`
+	Platform string `json:"platform"`
+	Channel  string `json:"channel"`
+	Version  string `json:"version"`
+
 	Published int64  `json:"published"`
 	Expires   int64  `json:"expires"`
 	Notes     string `json:"notes"`
@@ -154,11 +156,11 @@ func (c Config) verify(e envelope, channel string, fresh bool) (release, error) 
 	if rsa.VerifyPKCS1v15(c.key, crypto.SHA256, digest[:], e.Signature) != nil {
 		return release{}, invalid
 	}
-	if decodeObject(e.Payload, &m, "format app domain edition channel version published expires notes bytes sha256 platform build minimum_build") != nil ||
+	if decodeObject(e.Payload, &m, "format app domain edition channel version published expires notes bytes sha256 platform") != nil ||
 		m.Format != 1 || m.App != Product || m.Domain != Domain || m.Edition != c.Edition || m.Platform != Platform || !validVersion(m.Version, m.Channel) || channel != "" && m.Channel != channel {
 		return release{}, errors.New("更新清单与程序、域名、发行版、平台或通道不匹配")
 	}
-	if m.Build <= 0 || m.Build > 9007199254740991 || m.Minimum < 1 || m.Minimum > m.Build || !hashPattern.MatchString(m.Hash) || m.Bytes < 1 || m.Bytes > maxBundle ||
+	if !hashPattern.MatchString(m.Hash) || m.Bytes < 1 || m.Bytes > maxBundle ||
 		utf8.RuneCountInString(m.Notes) > 6000 || strings.TrimSpace(m.Notes) == "" || strings.IndexFunc(m.Notes, func(r rune) bool { return unicode.IsControl(r) && r != '\r' && r != '\n' && r != '\t' }) >= 0 {
 		return release{}, errors.New("版本、更新说明或文件信息不完整")
 	}

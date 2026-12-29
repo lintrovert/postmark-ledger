@@ -49,12 +49,12 @@ async function run(){
    await page.goto(base)
    await btn(login).click();await btn('登录').click()
    await get('.ledger tbody tr').first().waitFor()
-   check(await page.locator('meta[name=application-version]').getAttribute('content')==='V.0.1.83.beta','应用版本标识')
+   check(await page.locator('meta[name=application-version]').getAttribute('content')==='V.0.1.87.beta','应用版本标识')
    const query=async url=>page.evaluate(async route=>{
     const r=await fetch('/api/'+route,{headers:{'X-Admin-Token':sessionStorage.getItem('postmark-browser')||''}})
     return (await r.json()).data
    },url)
-   check((await query('changelog')).current.version==='V.0.1.83.beta','产品版本')
+   check((await query('changelog')).current.version==='0.1.87.beta','产品版本')
    const stamp=width===1440?'春晓':width===390?'白鹭':'兰亭'
    const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10)
    const day=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10)

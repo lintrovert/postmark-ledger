@@ -3,7 +3,7 @@ import { computed,onBeforeUnmount,onMounted,ref,watch } from 'vue'
 import { NButton,NModal } from 'naive-ui'
 import { Bell,ChevronRight } from '@lucide/vue'
 import { admin, go, user } from './core'
-import { news, refreshNews, resetNews } from './releases'
+import { displayVersion, news, refreshNews, resetNews } from './releases'
 
 const open=ref(false),seen=ref<string[]>([])
 const candidate=computed(()=>admin.value?news.value?.available:undefined)
@@ -47,7 +47,7 @@ onBeforeUnmount(()=>{
   <button class="square release-bell" :class="{unread}" title="更新日志" aria-label="更新日志" @click="show"><Bell/><span v-if="unread" class="notice-dot"/></button>
   <n-modal v-model:show="open" preset="card" :title="candidate?'发现新版本':'更新日志'" style="width:min(450px,calc(100vw - 30px));border-radius:15px;max-height:85dvh;overflow-y:auto">
    <div class="release-message">
-    <strong>邮迹 {{entry.version}} <small v-if="entry.channel">{{entry.channel==='beta'?'Beta':'稳定版'}}</small></strong>
+    <strong>邮迹 {{displayVersion(entry.version)}} <small v-if="entry.channel">{{entry.channel==='beta'?'Beta':'稳定版'}}</small></strong>
     <p data-i18n-skip>{{entry.notes}}</p>
     <div class="actions">
      <n-button v-if="candidate" @click="open=false">稍后</n-button>

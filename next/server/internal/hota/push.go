@@ -21,24 +21,22 @@ const (
 	PushPath = "/api/hota/push"
 )
 
-var versionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})(?:-beta\.([1-9][0-9]{0,6}))?$`)
+var versionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(beta|release)$`)
 
 func validVersion(s, ch string) bool {
 	parts := versionRE.FindStringSubmatch(s)
-	return parts != nil && (ch == "release" && parts[4] == "" || ch == "beta" && parts[4] != "")
+	return parts != nil && parts[4] == ch
 }
-func parseVersion(s string) [4]int {
-	var parts [4]int
+
+// 比较三段数字。通道必须单独匹配，切换通道不能把同号程序当成更新。
+func parseVersion(s string) [3]int {
+	var parts [3]int
 	fields := versionRE.FindStringSubmatch(s)
 	if fields == nil {
 		return parts
 	}
 	for i := range parts {
 		parts[i], _ = strconv.Atoi(fields[i+1])
-	}
-	// 同一主次修订号下，正式发布位于所有测试版本之后。
-	if fields[4] == "" {
-		parts[3] = 10000000
 	}
 	return parts
 }
@@ -64,6 +62,10 @@ func readPublisherKey(path string) *rsa.PublicKey {
 	if err != nil {
 		return nil
 	}
+	return parsePublisherKey(data)
+}
+
+func parsePublisherKey(data []byte) *rsa.PublicKey {
 	block, rest := pem.Decode(data)
 	if block == nil || block.Type != "PUBLIC KEY" || len(bytes.TrimSpace(rest)) != 0 {
 		return nil
@@ -114,11 +116,8 @@ func (m *Manager) receive(raw []byte) int {
 	if compareVersion(r.Version, Version) <= 0 {
 		return 204
 	}
-	if r.Build <= Build || r.Minimum > Build {
-		return 403
-	}
 	prior := m.prefs.Highest[r.Channel]
-	if r.Version == prior.Version && r.Build == prior.Build && r.Hash == prior.Hash {
+	if r.Version == prior.Version && r.Hash == prior.Hash {
 		return 204
 	}
 	if m.installing || m.checking {

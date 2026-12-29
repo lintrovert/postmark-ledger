@@ -7,8 +7,9 @@ import {gunzipSync} from 'node:zlib'
 const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const root=path.dirname(base)
 const meta=name=>readFileSync(path.join(base,'server/internal/hota',name+'.go'),'utf8')
-const version=meta('manifest').match(/\bReleaseName\s*=\s*"(V\.\d+\.\d+\.\d+\.beta)"/)?.[1]
 const wireVersion=meta('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)?.[1]
+if(!/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}\.(?:beta|release)$/.test(wireVersion))throw Error('版本须为三段数字和 beta 或 release 通道')
+const version='V.'+wireVersion
 const edition=meta('edition').match(/\bEdition\s*=\s*"(community|personal)"/)?.[1]
 if(!version||!wireVersion||!edition)throw Error('缺少发行版本或程序标识')
 const release=path.join(base,'release',version)

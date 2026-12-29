@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +39,7 @@ func testConfig(t *testing.T) (Config, *rsa.PrivateKey) {
 	}
 	return cfg, key
 }
-func testZIP(t *testing.T, bin []byte, build int64, extra ...string) []byte {
+func testZIP(t *testing.T, bin []byte, version string, extra ...string) []byte {
 	t.Helper()
 	var output bytes.Buffer
 	w := zip.NewWriter(&output)
@@ -55,7 +54,7 @@ func testZIP(t *testing.T, bin []byte, build int64, extra ...string) []byte {
 	}
 	put(executable(), bin)
 	put("web/index.html", []byte(`<div id="app"></div><script src="/assets/build.js"></script>`))
-	put("web/assets/build.js", []byte(strconv.FormatInt(build, 10)))
+	put("web/assets/build.js", []byte(version))
 	for _, name := range extra {
 		if name == "link" {
 			h := &zip.FileHeader{Name: "web/assets/link.js"}
@@ -74,9 +73,9 @@ func testZIP(t *testing.T, bin []byte, build int64, extra ...string) []byte {
 	}
 	return output.Bytes()
 }
-func manifestFor(data []byte, build int64) Manifest {
+func manifestFor(data []byte, version string) Manifest {
 	sum := sha256.Sum256(data)
-	return Manifest{Format: 1, App: Product, Domain: Domain, Edition: "community", Channel: "release", Platform: Platform, Version: fmt.Sprintf("2.0.%d", build-Build), Build: build, Minimum: Build, Published: time.Now().Unix() - 2, Expires: time.Now().Unix() + 3600, Notes: "修正站点设置\n测试内容仅作纯文本显示。", Bytes: int64(len(data)), Hash: hex.EncodeToString(sum[:])}
+	return Manifest{Format: 1, App: Product, Domain: Domain, Edition: "community", Channel: "release", Platform: Platform, Version: version, Published: time.Now().Unix() - 2, Expires: time.Now().Unix() + 3600, Notes: "修正站点设置\n测试内容仅作纯文本显示。", Bytes: int64(len(data)), Hash: hex.EncodeToString(sum[:])}
 }
 func signFor(m Manifest, key *rsa.PrivateKey) envelope {
 	raw, _ := json.Marshal(m)
@@ -105,7 +104,7 @@ func useFeed(c *Config, m Manifest, key *rsa.PrivateKey, data []byte) {
 }
 func TestSignedManifestBoundaries(t *testing.T) {
 	c, key := testConfig(t)
-	original := manifestFor([]byte("demo"), Build+1)
+	original := manifestFor([]byte("demo"), "2.0.1.release")
 	signed := signFor(original, key)
 	if _, err := c.verify(signed, "release", true); err != nil {
 		t.Fatal(err)
@@ -127,7 +126,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 		"过期":       func(m *Manifest) { m.Published -= 86400; m.Expires = m.Published + 60 },
 		"未来时间":     func(m *Manifest) { m.Published += 600 },
 		"错误摘要":     func(m *Manifest) { m.Hash = "../private" },
-		"无版本":      func(m *Manifest) { m.Build = 0 },
+		"无版本":      func(m *Manifest) { m.Version = "" },
 		"压缩包超限":    func(m *Manifest) { m.Bytes = maxBundle + 1 },
 	} {
 		m := original
@@ -159,8 +158,8 @@ func TestSignedManifestBoundaries(t *testing.T) {
 func TestBundlePolicy(t *testing.T) {
 	c, key := testConfig(t)
 	for _, extra := range []string{"../outside", "/absolute", "C:/test", "postmark.key", "web/assets/config.json", "web/assets/build.js", "web/assets/BUILD.JS", "database/init.sql", "web/assets/a:b.js", "link"} {
-		b := testZIP(t, []byte("sample"), Build+1, extra)
-		r, err := c.verify(signFor(manifestFor(b, Build+1), key), "release", true)
+		b := testZIP(t, []byte("sample"), "2.0.1.release", extra)
+		r, err := c.verify(signFor(manifestFor(b, "2.0.1.release"), key), "release", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,8 +167,8 @@ func TestBundlePolicy(t *testing.T) {
 			t.Error("非法更新内容被允许", extra)
 		}
 	}
-	b := testZIP(t, []byte("sample"), Build+1)
-	r, err := c.verify(signFor(manifestFor(b, Build+1), key), "release", true)
+	b := testZIP(t, []byte("sample"), "2.0.1.release")
+	r, err := c.verify(signFor(manifestFor(b, "2.0.1.release"), key), "release", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +182,8 @@ func TestBundlePolicy(t *testing.T) {
 }
 func TestSelectionAutomaticAndReplay(t *testing.T) {
 	c, key := testConfig(t)
-	b := testZIP(t, []byte("example"), Build+10)
-	m := manifestFor(b, Build+10)
+	b := testZIP(t, []byte("example"), "2.0.10.release")
+	m := manifestFor(b, "2.0.10.release")
 	useFeed(&c, m, key, b)
 	service := New(c, true, false)
 	defer service.Close()
@@ -198,7 +197,7 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 	if service.Status().Installing || service.News(true).Available == nil || service.News(false).Available != nil {
 		t.Fatal("手动模式不能自动安装或向成员暴露未发布版本")
 	}
-	if service.Install(m.Build, "wrong") == nil {
+	if service.Install(m.Version, "wrong") == nil {
 		t.Fatal("安装前必须确认具体构建摘要")
 	}
 	if service.Defer(m.Hash) != nil || service.News(true).Available != nil {
@@ -211,7 +210,7 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 		t.Fatal("切回稳定版失败")
 	}
 	old := m
-	old.Build--
+	old.Version = "2.0.9.release"
 	useFeed(&service.config, old, key, b)
 	if service.Check(ctx, false) == nil || service.Status().Available != nil {
 		t.Fatal("旧清单回放")
@@ -220,12 +219,12 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 	changed.Hash = strings.Repeat("a", 64)
 	useFeed(&service.config, changed, key, b)
 	if service.Check(ctx, false) == nil {
-		t.Fatal("同一构建被替换")
+		t.Fatal("同一版本被替换")
 	}
-	b = testZIP(t, []byte("example-beta"), Build+11)
-	m = manifestFor(b, Build+11)
+	b = testZIP(t, []byte("example-beta"), "2.0.11.release")
+	m = manifestFor(b, "2.0.11.release")
 	m.Channel = "beta"
-	m.Version = "2.1.0-beta.1"
+	m.Version = "2.1.0.beta"
 	useFeed(&service.config, m, key, b)
 	if service.Configure("beta", "auto", false) != nil {
 		t.Fatal("启用自动更新失败")
@@ -238,10 +237,10 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatalf("未准备自动更新 %+v", service.Status())
 	}
-	if _, err := c.pending(Build); err != nil {
+	if _, err := c.pending(Version); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.saveSlot(slot{Failed: m.Build, Result: "rolled_back"}); err != nil {
+	if err := c.saveSlot(slot{Failed: m.Version, Result: "rolled_back"}); err != nil {
 		t.Fatal(err)
 	}
 	retry := New(service.config, true, false)
@@ -255,8 +254,8 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 }
 func TestTamperedDownloadPreservesProgram(t *testing.T) {
 	c, key := testConfig(t)
-	b := testZIP(t, []byte("example"), Build+20)
-	m := manifestFor(b, Build+20)
+	b := testZIP(t, []byte("example"), "2.0.20.release")
+	m := manifestFor(b, "2.0.20.release")
 	b[12] ^= 1
 	useFeed(&c, m, key, b)
 	service := New(c, true, false)
@@ -264,7 +263,7 @@ func TestTamperedDownloadPreservesProgram(t *testing.T) {
 	if err := service.Check(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Install(m.Build, m.Hash); err != nil {
+	if err := service.Install(m.Version, m.Hash); err != nil {
 		t.Fatal(err)
 	}
 	waitTest(t, func() bool { return !service.Status().Installing })
@@ -303,13 +302,9 @@ func TestMain(m *testing.M) {
 		if err != nil {
 			os.Exit(3)
 		}
-		build, _ := strconv.ParseInt(string(b), 10, 64)
-		if build == Build+2 {
+		version := string(b)
+		if version == "2.0.2.release" {
 			os.Exit(4)
-		}
-		version := Version
-		if build != Build {
-			version = fmt.Sprintf("2.0.%d", build-Build)
 		}
 		ready := 0
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -319,7 +314,7 @@ func TestMain(m *testing.M) {
 					http.Error(w, "forbidden", 403)
 					return
 				}
-				fmt.Fprintf(w, `{"data":{"ok":true,"build":%d,"version":%q,"identity":%q}}`, build, version, "postmark-ledger-hota-v1/"+Edition+"/"+version+"/"+Platform+"/end")
+				fmt.Fprintf(w, `{"data":{"ok":true,"version":%q,"identity":%q}}`, version, "postmark-ledger-hota-v1/"+Edition+"/"+version+"/"+Platform+"/end")
 			case "/api/site":
 				io.WriteString(w, `{"data":{"product":"postmark"}}`)
 			case "/":
@@ -364,7 +359,7 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 	if err = os.Mkdir(filepath.Join(web, "assets"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err = writeAtomic(filepath.Join(web, "assets"), "build.js", []byte(strconv.FormatInt(Build, 10))); err != nil {
+	if err = writeAtomic(filepath.Join(web, "assets"), "build.js", []byte(Version)); err != nil {
 		t.Fatal(err)
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -387,17 +382,17 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 			t.Error("隔离进程未结束")
 		}
 	}()
-	waitBuild := func(id int64) {
+	waitVersion := func(id string) {
 		waitTest(t, func() bool {
 			b, _ := os.ReadFile(filepath.Join(cfg.Dir, "healthy"))
-			return string(b) == strconv.FormatInt(id, 10)
+			return string(b) == id
 		})
 		if err := os.Remove(filepath.Join(cfg.Dir, "healthy")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	waitBuild(Build)
-	for _, id := range []int64{Build + 1, Build + 2} {
+	waitVersion(Version)
+	for _, id := range []string{"2.0.1.release", "2.0.2.release"} {
 		data := testZIP(t, bin, id)
 		m := manifestFor(data, id)
 		feed := cfg
@@ -406,7 +401,7 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 		if err := svc.Check(t.Context(), false); err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.Install(m.Build, m.Hash); err != nil {
+		if err := svc.Install(m.Version, m.Hash); err != nil {
 			t.Fatal(err)
 		}
 		select {
@@ -418,9 +413,9 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 		if err := writeAtomic(cfg.Dir, "restart-test", []byte("test")); err != nil {
 			t.Fatal(err)
 		}
-		waitBuild(Build + 1)
+		waitVersion("2.0.1.release")
 		expected := "installed"
-		if id == Build+2 {
+		if id == "2.0.2.release" {
 			expected = "rolled_back"
 		}
 		waitTest(t, func() bool { s, e := cfg.loadSlot(); return e == nil && s.Result == expected })
@@ -429,7 +424,7 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 			t.Fatal("缺少活动版本")
 		}
 		installed, e := cfg.verify(*s.Active, "release", false)
-		if e != nil || installed.Build != Build+1 {
+		if e != nil || installed.Version != "2.0.1.release" {
 			t.Fatal("没有保留最后一个可用版本")
 		}
 		response, err := http.Get("http://" + addr + "/test-version")
@@ -438,7 +433,7 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 		}
 		got, _ := io.ReadAll(response.Body)
 		response.Body.Close()
-		if string(got) != strconv.FormatInt(Build+1, 10) {
+		if string(got) != "2.0.1.release" {
 			t.Fatal("运行版本与安装记录不符")
 		}
 	}

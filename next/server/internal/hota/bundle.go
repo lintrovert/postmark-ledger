@@ -138,7 +138,7 @@ func (c Config) stage(ctx context.Context, offered release) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(r.Signed.Payload, offered.Signed.Payload) || !bytes.Equal(r.Signed.Signature, offered.Signed.Signature) || r.Build <= Build || r.Minimum > Build {
+	if !bytes.Equal(r.Signed.Payload, offered.Signed.Payload) || !bytes.Equal(r.Signed.Signature, offered.Signed.Signature) || compareVersion(r.Version, Version) <= 0 {
 		return errors.New("发布信息已变化，请重新检查后确认")
 	}
 	data, err := c.get(ctx, r.Channel, r.filename(), r.Bytes)
@@ -163,7 +163,7 @@ func (c Config) stage(ctx context.Context, offered release) error {
 type slot struct {
 	Active   *envelope `json:"active,omitempty"`
 	Previous *envelope `json:"previous,omitempty"`
-	Failed   int64     `json:"failed,omitempty"`
+	Failed   string    `json:"failed,omitempty"`
 	Changed  int64     `json:"changed,omitempty"`
 	Result   string    `json:"result,omitempty"`
 }
