@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {stampTime,canRequestStamp} from './stampTime'
+import {stampTime,canRequestStamp,mailSummary} from './stampTime'
 import {computed,ref} from 'vue'
 import {NModal,NButton,NInput} from 'naive-ui'
 import {ArrowRight,ExternalLink,FileText,ChevronDown} from '@lucide/vue'
@@ -37,6 +37,7 @@ const active=computed(()=>draft.value?.items[0])
 const question=computed(()=>!guide.value?.region&&!draft.value?.region?'这枚戳在哪个城市或县？':!guide.value?.keyword&&!draft.value?.keyword?'想盖哪一枚戳？':'没有查到可靠的盖戳网点。知道邮局名称的话，可以直接补充。')
 function choose(office:Office){
  selected.value=office;more.value=false
+ if(!canRequestStamp(office)){selected.value=undefined;flash('该戳不在可申请期限或受理范围内。');return}
  if(draft.value&&!manual.value&&/^(?:.{2,40})(?:邮政所|邮政支局|邮局|邮政局|营业所|支局)$/.test(office.institution_name))draft.value.office_hint=office.institution_name
  manual.value=false
 }
@@ -68,7 +69,10 @@ function requestOne(office:Office){
  create(d,offices.value,false,office)
 }
 function review(print=false){
- if(draft.value&&selected.value)create(draft.value,offices.value,print,selected.value)
+ if(draft.value&&selected.value){
+  if(!canRequestStamp(selected.value)){flash('请重新核对这枚戳的受理条件。');return}
+  create(draft.value,offices.value,print,selected.value)
+ }
 }
 async function lookup(){
  if(looking.value||!guide.value||preview)return
@@ -93,11 +97,12 @@ async function lookup(){
   <div v-if="hints.length" class="lookup-hints"><small v-for="hint in hints" :key="hint">{{hint}}</small></div>
   <div v-if="first" class="found-office">
    <div><b>{{first.institution_name}}</b><p>{{first.address}}　{{first.postal_code}}</p>
-    <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · {{first.source_index?'函寄待核实':'持戳及函寄待核实'}}</small>
+    <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · {{first.source_index||first.mail?mailSummary(first):'持戳及函寄待核实'}}</small>
     <a v-if="citation" class="lead-source" :href="citation.url" target="_blank" rel="noopener noreferrer">{{citation.title}} <ExternalLink/></a></div>
-   <n-button v-if="draft" type="primary" size="small" @click="choose(first)">选这家</n-button>
+   <small v-if="!canRequestStamp(first)">请核对受理条件</small>
+   <n-button v-if="draft&&canRequestStamp(first)" type="primary" size="small" @click="choose(first)">选这家</n-button>
    <n-button v-else-if="guide&&first.address&&canRequestStamp(first)&&can('manage_records')&&(first.source_index||first.source?.includes('图鉴'))" size="small" type="primary" secondary @click="requestOne(first)">一键求戳</n-button>
-   <small v-else>可继续补充载体和数量</small>
+   <small v-else-if="canRequestStamp(first)">可继续补充载体和数量</small>
   </div>
   <div v-else-if="lead" class="found-office"><div>
     <b>{{lead.office_name}}</b><small>{{lead.reason}}。{{lead.source.url?'请打开原文核对。':'请按标题另行确认。'}}</small>
@@ -112,7 +117,7 @@ async function lookup(){
   <div v-if="more" class="source-sheet">
    <small v-if="first">{{first.detail}}</small>
    <small v-for="o in leads.slice(first?0:1)" :key="o.office_name">{{o.office_name}} · {{o.reason}}</small>
-   <button v-for="o in offices.slice(1)" :key="o.institution_name+o.address" class="search-result" @click="draft?choose(o):requestOne(o)"><b>{{o.institution_name}}</b>{{o.postal_code}} {{o.address}}</button>
+   <button v-for="o in offices.slice(1)" :key="o.institution_name+o.address" :disabled="!canRequestStamp(o)" class="search-result" @click="draft?choose(o):requestOne(o)"><b>{{o.institution_name}}</b>{{o.postal_code}} {{o.address}} · {{mailSummary(o)}}</button>
    <a v-for="link in sources" :key="link.url" :href="link.url" rel="noopener noreferrer" target="_blank">{{link.title}} <ExternalLink/></a>
    <div class="actions" v-if="guide">
     <a :href="xhs" rel="noopener noreferrer" target="_blank">搜小红书 <ExternalLink/></a>

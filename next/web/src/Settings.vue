@@ -18,7 +18,7 @@ const matchMedia=window.matchMedia.bind(window)
 const tab=computed(()=>active.value[0])
 const s=reactive<any>({display_name:user.value?.display_name,username:user.value?.username,email:preview?'lin@example.test':'',return_address:'',
   theme:'light',language:'zh-CN',site_url:'',tls:{demo:preview,enabled:false,busy:false,proxy:false},copyright_text:'',icp_number:'',police_number:'',police_url:'',
-  current_password:'',new_password:'',confirmation:'',code:'',interval_minutes:360,auto_enabled:false,participant_refresh:false,plain_prefixes:'',provider:''})
+  current_password:'',new_password:'',confirmation:'',code:'',interval_minutes:360,auto_enabled:false,internal_scheduler:false,scheduler:null,participant_refresh:false,plain_prefixes:'',provider:''})
 const loading=ref(false),busy=ref(false),failure=ref(''),message=ref(''),problem=ref('')
 const sessions=ref<any[]>([]),events=ref<any[]>([]),audit=ref<any[]>([]),auditNames=ref<Record<string,string>>({})
 const cursor=ref(''),filter=ref(''),kind=ref('pool_return'),lang=ref('zh')
@@ -109,8 +109,9 @@ const save=()=>run(async()=>{
       templates[selected]=result
       for(const k of Object.keys(templates))Object.assign(templates[k].settings,{enabled:result.settings.enabled,bilingual:result.settings.bilingual})
     }else if(current==='tracking'){
-      const {provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes}=s
-      await api('tracking-settings',{provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes},'PUT')
+      const {provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes,internal_scheduler}=s
+      const result=await api('tracking-settings',{provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes,internal_scheduler:auto_enabled&&internal_scheduler},'PUT')
+      if(tab.value===current)Object.assign(s,result)
     }else if(current==='email'){
       const updated=await api('account-security',{action:'email',email:s.email,current_password:s.current_password})
       s.current_password=''
@@ -246,6 +247,16 @@ function readMore(append:boolean){void run(async()=>{await logs(append);return '
         <label>自动查询间隔（分钟）<n-input-number v-model:value="s.interval_minutes" :min="30" :max="10080" :precision="0"/></label>
         <label>平信前缀<n-input v-model:value="s.plain_prefixes"/></label>
         <div class="row">自动查询已寄出的邮件<span class="spacer"/><n-switch v-model:value="s.auto_enabled"/></div>
+        <template v-if="s.auto_enabled">
+         <div class="row">由邮迹定时查询<span class="spacer"/><n-switch aria-label="由邮迹定时查询" v-model:value="s.internal_scheduler"/></div>
+         <small v-if="!s.internal_scheduler">当前由外部程序调度。未配置外部任务时不会定时查件。</small>
+         <small v-else-if="s.demo||preview">本机演示不会发起真实查询。</small>
+         <template v-else>
+          <small>保存后每分钟检查到期运单，查询去程、回程和寄回批次。会向所选服务商发送运单号，可能产生费用。请停止重复的外部任务。</small>
+          <small v-if="s.scheduler?.last">上次检查 {{new Date(s.scheduler.last*1000).toLocaleString()}} · 成功 {{s.scheduler.success}}，失败 {{s.scheduler.failed}} · {{s.scheduler.note}}<template v-if="s.scheduler.resume">，{{new Date(s.scheduler.resume*1000).toLocaleString()}} 后恢复</template></small>
+          <small v-else>尚无本轮启动后的检查记录</small>
+         </template>
+        </template>
         <div class="row">参与人可以手动刷新<span class="spacer"/><n-switch v-model:value="s.participant_refresh"/></div>
       </template>
       <template v-else-if="tab==='templates'&&template">

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/subtle"
 	"database/sql"
 	"net"
@@ -117,6 +116,12 @@ func passwordReset(c *RequestContext) error {
 			if err = c.upsert(tx, "qsl_password_resets", "owner", "install_version,auth_version,email_hash,token_hash,expires_at,failures,requested_at,window_start,requests", u.ID, u.install, u.version, authDigest(u.Email), authDigest(code), now+900, 0, now, window, count+1); err != nil {
 				return err
 			}
+			if !c.Server.Demo {
+				link := resetOrigin + "/password-reset#" + url.Values{"token": {code}, "account": {c.User.Username}}.Encode()
+				if err := c.queueRecovery(tx, code, link, now); err != nil {
+					return err
+				}
+			}
 			return c.securityEvent(tx, "password_reset_requested", 0)
 		}
 		if tokenHash == "" || expires <= now || install != u.install || version != u.version || emailHash != authDigest(u.Email) {
@@ -165,9 +170,7 @@ func passwordReset(c *RequestContext) error {
 				response["demo_token"], response["simulated"] = code, true
 			} else {
 				// 公开接口对有效与无效账号均返回同一提示，避免通过 SMTP 时延暴露账号。
-				link := resetOrigin + "/password-reset#" + url.Values{"token": {code}, "account": {c.User.Username}}.Encode()
-				c.Server.data.mail.Add(1)
-				go func(s *Server, user User, secret string) { defer s.data.mail.Done(); s.sendReset(user, secret, link) }(c.Server, c.User, code)
+				c.Server.startRecovery(c.User.ID)
 			}
 		}
 		return c.JSON(200, response)
@@ -176,12 +179,4 @@ func passwordReset(c *RequestContext) error {
 		return resetInvalid
 	}
 	return c.JSON(200, map[string]any{"reauthenticate": true, "message": "密码已重置，旧会话已退出，请使用新密码登录。"})
-}
-
-func (s *Server) sendReset(u User, code, link string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := s.sender(ctx, u.Email, siteName()+" · 找回密码", "请在 15 分钟内打开以下链接设置新密码。链接仅可使用一次。\n\n"+link+"\n\n如非本人操作，请忽略此邮件。"); err != nil {
-		_, _ = s.accounts.Exec("UPDATE qsl_password_resets SET token_hash=NULL,expires_at=0 WHERE owner=? AND token_hash=?", u.ID, authDigest(code))
-	}
 }

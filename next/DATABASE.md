@@ -53,3 +53,7 @@
 ## 备份边界
 
 `postmark-migrate` 继续处理 MySQL 系列和 SQLite 名录的预检、备份、校验与比对。PostgreSQL 请使用 [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) 备份，并在独立库使用 [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) 验证可恢复性。后台迁移不替代备份。
+
+## 2.0.0-beta.83 的升级与恢复
+
+新装和跨库迁移会创建 `postmark_journal`。旧站首次使用相关功能会按需建表，无需重新初始化。该表按账号与安装版本保存收藏、订阅、反馈、分摊和调度选择，变更带版本号。升级前请先[备份并在隔离实例验证](ops/README.md)。账号必须有建立新增表的权限。恢复到空库的命令行工具使用单独的 `POSTMARK_RESTORE_DRIVER` 和 `POSTMARK_RESTORE_DSN`，不会接管线上站点。

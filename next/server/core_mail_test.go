@@ -93,6 +93,8 @@ func TestCoreSimulatedNotifications(t *testing.T) {
 }
 
 func coreOfflineSender(t *testing.T, s *Server, admin *http.Cookie) {
+	t.Setenv("POSTMARK_DB_DIR", t.TempDir())
+	t.Setenv("POSTMARK_AI_MASTER_KEY", "")
 	t.Helper()
 	type mailResult struct{ to, body string }
 	captured := make(chan mailResult, 10)

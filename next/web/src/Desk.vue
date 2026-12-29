@@ -2,10 +2,11 @@
 import { computed,ref,onMounted,onBeforeUnmount,defineAsyncComponent } from 'vue'
 const TaskList=defineAsyncComponent(()=>import('./TaskList.vue'))
 import { NButton,NInput } from 'naive-ui'
-import { Plus,ArrowUp,ArrowUpRight,ScanLine,Search,ChevronRight,Inbox,ArrowRight,CheckCheck,Clock3,Mails,SlidersHorizontal,PackageCheck,ArrowDownLeft,Send,RefreshCw,Ellipsis,Stamp as StampIcon,MapPinned } from '@lucide/vue'
+import { BookOpen,Plus,ArrowUp,ArrowUpRight,ScanLine,Search,ChevronRight,Inbox,ArrowRight,CheckCheck,Clock3,Mails,SlidersHorizontal,PackageCheck,ArrowDownLeft,Send,RefreshCw,Ellipsis,Stamp as StampIcon,MapPinned } from '@lucide/vue'
 import Stamp from './Stamp.vue'
 import {numberFor} from './printText'
 import StampText from './StampText.vue'
+import {eligible as bookAccess,openBook,alerts} from './stampBook'
 import Agent from './Agent.vue'
 import { records,states,counts,refresh,go,show,create,page,section,can,region,api,preview,flash,type RecordRow } from './core'
 const home=page.value==='home', postcards=page.value==='postcards'
@@ -50,7 +51,10 @@ onBeforeUnmount(()=>{window.removeEventListener('records-updated',load);clearTim
 <section class="panel ledger">
  <header class="ledger-head"><h2>{{home?(filter==='total'?'近期信件':states[filter]):'记录列表'}}</h2><span class="spacer"/>
    <n-input v-if="!home" :style="{width:'min(60%,320px)'}" v-model:value="word" clearable placeholder="搜索编号、邮局或戳名" @update:value="find"><template #prefix><Search :size="16"/></template></n-input>
-   <button v-else class="linky" @click="go('letters/'+filter)">查看全部 <ArrowRight/></button>
+   <template v-else>
+    <button v-if="bookAccess" class="linky" @click="openBook(alerts.length?'alerts':'list')"><BookOpen/>我的集戳<span v-if="alerts.length"> · {{alerts.length}}</span></button>
+    <button class="linky" @click="go('letters/'+filter)">查看全部 <ArrowRight/></button>
+   </template>
  </header>
  <div class="table-shell"><table><thead><tr>
    <th>{{postcards?'收件人':'收件网点'}}</th><th>{{postcards?'主题':'所求邮戳'}}</th><th v-if="!postcards">件数</th><th>状态</th><th>寄出日期</th><th>操作</th>

@@ -525,6 +525,17 @@ CREATE TABLE IF NOT EXISTS {{p}}postmark_atlas_review_notes (
 
 -- platform-only
 
+CREATE TABLE IF NOT EXISTS postmark_journal (
+    owner VARCHAR(32) NOT NULL,
+    install_version VARCHAR(64) NOT NULL,
+    kind VARCHAR(24) NOT NULL,
+    item_key VARCHAR(64) NOT NULL,
+    revision BIGINT NOT NULL,
+    updated BIGINT NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (owner,install_version,kind,item_key)
+);
+
 CREATE TABLE IF NOT EXISTS postmark_preferences (
     owner VARCHAR(32) NOT NULL,
     install_version VARCHAR(64) NOT NULL,

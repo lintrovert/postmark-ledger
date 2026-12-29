@@ -26,6 +26,7 @@ func main() {
 	web := flag.String("web", "", "Vue 构建目录，留空仅启用接口")
 	install := flag.Bool("init", false, "在显式指定的 MySQL、MariaDB 或 PostgreSQL 空库中安装后退出")
 	setup := flag.Bool("setup", false, "仅在本机启动一次性数据库安装向导")
+	archives := archiveFlags()
 	flag.Parse()
 	if flag.NArg() != 0 {
 		log.Fatal("存在无法识别的参数，请使用 -help 查看用法。")
@@ -37,6 +38,22 @@ func main() {
 				_ = os.Setenv("POSTMARK_SCHEMA_DIR", dir)
 			}
 		}
+	}
+	if archives.Action != "" {
+		if *demo || *install || *setup || *web != "" {
+			log.Fatal("备份与恢复工具必须单独运行。")
+		}
+		if err := archives.run(); err != nil {
+			switch {
+			case errors.Is(err, installNotEmpty):
+				log.Fatal("目标不是空库，已拒绝恢复。")
+			case errors.Is(err, os.ErrExist):
+				log.Fatal("目标已存在，请使用新路径。")
+			default:
+				log.Fatal("操作失败，请检查密钥、空库、归档完整性和私有目录权限。未切换站点。")
+			}
+		}
+		return
 	}
 	if *setup {
 		if *demo || *install || *web == "" {
@@ -124,6 +141,12 @@ func runServer(addr string, demo bool, web string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if !demo {
+		defer s.runBackground(ctx, time.Minute, s.trackingCycle)()
+		if s.sender != nil {
+			defer s.runBackground(ctx, 30*time.Second, s.recoveryCycle)()
+		}
+	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	log.Printf("求戳信独立版 http://%s  演示模式 %t", listener.Addr(), demo)

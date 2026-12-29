@@ -15,23 +15,25 @@ import (
 )
 
 type stampOffice struct {
-	ValidFrom  string `json:"valid_from,omitempty"`
-	ValidUntil string `json:"valid_until,omitempty"`
-	LookupID   string `json:"lookup_id,omitempty"`
-	ID         string `json:"id,omitempty"`
-	Revision   int    `json:"revision"`
-	Name       string `json:"institution_name"`
-	Address    string `json:"address"`
-	Postal     string `json:"postal_code"`
-	Region     string `json:"region"`
-	Source     string `json:"source"`
-	Detail     string `json:"detail"`
-	Edited     bool   `json:"edited"`
-	Distance   *int   `json:"distance_m,omitempty"`
-	Estimated  bool   `json:"estimated,omitempty"`
-	Citation   int    `json:"source_index,omitempty"`
-	catalog    bool
-	coord      string
+	PeriodReview bool        `json:"period_review,omitempty"`
+	Mail         *mailPolicy `json:"mail,omitempty"`
+	ValidFrom    string      `json:"valid_from,omitempty"`
+	ValidUntil   string      `json:"valid_until,omitempty"`
+	LookupID     string      `json:"lookup_id,omitempty"`
+	ID           string      `json:"id,omitempty"`
+	Revision     int         `json:"revision"`
+	Name         string      `json:"institution_name"`
+	Address      string      `json:"address"`
+	Postal       string      `json:"postal_code"`
+	Region       string      `json:"region"`
+	Source       string      `json:"source"`
+	Detail       string      `json:"detail"`
+	Edited       bool        `json:"edited"`
+	Distance     *int        `json:"distance_m,omitempty"`
+	Estimated    bool        `json:"estimated,omitempty"`
+	Citation     int         `json:"source_index,omitempty"`
+	catalog      bool
+	coord        string
 }
 type stampPage struct {
 	Rows    []stampOffice `json:"rows"`
@@ -288,6 +290,14 @@ func stampMerge(rows ...[]stampOffice) ([]stampOffice, []string) {
 			key := row.Name + "\x00" + row.Address
 			if idx, ok := seen[key]; ok {
 				old := &list[idx]
+				old.Mail = mergeMail(old.Mail, row.Mail)
+				if p, ok := mergePeriod(stampPeriod{old.ValidFrom, old.ValidUntil}, stampPeriod{row.ValidFrom, row.ValidUntil}); ok {
+					old.ValidFrom, old.ValidUntil = p.From, p.Until
+				} else {
+					old.PeriodReview = true
+					warnings = append(warnings, "同一枚戳的使用期限存在冲突，请核对。")
+				}
+				old.PeriodReview = old.PeriodReview || row.PeriodReview
 				if old.coord == "" {
 					old.coord = row.coord
 				}

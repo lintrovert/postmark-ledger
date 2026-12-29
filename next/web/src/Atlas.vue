@@ -35,6 +35,7 @@ const exampleEvents:ReviewEvent[]=[]
 </script>
 
 <script setup lang="ts">
+import {eligible as bookAccess,openBook,pinStamp} from './stampBook'
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {NButton,NInput,NInputNumber,NSelect,NDrawer,NDrawerContent,NImage,NSwitch,NAlert} from 'naive-ui'
 import {Plus,Minus,Search,MapPinned,MapPin,Scan,ShieldCheck,ChevronLeft,ChevronRight,X,ImagePlus,BookOpen,RefreshCw} from '@lucide/vue'
@@ -239,7 +240,7 @@ async function policy(next:boolean){
 function useStamp(r:Card){
   drawer.value=false
   create({region:'',keyword:r.office_name||'',nearby:false,total_quantity:null,return_request:'',warnings:[],
-    items:[{name:'明信片',quantity:1,participant:'',stamp_name:fromAtlas(r.stamp_name||'',r.stamp_kind||'')}]},
+    items:[{name:'明信片',quantity:1,participant:'本人',stamp_name:fromAtlas(r.stamp_name||'',r.stamp_kind||'')}]},
     [{institution_name:r.office_name||'',address:r.address||'',postal_code:r.postal_code||'',source:'已审核邮戳图鉴',detail:'请核实目前可盖戳种'}])
 }
 
@@ -365,6 +366,7 @@ onBeforeUnmount(()=>{serial++;observer?.disconnect();clearMap()})
     </div>
     <span class="spacer"/>
     <label v-if="review&&admin" class="atlas-toggle"><n-switch :value="guest" :disabled="loading||writing" @update:value="policy"/>开放访客浏览</label>
+    <n-button v-if="!publicPage&&!review&&bookAccess" @click="openBook()">我的集戳</n-button>
     <n-button v-if="canEdit" type="primary" @click="edit()"><template #icon><Plus/></template>投稿邮戳</n-button>
   </div>
   <form v-if="view!=='history'" class="atlas-tools" @submit.prevent="filter">
@@ -513,6 +515,7 @@ onBeforeUnmount(()=>{serial++;observer?.disconnect();clearMap()})
             <n-button v-if="detail.visibility==='pending'" :disabled="writing" @click="submit('withdraw')">撤回</n-button>
             <n-button v-else :disabled="writing" @click="edit(detail)">{{detail.visibility==='approved'?'编辑投稿':'重新投稿'}}</n-button>
           </template>
+          <n-button v-if="canEdit&&bookAccess&&detail.visibility==='approved'" @click="pinStamp({region:detail.city||detail.district||'',institution_name:detail.office_name||''},{stamp_name:detail.stamp_name,stamp_kind:detail.stamp_kind,stamp_no:detail.stamp_no});drawer=false">加入想求</n-button>
           <n-button v-if="canEdit&&detail.visibility==='approved'&&detail.office_name&&detail.scope==='domestic'" type="primary" @click="useStamp(detail)"><template #icon><BookOpen/></template>用此网点建单</n-button>
         </template>
       </div>

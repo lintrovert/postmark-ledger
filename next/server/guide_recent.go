@@ -8,9 +8,9 @@ import (
 
 // 只保存已与名录交叉核对的公开线索，不存整段留言或参与人。
 type recentStamp struct {
-	owner, install, id, office string
-	mark                       stampOption
-	at                         time.Time
+	owner, install, id, office, region string
+	mark                               stampOption
+	at                                 time.Time
 }
 
 func guideCache(c *RequestContext) *guideMemo {
@@ -34,6 +34,7 @@ func rememberStamp(c *RequestContext, o stampOffice, it stampOption) {
 	}
 	for i, prev := range memo.stamps {
 		if prev.owner == c.User.ID && prev.install == c.User.install && prev.id == id && prev.mark.Name == it.Name && prev.mark.Kind == it.Kind && prev.mark.Link.URL == it.Link.URL && time.Since(prev.at) < 20*time.Minute {
+			memo.stamps[i].mark.Mail = mergeMail(prev.mark.Mail, it.Mail)
 			if (prev.mark.Until == "" && it.Until != "") || (prev.mark.From == "" && it.From != "") {
 				p, valid := mergePeriod(stampPeriod{prev.mark.From, prev.mark.Until}, stampPeriod{it.From, it.Until})
 				if valid {
@@ -45,7 +46,7 @@ func rememberStamp(c *RequestContext, o stampOffice, it stampOption) {
 		}
 	}
 	it.Source = "近期网页线索"
-	memo.stamps = append(memo.stamps, recentStamp{c.User.ID, c.User.install, id, o.Name, it, time.Now()})
+	memo.stamps = append(memo.stamps, recentStamp{c.User.ID, c.User.install, id, o.Name, o.Region, it, time.Now()})
 	if len(memo.stamps) > 80 {
 		memo.stamps = slices.Delete(memo.stamps, 0, len(memo.stamps)-80)
 	}
@@ -75,7 +76,7 @@ func rememberGuide(c *RequestContext, r *guideResult, row stampOffice, claim gui
 	if until != "" && until < letterToday() {
 		return
 	}
-	rememberStamp(c, row, stampOption{Name: r.Keyword, Kind: r.StampKind, Link: &src, From: row.ValidFrom, Until: until})
+	rememberStamp(c, row, stampOption{Mail: row.Mail, Name: r.Keyword, Kind: r.StampKind, Link: &src, From: row.ValidFrom, Until: until})
 }
 
 func recallOffices(c *RequestContext, r *guideResult) {
@@ -104,6 +105,7 @@ func recallOffices(c *RequestContext, r *guideResult) {
 		o.Source = "近期网页线索 · 站内名录"
 		o.Detail = "近期查询曾找到这枚邮戳，请先核实当前办理情况。"
 		o.Citation = src.Index
+		o.Mail = v.mark.Mail
 		o.ValidFrom = v.mark.From
 		o.ValidUntil = v.mark.Until
 		r.Candidates = append(r.Candidates, o)

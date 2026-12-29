@@ -317,7 +317,7 @@ func businessDDL(pg bool, prefix string) ([]string, error) {
 	}
 	ddl, err := projectSchema(prefix)
 	if err == nil && prefix == "" {
-		ddl = append(ddl, preferencesDDL)
+		ddl = append(ddl, preferencesDDL, journalMySQL)
 	}
 	return ddl, err
 }

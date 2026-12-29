@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','2.0.0-beta.82'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','2.0.0-beta.83'))
 const version=path.basename(root)
 const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|personal)"/)?.[1]
 assert(edition&&/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version),'发行版与版本号')
@@ -18,12 +18,15 @@ const output=path.join(scratch,'sign')
 const archives=fs.readFileSync(path.join(root,'SHA256SUMS.txt'),'utf8').trim().split(/\r?\n/)
 const expected=new Set([tag+'source.zip',tag+'windows-x64.zip',tag+'linux-x64.tar.gz'])
 try{
- assert.equal(archives.length,3)
+ const managedRelease=archives.length===6
+ if(managedRelease)for(const file of ['hota-linux-amd64.zip','hota-windows-amd64.zip','builds.json'])expected.add(tag+file)
+ assert.equal(archives.length,expected.size)
  for(const line of archives){
   const [hash,name]=line.split('  ')
   assert(expected.delete(name),'未知文件或重复文件 '+name)
   const full=path.join(root,name)
   assert.equal(sha(fs.readFileSync(full)),hash,'发行包摘要')
+  if(name.includes('-hota-')||name===tag+'builds.json')continue
   const members=run('tar',['-tf',full]).trim().split(/\r?\n/)
   const prefix=name.replace(/\.(?:zip|tar\.gz)$/,'')+'/'
   assert(members.every(f=>f.startsWith(prefix)&&!f.includes('..')&&!f.includes('\\')&&!/(?:\.pem|\.key|\.pub|\.ppk|\.pfx|\.env|\.sqlite|\.log|\/node_modules\/|\/\.git\/|\/uploads\/)/i.test(f)),'归档白名单')
@@ -56,6 +59,22 @@ try{
  assert.throws(()=>run(pub,['keys',keyDir],{stdio:'pipe'}),'不能覆盖签名密钥')
  for(const platform of ['linux','windows']){
   const target=platform+'-amd64',source=path.join(scratch,tag+platform+'-x64')
+  const managed=path.join(scratch,'manage-'+platform)
+  run(pub,['prepare',managed,source,target])
+  const expected=JSON.parse(fs.readFileSync(path.join(managed,'build.json')))
+  assert.equal(expected.sha256,sha(fs.readFileSync(path.join(managed,'package.zip'))))
+  if(managedRelease){
+   const index=JSON.parse(fs.readFileSync(path.join(root,tag+'builds.json')))
+   assert.equal(index.length,2)
+   const stored=index.find(entry=>entry.platform===target)
+   assert.equal(stored.file,tag+'hota-'+target+'.zip')
+   for(const k of ['sha256','program_sha256','app','domain','edition','version','build','platform','minimum_build','channel','bytes','notes'])assert.equal(stored[k],expected[k],'发行包与更新中心记录一致 '+k)
+   assert.equal(sha(fs.readFileSync(path.join(root,stored.file))),expected.sha256)
+  }
+  assert.equal(expected.program_sha256,sha(fs.readFileSync(path.join(source,platform==='windows'?'postmark.exe':'postmark'))))
+  assert.equal(expected.build,Number(fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8').match(/\bBuild\s+int64\s*=\s*(\d+)/)[1]))
+  assert(!fs.existsSync(path.join(managed,'latest.json')))
+  assert.throws(()=>run(pub,['prepare',managed,source,target],{stdio:'pipe'}))
   const args=['pack',channel,version,'-',key,output,source,target]
   run(pub,args)
   const feed=path.join(output,'postmark-ledger','v1',edition,channel,target)

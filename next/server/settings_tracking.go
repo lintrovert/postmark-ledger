@@ -48,6 +48,7 @@ func trackingSettings(c *RequestContext) error {
 	var configured bool
 	var input struct {
 		trackingOptions
+		Internal bool   `json:"internal_scheduler"`
 		Key      string `json:"key"`
 		Customer string `json:"customer"`
 	}
@@ -62,6 +63,10 @@ func trackingSettings(c *RequestContext) error {
 			return err
 		}
 	}
+	var internal bool
+	if err := c.Server.ensureJournal(c.Context()); err != nil {
+		return err
+	}
 	err := c.write(func(tx *sql.Tx) error {
 		query := "SELECT provider,auto_enabled,participant_refresh,interval_minutes,plain_prefixes FROM postmark_tracking_settings WHERE id=1"
 		if c.R.Method == "PUT" {
@@ -70,6 +75,10 @@ func trackingSettings(c *RequestContext) error {
 		err := tx.QueryRowContext(c.Context(), query).Scan(&cfg.Provider, &cfg.AutoEnabled, &cfg.ParticipantRefresh, &cfg.Interval, &cfg.Prefixes)
 		if err != nil {
 			return err
+		}
+		ver, e := c.journalGet(tx, "policy", "tracking", &internal)
+		if e != nil {
+			return e
 		}
 		if c.R.Method == "GET" {
 			if !c.Server.Demo {
@@ -82,6 +91,10 @@ func trackingSettings(c *RequestContext) error {
 				return apiError(422, "请在服务器环境变量中配置所选物流商的独立凭据。")
 			}
 		}
+		internal = input.Internal && input.AutoEnabled
+		if err = c.journalPut(tx, "policy", "tracking", ver, internal); err != nil {
+			return err
+		}
 		cfg = input.trackingOptions
 		if _, err = tx.ExecContext(c.Context(), "UPDATE postmark_tracking_settings SET provider=?,auto_enabled=?,participant_refresh=?,interval_minutes=?,plain_prefixes=? WHERE id=1", cfg.Provider, cfg.AutoEnabled, cfg.ParticipantRefresh, cfg.Interval, cfg.Prefixes); err != nil {
 			return err
@@ -93,7 +106,9 @@ func trackingSettings(c *RequestContext) error {
 	}
 	return c.JSON(200, struct {
 		trackingOptions
-		Configured bool `json:"configured"`
-		Demo       bool `json:"demo"`
-	}{cfg, configured && cfg.Provider != "", c.Server.Demo})
+		Configured bool        `json:"configured"`
+		Demo       bool        `json:"demo"`
+		Internal   bool        `json:"internal_scheduler"`
+		Scheduler  trackHealth `json:"scheduler"`
+	}{cfg, configured && cfg.Provider != "", c.Server.Demo, internal, c.Server.trackingHealth()})
 }

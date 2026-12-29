@@ -4,6 +4,11 @@ import { NDrawer,NDrawerContent,NButton,NInput,NInputNumber,NCheckbox,NAlert,NSe
 import {numberFor} from './printText'
 import StampFields from './StampFields.vue'
 import StampText from './StampText.vue'
+import MailPlan from './MailPlan.vue'
+import EnvelopeCheck from './EnvelopeCheck.vue'
+import {duplicates} from './stampBook'
+import {canRequestStamp} from './stampTime'
+import {chosenStamps} from './core'
 import {readStamp,writeStamp} from './stampKinds'
 import RecordDetails from './RecordDetails.vue'
 import {draftID,printAfterCreate,chosenDraftOffice,go} from './core'
@@ -47,10 +52,14 @@ const units=ref<{id:number,code:string}[]>([]),marked=ref<number[]>([]),own=ref(
 const dest=reactive({institution_name:'',address:'',postal_code:''})
 const people=reactive<Record<string,{email:string,return_address:string}>>({})
 const total=computed(()=>draft.value?.items.reduce((v,i)=>v+(i.quantity||0),0)||0)
+const repeats=computed(()=>duplicates(dest.institution_name,draft.value?.items.map(i=>i.stamp_name)||[]).filter(x=>['got','sent'].includes(x.body.state)))
 const aliases=computed(()=>[...new Set(draft.value?.items.map(i=>i.participant.trim()).filter(v=>v&&v!=='本人'))])
 watch(aliases,a=>{for(const k of a)people['@'+k]??={email:'',return_address:''}},{immediate:true})
 const title=computed(()=>({detail:'信件详情',mail:'登记寄出',receive:'登记回收',create:card.value?'新建明信片':'新建求戳信'})[mode.value])
 const status=computed(()=>data.value?.status||'pending')
+const scheduleBlocked=ref(false)
+const deadlines=computed(()=>chosenDraftOffice.value?(chosenStamps.value.length?chosenStamps.value:[chosenDraftOffice.value].filter(o=>o.mail||o.valid_from||o.valid_until)):[])
+watch(deadlines,()=>{scheduleBlocked.value=false;clear()})
 let id='',ver=0
 function choose(o:Office){Object.assign(dest,{institution_name:o.institution_name,address:o.address,postal_code:o.postal_code||''});recheck.value=false}
 function clear(){ask.value=false;error.value=''}
@@ -88,8 +97,11 @@ function payload(){
  if(recheck.value)throw Error('检索地点有变化，请重新选择网点或核实已有地址。')
  if(!dest.institution_name.trim()||!dest.address.trim())throw Error('请核实收件名称和地址。')
  if(card.value)return {...dest,record_kind:'postcard',postcard_subject:subject.value,request_id:id,recipient_name:recipient.value,notification_email:email.value,return_address:returnAddress.value}
+ if(deadlines.value.length&&(scheduleBlocked.value||deadlines.value.some(s=>!canRequestStamp(s))))throw Error('有邮戳超出受理范围，请重新核对网点或日期。')
+ if(stampDate.value&&deadlines.value.some(s=>s.valid_from&&stampDate.value<s.valid_from||s.valid_until&&stampDate.value>s.valid_until))throw Error('指定戳日超出已知的使用期限。')
  if(!d.items.length||!total.value||total.value>1000||d.total_quantity!=null&&d.total_quantity!==total.value)throw Error('请核对明细数量和留言总数。')
  const rows=d.items.map(r=>{
+  if(r.stamp_name.includes('／'))return {...r,stamp_name:r.stamp_name.trim()}
   const parsed=readStamp(r.stamp_name)
   return {...r,stamp_name:parsed.kinds.length?writeStamp(parsed.name,parsed.kinds):r.stamp_name.trim()}
  })
@@ -183,6 +195,7 @@ async function submit(){
     <div class="grid2 destination"><label>{{card?'收件人':'邮局或机构'}}<n-input v-model:value="dest.institution_name" placeholder="收件名称"/></label><label>邮政编码<n-input v-model:value="dest.postal_code" placeholder="邮编"/></label></div>
     <label>收件地址<n-input v-model:value="dest.address" placeholder="填写详细地址" type="textarea" :rows="2"/></label>
     <n-checkbox v-if="recheck" @update:checked="v=>{if(v)recheck=false;clear()}">已重新核实收件网点和地址</n-checkbox>
+    <MailPlan v-if="!card&&deadlines.length" :stamps="deadlines" @change="v=>{scheduleBlocked=v;clear()}"/>
     <details class="finder">
       <summary>收件人、寄递范围及回邮资料</summary>
       <label>收件姓名<n-input v-model:value="recipient"/></label>
@@ -194,12 +207,15 @@ async function submit(){
     <template v-if="card"><label>明信片主题<n-input v-model:value="subject"/></label><label>通知邮箱<n-input v-model:value="email" placeholder="选填"/></label></template>
     <template v-else>
      <div class="row"><h3>物品与分配</h3><span class="spacer"/><small>合计 {{total}} 件</small></div>
+     <small v-if="repeats.length">收藏中已有已寄或已收记录，请核对 {{repeats.map(x=>x.body.stamp_name).join('、')}}。</small>
      <small>同一件盖多种戳可多选，分开盖请分两行。</small>
      <div v-for="(r,i) in draft.items" :key="i" class="grid2 block">
        <label>参与人<n-input v-model:value="r.participant" placeholder="自留填本人"/></label><label>载体<n-input v-model:value="r.name"/></label>
-       <StampFields v-model:value="r.stamp_name" @update:value="clear">
+       <label v-if="r.stamp_name.includes('／')">同张加盖（用 ／ 分隔）<n-input type="textarea" :maxlength="160" v-model:value="r.stamp_name" @update:value="clear"/></label>
+       <StampFields v-if="!r.stamp_name.includes('／')" v-model:value="r.stamp_name" @update:value="clear">
        <label>数量<div class="row"><n-input-number v-model:value="r.quantity" :min="1" :max="1000" @update:value="clear"/><button class="square" @click="draft.items.splice(i,1);clear()" aria-label="删除明细"><Trash2/></button></div></label>
        </StampFields>
+       <label v-else>数量<div class="row"><n-input-number v-model:value="r.quantity" :min="1" :max="1000" @update:value="clear"/><button class="square" @click="draft.items.splice(i,1);clear()" aria-label="删除明细"><Trash2/></button></div></label>
      </div>
      <div class="row"><n-button @click="draft.items.push({participant:'本人',stamp_name:'',name:'明信片',quantity:1});clear()" size="small"><Plus/>添加物品</n-button>
      <n-button v-if="draft.items.some(r=>!r.participant)" size="small" @click="draft.items.forEach(i=>i.participant||='本人');clear()">未署名归本人</n-button></div>
@@ -214,6 +230,7 @@ async function submit(){
     <div class="row"><h2>{{data.institution_name}}</h2><span class="spacer"/><span :class="['badge',status]">{{states[status]}}</span></div>
     <div class="stack block"><p>{{data.address||'地址待填写'}}　{{data.postal_code}}</p><p v-if="card">{{data.postcard_subject}}</p><StampText v-else :value="data.requested_postmark"/><p v-if="data.notes">{{data.notes}}</p><small v-if="data.sent_date">寄出于 {{data.sent_date}}　{{data.tracking_number}}</small><small v-if="data.returned_date">回收于 {{data.returned_date}}</small></div>
     <RecordDetails v-if="mode==='detail'" :row="data" :pool="bundle" @saved="reload"/>
+    <EnvelopeCheck v-if="mode==='mail'&&!card&&bundle" :letters="[{...data,items:bundle.items}]"/>
     <template v-if="mode==='mail'||mode==='receive'"><label>登记日期<input type="date" :max="dateISO()" v-model="date"/></label>
      <label v-if="mode==='mail'">物流公司<n-select v-model:value="carrier" :options="carriers" @update:value="clear"/></label>
      <label v-if="mode==='mail'">寄出单号<n-input v-model:value="tracking" placeholder="平信可留空"/></label>

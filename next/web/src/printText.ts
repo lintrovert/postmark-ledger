@@ -25,7 +25,8 @@ export function unitFor(name:string){
   if(/明信片|卡|片|纸/.test(name))return '张'
   return '件'
 }
-export function stampLabel(value:string){
+export function stampLabel(value:string):string{
+  if(value.includes('／'))return value.split('／').map(stampLabel).join('／')
   const p=readStamp(value)
   return p.kinds.length&&!p.other?writeStamp(p.name,p.kinds):value.trim()
 }
@@ -42,7 +43,7 @@ export function requestFacts(c:PrintCard){
   }
   const lines=[...groups.values()].map(item=>{
     const count=item.name+' '+item.quantity+' '+unitFor(item.name)
-    const together=readStamp(item.stamp_name).kinds.length>1
+    const together=item.stamp_name.includes('／')||readStamp(item.stamp_name).kinds.length>1
     return {count,stamp:item.stamp_name,direct:item.mailing_mode==='direct',together}
   })
   const total=lines.length?[...groups.values()].reduce((v,i)=>v+i.quantity,0):0

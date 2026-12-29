@@ -54,8 +54,11 @@ func run(args []string) error {
 		fmt.Println("离线保管 publisher.pem。只将 hota-publisher.pub 分发给对应产品及发行版。")
 		return nil
 	}
+	if len(args) == 4 && args[0] == "prepare" {
+		return prepareManaged(args[1], args[2], args[3])
+	}
 	if len(args) != 8 || args[0] != "pack" {
-		return errors.New("用法\n  hota keys 离线密钥目录\n  hota pack release|beta 版本 更新日志文件 签名私钥 输出目录 发行目录 linux-amd64|windows-amd64")
+		return errors.New("用法\n  hota keys 离线密钥目录\n  hota prepare 输出目录 发行目录 linux-amd64|windows-amd64\n  hota pack release|beta 版本 更新日志文件 签名私钥 输出目录 发行目录 linux-amd64|windows-amd64")
 	}
 	channel, version, notes, key, output, input, platform := args[1], args[2], args[3], args[4], args[5], args[6], args[7]
 	if platform != "linux-amd64" && platform != "windows-amd64" || channel != "release" && channel != "beta" {
@@ -114,6 +117,47 @@ func run(args []string) error {
 	}
 	fmt.Println("先发布 ZIP，再发布 latest.json。检查和推送均使用同一份 latest.json。")
 	fmt.Println(dir, name)
+	return nil
+}
+
+// 更新中心托管签名时只产出待审核包和核验记录，绝不输出伪造的 latest.json。
+func prepareManaged(output, input, platform string) error {
+	if platform != "windows-amd64" && platform != "linux-amd64" {
+		return errors.New("平台无效")
+	}
+	data, err := bundle(input, platform)
+	if err != nil {
+		return err
+	}
+	channel := "release"
+	if strings.Contains(hota.Version, "-beta.") {
+		channel = "beta"
+	}
+	sum := sha256.Sum256(data)
+	binary := "postmark"
+	if platform == "windows-amd64" {
+		binary += ".exe"
+	}
+	exe, err := os.ReadFile(filepath.Join(input, binary))
+	if err != nil {
+		return err
+	}
+	program := sha256.Sum256(exe)
+	record := map[string]any{"app": hota.Product, "domain": hota.Domain, "edition": hota.Edition, "channel": channel, "version": hota.Version, "platform": platform, "build": hota.Build, "minimum_build": hota.MinimumBuild, "notes": hota.CurrentNotes, "sha256": hex.EncodeToString(sum[:]), "bytes": len(data), "program_sha256": hex.EncodeToString(program[:])}
+	body, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err = os.Mkdir(output, 0700); err != nil {
+		return err
+	}
+	if err = exclusive(filepath.Join(output, "package.zip"), data); err != nil {
+		return err
+	}
+	if err = exclusive(filepath.Join(output, "build.json"), body); err != nil {
+		return err
+	}
+	fmt.Println("已生成更新中心待审核包 package.zip 和构建记录 build.json，未签名、未上传。")
 	return nil
 }
 
@@ -187,7 +231,7 @@ func bundle(root, platform string) ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			if !bytes.Contains(b, []byte(stamp)) {
+			if !bytes.Contains(b, []byte(stamp)) || !bytes.Contains(b, []byte(fmt.Sprintf("%s/build/%d/end", stamp, hota.Build))) {
 				return nil, errors.New("主程序版本或发行标识不匹配")
 			}
 			if _, err = file.Write(b); err != nil {

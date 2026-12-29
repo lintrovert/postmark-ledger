@@ -7,6 +7,9 @@ import {numberFor,qrType,requestFacts,greeting,type PrintCard,type PrintMode} fr
 import ChoiceStrip from './ChoiceStrip.vue'
 import { usePrintProfiles } from './printProfiles'
 import QRCode from 'qrcode'
+import {publishedOrigin} from './publishedOrigin'
+import ExportDialog from './ExportDialog.vue'
+import EnvelopeCheck from './EnvelopeCheck.vue'
 
 const modes=[
  {value:'address',label:'收件地址',icon:Mail},
@@ -21,7 +24,7 @@ const note=computed({get:()=>notes.value[mode.value]||'',set:v=>{notes.value[mod
 const intro=ref(greeting.full),closing=ref(greeting.closing),short=ref(greeting.short)
 const error=ref(''),busy=ref(false),generating=ref(false),printing=ref(false)
 const textStatus=ref(''),ai=ref(false)
-const locationHost=location.hostname
+const printedOrigin=ref(''),outputHost=ref(location.hostname),exporting=ref(false)
 const batch=computed(()=>section.value.startsWith('batch-'))
 const {mode,sub,profile:cfg,mediaOptions,papers,setMode,setPaper,restore,prefs,failed}=usePrintProfiles(batch)
 const qr=computed(()=>mode.value==='qr')
@@ -58,8 +61,8 @@ function searchLater(q:string){
  clearTimeout(debounce)
  debounce=window.setTimeout(()=>search(q).catch(e=>error.value=e.message),200)
 }
-function getURL(c:PrintCard){
- const url=new URL(c.return_batch?'/return-parcel':c.record_kind==='postcard'?'/confirm':'/parcel',location.origin==='null'?'https://example.test':location.origin)
+function getURL(c:PrintCard,origin:string){
+ const url=new URL(c.return_batch?'/return-parcel':c.record_kind==='postcard'?'/confirm':'/parcel',origin)
  url.searchParams.set('token',c.public_token||'SAMPLE')
  if(c.tenant_id)url.searchParams.set('tenant',c.tenant_id)
  if(c.unit)url.searchParams.set('unit','1')
@@ -102,11 +105,15 @@ async function reload(){
    }
   }
   if(seq!==generation)return
-  if(qr.value){
+  if(qr.value&&data.length){
+   const origin=await publishedOrigin()
+   if(seq!==generation)return
+   printedOrigin.value=origin
+   outputHost.value=new URL(origin).hostname
    for(const c of data){
     if(seq!==generation)return
     if(!preview&&!c.public_token)throw Error('缺少签收凭证，请刷新后重新选择。')
-    c.qr=await QRCode.toDataURL(getURL(c),{width:Math.ceil(30*cfg.value.dpi/25.4),margin:4,errorCorrectionLevel:'M'})
+    c.qr=await QRCode.toDataURL(getURL(c,origin),{width:Math.ceil(30*cfg.value.dpi/25.4),margin:4,errorCorrectionLevel:'M'})
    }
   }
   if(seq===generation)cards.value=data
@@ -218,6 +225,10 @@ async function print(){
   await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>('.label-page img')).map(im=>im.decode()))
   measure()
   if(invalid.value)return
+  if(!preview&&qr.value){
+   const current=await publishedOrigin()
+   if(!cards.value.length||current!==printedOrigin.value){await reload();throw Error('站点地址已变更，请核对新二维码后再打印。')}
+  }
   if(!preview&&qr.value&&!batch.value){
    const ids=unitMode.value?selected.value:cards.value.filter(c=>c.record_kind==='postmark').map(c=>c.id)
    if(ids.length){
@@ -238,6 +249,7 @@ function download(){
 }
 </script>
 <template>
+<ExportDialog v-if="exporting" :ids="selected" @close="exporting=false" @brief="download();exporting=false"/>
 <div class="print-studio">
  <nav aria-label="打印内容" class="panel print-types">
   <button v-for="m in enabledModes" :key="m.value" :disabled="printing||hasPostcard&&m.value!=='address'&&m.value!=='qr'" :aria-pressed="m.value==='request'?letterMenu:m.value===mode" @click="openMode(m.value)"><component :is="m.icon"/>{{m.label}}</button>
@@ -304,7 +316,9 @@ function download(){
     <label>附言（选填）<n-input v-model:value="note" type="textarea" :autosize="{minRows:1,maxRows:3}" :maxlength="280" placeholder="如有备用戳卡，可在这里说明"/></label>
     <small v-if="cards.length>1">本次选中的全部信件共用附言和署名。</small>
    </template>
-   <small v-if="qr&&(user?.demo||preview||['localhost','127.0.0.1','[::1]'].includes(locationHost))">本机二维码仅用于测试，请勿用于实际邮寄。</small>
+   <EnvelopeCheck v-if="docs&&cards.length" :letters="cards"/>
+   <small v-if="qr&&(user?.demo||preview||['localhost','127.0.0.1','[::1]'].includes(outputHost))">本机二维码仅用于测试，请勿用于实际邮寄。</small>
+   <small v-if="qr&&cards.length&&!preview">扫码地址 · {{outputHost}}</small>
    <p v-if="noCounts" class="print-warning">部分信件没有物品明细，仅列所求邮戳，不推算数量。</p>
    <p v-if="hasMissing" class="danger">有信件缺少所求邮戳，请先补齐。</p>
    <p v-if="over&&cards.length" class="danger">内容超出纸张，请调整规格、偏移或文字。</p>
@@ -313,7 +327,7 @@ function download(){
    <div class="print-footer">
     <div class="row"><b>打印份数</b><span class="spacer"/><n-input-number v-model:value="copies" :min="1" :max="20" :precision="0" :clearable="false" @blur="copies||=1"/></div>
     <div class="row">
-     <n-button v-if="can('export_records')" :disabled="!cards.length" @click="download"><template #icon><Download/></template>导出</n-button>
+     <n-button v-if="can('export_records')" :disabled="busy||(!cards.length&&preview)" @click="batch||unitMode||preview?download():exporting=true"><template #icon><Download/></template>导出</n-button>
      <n-button class="start-print" :disabled="!cards.length||invalid||generating" :loading="busy||printing" type="primary" @click="print"><template #icon><Printer/></template>打印{{outputCount?' · '+outputCount+(a4?' 页':' 张'):''}}</n-button>
     </div>
    </div>

@@ -138,11 +138,11 @@ const guidePrompt = `查找实际使用指定邮政日戳的邮局。根据给�
 func guideSearchWords(plan *guidePlan) string {
 	switch plan.StampKind {
 	case "文化日戳":
-		return plan.Query + " 加盖地点 使用期限 启用公告"
+		return plan.Query + " 加盖地点 使用期限 启用公告 是否接受函寄 收件截止"
 	case "普通日戳":
 		return plan.Query + " 邮政日戳 邮局 实寄"
 	default:
-		return plan.Query + " 风景戳 盖戳 邮局"
+		return plan.Query + " 风景戳 盖戳 邮局 受理函寄"
 	}
 }
 

@@ -19,7 +19,7 @@ import (
 	"golang.org/x/net/html/charset"
 )
 
-// 原文只从检索服务返回的公开文章元数据选取。标题、留言、模型正文和用户提供的链接都不能指定请求地址。
+// 自动核查只使用检索服务返回的公开文章。主动导入另行限制到规范的官方公告和公开笔记路径。
 var newsPath = regexp.MustCompile(`^/(?:[a-z]{2,12}/report/[0-9]{4}/[0-9-]+\.html?|(?:roll|jjxw|china|tech|stock)/20[0-9]{2}-[0-9]{2}-[0-9]{2}/doc-[0-9a-z]+\.shtml|Html/20[0-9]{2}-[0-9]{2}-[0-9]{2}/[0-9]{5,12}\.html|[a-z]+/20[0-9]{2}/[a-zA-Z0-9_/-]+\.shtml|a/\d{5,16}_\d{3,16}/?|rain/a/\w{9,24}|newsDetail_forward_\d{6,12}|dy/article/[A-Z0-9]{10,24}\.html|article/\d{12,24}/?|s/blog_[A-Za-z0-9]{12,36}\.html|[a-z0-9-]{10,128}/?)$`)
 
 var publicNewsPath = regexp.MustCompile(`^/(?:[a-zA-Z0-9_-]{1,42}/){1,10}(?:t?20[0-9]{6}_)?[a-zA-Z0-9_-]{6,60}\.s?html?$`)
@@ -138,6 +138,9 @@ func readArticle(ctx context.Context, client *http.Client, src guideSource) stri
 	if !readableArticle(src) {
 		return ""
 	}
+	return downloadPostalArticle(ctx, client, src)
+}
+func downloadPostalArticle(ctx context.Context, client *http.Client, src guideSource) string {
 	select {
 	case articleSlots <- struct{}{}:
 		defer func() { <-articleSlots }()

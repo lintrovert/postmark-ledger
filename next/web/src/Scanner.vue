@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ReceiptFinder from './ReceiptFinder.vue'
+import {trustedParcel} from './publishedOrigin'
 import {numberFor} from './printText'
 import {onBeforeUnmount,ref} from 'vue'
 import {NButton,NInput,NCheckbox} from 'naive-ui'
@@ -39,8 +41,7 @@ async function scan(){
  try{
   const v=text.value.trim(),params=new URLSearchParams()
   if(/^https?:/i.test(v)){
-   const url=new URL(v)
-   if(url.origin!==location.origin||url.pathname!=='/parcel'||!/^[a-f0-9]{32}$/.test(url.searchParams.get('token')||''))throw Error('请使用本站求戳信二维码。')
+   const url=await trustedParcel(v)
    params.set('token',url.searchParams.get('token')!)
    if(!url.searchParams.has('unit'))params.set('package','1')
   }else params.set('code',v)
@@ -74,6 +75,7 @@ async function receive(){
  <form class="actions" @submit.prevent="scan"><n-input :style="{flex:'1 1 240px'}" v-model:value="text" placeholder="扫描二维码或输入完整编码" maxlength="500"/><n-button type="primary" :disabled="working||!text.trim()" attr-type="submit"><ScanLine/>查找</n-button><n-button @click="camera?stop():start()"><Camera/>{{camera?'停止':'打开相机'}}</n-button></form>
  <video v-show="camera" ref="video" playsinline muted/>
  <p role="status" v-if="message">{{message}}</p>
+ <ReceiptFinder v-if="!camera&&!working&&!checked.length&&can('cards')"/>
  <template v-if="pool"><h3>{{pool.letter.institution_name}} · {{numberFor(pool.letter)}}</h3>
   <n-checkbox v-for="unit in units" :key="unit.id" :checked="checked.includes(unit.id)" @update:checked="v=>{checked=v?[...checked,unit.id]:checked.filter(id=>id!==unit.id);ask=false}">{{unit.code}}</n-checkbox>
   <div class="actions"><label>收回日期<input type="date" v-model="day" :max="dateISO()" @change="ask=false"/></label><span class="spacer"/>

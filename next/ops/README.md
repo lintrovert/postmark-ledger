@@ -1,5 +1,42 @@
 # 邮迹 MySQL 与 SQLite 备份、校验和比对
 
+## 整站加密归档与空库恢复
+
+从 2.0.0-beta.83 起，主程序 `postmark` 提供独立命令行工具。图形界面的数据库迁移和下面的归档操作可以分别使用。旧的 `postmark-migrate` 仍保留。新归档只用于相同发行版和应用版本，不能直接读取历史 PHP 备份。升级前请保留本版完整程序和说明。
+
+### 创建及离线核验
+
+使用有权限的服务账号，先暂停其他写入。归档源沿用当前受管数据库设置或服务器环境变量。确保站点专属配置目录、用户名、安装版本和名录路径指向正确实例。先在隔离副本演练。下面的路径均为示例，请换成独立的绝对路径。
+
+```sh
+./postmark -archive keygen -archive-key /secure-offline/postmark.key
+./postmark -archive backup -archive-key /secure-offline/postmark.key \
+  -archive-file /secure-backups/postmark-01.age
+./postmark -archive verify -archive-key /secure-offline/postmark.key \
+  -archive-file /secure-backups/postmark-01.age
+```
+
+- `keygen` 独占创建 32 字节随机密钥的 Base64 文件。密钥和归档分开离线保管。Unix 密钥文件应仅本人可读写，Windows 另配置私有目录权限。密钥丢失后不能再读档。不要把任何备份放到网页目录、仓库、安装包或公开共享盘。
+- `backup` 用 [age](https://pkg.go.dev/filippo.io/age) 流式加密本版支持的业务及成员表、图片、对话和设置。保留高水位编号。包含安装身份、站点名称、站点主机和已配置的模型主密钥。设置 `POSTMARK_OFFICES_DB` 时同时生成一致的 SQLite 快照，设置 `POSTMARK_GUIDE_REFERENCES` 时封存该线索文件。临时名录快照位于归档的父目录下，应使用受保护的加密存储。
+- 可明确指定 `-archive-config /secure-config/site.env` 另行封存一份站点配置文件。归档不自动搜集系统环境、数据库凭据、反代设置、TLS 私钥、程序文件、外部调度或签名密钥。其他运行依赖请另行安全保管。导出的配置只作人工恢复参考，不自动执行。
+- `verify` 不连接数据库，检查能否解密、格式、发行版、表定义与摘要、附加文件摘要及归档结束标记。输出路径已存在时不能覆盖。异常退出的文件须单独核实，未通过核验的归档不能用于切换。
+
+### 恢复
+
+创建独立空库。通过受保护的进程环境设置 `POSTMARK_RESTORE_DRIVER`（`mysql`、`mariadb`、`postgresql`）和 `POSTMARK_RESTORE_DSN`。恢复不会自动使用原站业务连接串。MySQL 系列需要与本版配套的 `database` 目录或显式指定 `POSTMARK_SCHEMA_DIR`。
+
+```sh
+./postmark -archive restore -archive-key /secure-offline/postmark.key \
+  -archive-file /secure-backups/postmark-01.age \
+  -confirm-database postmark_verify -restore-dir /secure-restore/rehearsal-01
+```
+
+恢复先完整读档，核对实际目标库名，拒绝非空目标。新资料目录必须不存在。导入后逐表核对内容摘要，恢复自增编号，并清理会话、待发送找回邮件、重置令牌和邮箱验证挑战。成功时目录内有 `RESTORED` 和 `recovery-settings.json`，有对应资料时还会出现 `offices.sqlite`、`references.json` 和 `site.env`。这些文件已经解密，须限制访问。
+
+发生错误时不要把部分生成的目录或数据库用于运行。MySQL/MariaDB 可能留下已提交的表。请核对错误并使用新的空库和新目录重试。工具不切换运行中的站点。先在隔离环境核对登录、成员权限、图片、明细、分摊、图鉴及密文可读性。确认恢复目标不会把新请求发回原库或触发外部投递，再安排正式切换。
+
+## 原有的备份与核对工具
+
 需要在 MySQL、MariaDB 与 PostgreSQL 之间复制并切换业务库时，使用[后台数据库迁移](../DATABASE.md)。本文的命令行工具不连接 PostgreSQL。
 
 本工具服务于已部署的求戳信系统，负责只读预检、独立备份、文件校验和恢复后的比对。它不会恢复 MySQL、切换站点、发送邮件，也不会上传文件。
