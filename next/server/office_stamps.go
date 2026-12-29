@@ -34,6 +34,7 @@ type designHint struct {
 	Source guideSource `json:"source"`
 }
 type officeStampResult struct {
+	Reusable        bool         `json:"reusable,omitempty"`
 	Motifs          []designHint `json:"motifs,omitempty"`
 	Hints           []string     `json:"unconfirmed_titles,omitempty"`
 	followUp        *guidePlan
@@ -201,7 +202,9 @@ func lookupOfficeStamps(c *RequestContext, q officeStampQuery) (officeStampResul
 		}
 		result.add(stampOption{Name: ref.Keywords[0], Kind: ref.Kind, Source: "站内线索", Link: &src})
 	}
-	if !q.LocalOnly && !agentIsDemo(c) && !office.Edited {
+	savedSignals := signalOffice(c, &result)
+	result.Reusable = savedSignals
+	if (!savedSignals || q.Refresh) && !q.LocalOnly && !agentIsDemo(c) && !office.Edited {
 		cfg, e := agentReadConfig(c)
 		if e != nil {
 			result.Status = "failed"

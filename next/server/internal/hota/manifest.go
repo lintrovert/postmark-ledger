@@ -25,19 +25,21 @@ import (
 )
 
 const (
-	Source             = "https://" + Domain
-	Version            = "2.0.0-beta.83"
-	Build        int64 = 20803
+	Source = "https://" + Domain
+	// 产品版本用于界面、下载文件和发布页。HOTA v1 协议版本独立递增，兼容已安装的 2.x 客户端。
+	ReleaseName        = "V.0.1.83.beta"
+	Version            = "2.0.0-beta.84"
+	Build        int64 = 20804
 	Product            = "postmark-ledger"
 	Platform           = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle          = 64 << 20
 	maxManifest        = 64 << 10
 	MinimumBuild int64 = 20801
 )
-const CurrentNotes = "查戳新增函寄条件、寄达与交寄截止提醒，同局多选可分别或同张加盖。支持个人集戳、订阅、公开攻略导入、按线索核收、装封检查、回信统计与邮费分摊。\n二维码优先使用站点地址，补齐筛选导出、可选内置查件、找回邮件队列、整站加密归档和更新中心制包。"
+const CurrentNotes = ReleaseName + " · 函寄日历和寄信提醒\n寄达时间会与戳期、指定日期及收件条件分别核对。可保存交寄计划、复核函寄地址、批量整理攻略，跟踪收藏与邮局反馈。新增合寄建议、跨信邮费和可选的定期查戳。"
 
 // 在原有 HOTA v1 标记之外，供发行工具独立核对数字构建号。
-const BuildStamp = Stamp + "/build/20803/end"
+const BuildStamp = Stamp + "/build/20804/end"
 
 type Config struct {
 	Dir, Edition string

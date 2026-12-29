@@ -52,10 +52,20 @@ async function run(){
   }
   await page.getByPlaceholder('输入用户名或邮箱').fill('owner')
   await page.getByPlaceholder('输入密码',{exact:true}).fill(fixture.admin)
+  // 重启后强制让首页统计晚于首个导航返回，防止登录流程夺回已打开的设置页。
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  if(!fixture.install)await page.route('**/api/workspace',async route=>{await gate;await route.continue()},{times:1})
+  const pending=!fixture.install?page.waitForRequest('**/api/workspace'):undefined
   await click('登录')
+  if(pending)await pending
   await page.locator('.topbar').waitFor()
   await page.goto(base+'/#admin/database')
+  const done=!fixture.install?page.waitForResponse('**/api/workspace'):undefined
+  release()
+  if(done)await (await done).finished()
   await button(page,'迁移数据库').waitFor()
+  assert.equal(new URL(page.url()).hash,'#admin/database')
   assert.equal((await status()).current.driver,fixture.install?'postgresql':'mariadb')
   await snap(fixture.install?'当前连接':'重启')
   if(fixture.install){

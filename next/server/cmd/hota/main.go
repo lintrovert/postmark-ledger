@@ -64,6 +64,9 @@ func run(args []string) error {
 	if platform != "linux-amd64" && platform != "windows-amd64" || channel != "release" && channel != "beta" {
 		return errors.New("平台或通道无效。")
 	}
+	if version == hota.ReleaseName {
+		version = hota.Version
+	}
 	if version != hota.Version || strings.Contains(version, "-beta.") != (channel == "beta") {
 		return errors.New("版本或通道与本次编译的程序不一致。")
 	}
@@ -143,7 +146,7 @@ func prepareManaged(output, input, platform string) error {
 		return err
 	}
 	program := sha256.Sum256(exe)
-	record := map[string]any{"app": hota.Product, "domain": hota.Domain, "edition": hota.Edition, "channel": channel, "version": hota.Version, "platform": platform, "build": hota.Build, "minimum_build": hota.MinimumBuild, "notes": hota.CurrentNotes, "sha256": hex.EncodeToString(sum[:]), "bytes": len(data), "program_sha256": hex.EncodeToString(program[:])}
+	record := map[string]any{"app": hota.Product, "domain": hota.Domain, "edition": hota.Edition, "channel": channel, "version": hota.Version, "release_name": hota.ReleaseName, "platform": platform, "build": hota.Build, "minimum_build": hota.MinimumBuild, "notes": hota.CurrentNotes, "sha256": hex.EncodeToString(sum[:]), "bytes": len(data), "program_sha256": hex.EncodeToString(program[:])}
 	body, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err

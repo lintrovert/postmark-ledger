@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BatchFees from './BatchFees.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NAlert, NButton, NCheckbox, NDatePicker, NDrawer, NDrawerContent, NInput, NInputNumber, NPagination, NPopconfirm, NSelect } from 'naive-ui'
 import { ArrowUpRight, Check, ChevronRight, Inbox, Mail, MapPin, Package, Printer, RefreshCw, Search, Send, Truck, UsersRound } from '@lucide/vue'
@@ -381,6 +382,7 @@ async function commit(action:'pack'|'send'|'cancel'|'edit'|'receive'){
     <section v-if="currentBatch" class="stack detail">
       <div class="spaced"><h2>{{currentBatch.batch_no}}</h2><small>{{active?.display_name}} · {{batch.length}} 件</small></div>
       <p class="notice">{{currentBatch.batch_address}}</p>
+      <BatchFees v-if="!mine&&can('manage_records')&&!preview&&currentBatch.batch_id" :id="currentBatch.batch_id" :key="currentBatch.batch_id"/>
       <n-button v-if="can('print_labels')" :disabled="saving" @click="drawer=false;go('print/batch-'+currentBatch.batch_id)">
         <template #icon><Printer/></template>打印寄回标签
       </n-button>

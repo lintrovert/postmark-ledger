@@ -10,7 +10,7 @@ function savedDays(){try{const n=Number(localStorage.getItem(pref));if(Number.is
 const days=ref<number|null>(savedDays())
 const states=computed(()=>[{label:uiCount(days.value||30,'late'),value:'late'},{label:uiText('缺件与损坏'),value:'missing'},{label:uiText('待装包'),value:'pack'},{label:uiText('待寄回'),value:'ship'},{label:uiText('补寄记录'),value:'replacements'}])
 async function load(){
- if(task.value==='late'){days.value=Math.max(1,Math.min(days.value||30,3650));try{localStorage.setItem(pref,String(days.value))}catch{}}
+ if(task.value==='late'){days.value=Math.max(1,Math.min(days.value||30,3650));try{localStorage.setItem(pref,String(days.value));window.dispatchEvent(new Event('book-updated'))}catch{}}
  open.value=true;busy.value=true
  try{
    const data=preview?{rows:records.value.filter(r=>r.status==='sent').map(r=>({label:r.letter_no,detail:r.institution_name,letter_id:r.id}))}:await api('workdesk?view='+(task.value==='replacements'?'replacements':'tasks')+'&kind='+task.value+'&days='+(days.value||30)+'&page='+page.value)

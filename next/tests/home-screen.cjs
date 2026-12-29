@@ -211,8 +211,8 @@ async function run(){
   await page.goto(base+'/#admin/updates')
   await page.locator('.updates .details').waitFor()
   check(await button(page,'检查更新').isDisabled()&&(await page.locator('.updates .details').innerText()).includes('https://otahelp.npcteam.com'),'预留升级域名')
-  const currentRelease={build:20803,version:'2.0.0-beta.83',notes:'当前测试版本'}
-  let next={build:20804,channel:'release',version:'2.0.1',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
+  const currentRelease={build:20804,version:'V.0.1.83.beta',notes:'当前测试版本'}
+  let next={build:20805,channel:'release',version:'2.0.1',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
   let update={ready:true,policy:'manual',app:'postmark-ledger',edition:'community',accept_push:false,push_url:'/api/hota/push',current:currentRelease,platform:'windows-amd64',source:'https://otahelp.npcteam.com',automatic:false,channel:'release',checking:false,installing:false,deferred:false}
   const calls=[]
   await page.route('**/api/changelog',route=>ok(route,{current:currentRelease,available:update.deferred?undefined:update.available}))

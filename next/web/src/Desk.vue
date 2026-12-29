@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed,ref,onMounted,onBeforeUnmount,defineAsyncComponent } from 'vue'
+const AgendaDesk=defineAsyncComponent(()=>import('./AgendaDesk.vue'))
 const TaskList=defineAsyncComponent(()=>import('./TaskList.vue'))
 import { NButton,NInput } from 'naive-ui'
 import { BookOpen,Plus,ArrowUp,ArrowUpRight,ScanLine,Search,ChevronRight,Inbox,ArrowRight,CheckCheck,Clock3,Mails,SlidersHorizontal,PackageCheck,ArrowDownLeft,Send,RefreshCw,Ellipsis,Stamp as StampIcon,MapPinned } from '@lucide/vue'
@@ -41,6 +42,7 @@ onBeforeUnmount(()=>{window.removeEventListener('records-updated',load);clearTim
  <n-button v-if="can('manage_records')" type="primary" @click="create()"><template #icon><Plus/></template>新建{{postcards?'明信片':'求戳信'}}</n-button>
 </div>
 <Agent v-if="home&&can('manage_records')"/>
+<AgendaDesk v-if="home&&bookAccess"/>
 <div v-if="!postcards" class="summary-tabs">
  <button v-for="card in cards" :key="card.key" :aria-pressed="filter===card.key" :class="[card.key,{chosen:filter===card.key}]" @click="apply(card.key)">
   <span class="sym"><component :is="card.icon"/></span>

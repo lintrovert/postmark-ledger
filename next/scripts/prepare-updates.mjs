@@ -6,7 +6,8 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const moduleText=n=>readFileSync(path.join(app,'server/internal/hota',n+'.go'),'utf8')
-const version=moduleText('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
+const version=moduleText('manifest').match(/\bReleaseName\s*=\s*"(V\.\d+\.\d+\.\d+\.beta)"/)[1]
+const wireVersion=moduleText('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
 const edition=moduleText('edition').match(/const Edition = "(community|personal)"/)[1]
 const tag='postmark-'+edition+'-'+version+'-'
 const root=path.join(app,'release',version)
@@ -27,7 +28,7 @@ for(const p of ['linux','windows']){
  const name=tag+'hota-'+p+'-amd64.zip'
  const zip=path.join(root,name)
  copyFileSync(path.join(folder,'package.zip'),zip,constants.COPYFILE_EXCL)
- if(sha(zip)!==proof.sha256||proof.version!==version||proof.edition!==edition||proof.platform!==p+'-amd64')throw Error('更新包核对失败')
+ if(sha(zip)!==proof.sha256||proof.version!==wireVersion||proof.release_name!==version||proof.edition!==edition||proof.platform!==p+'-amd64')throw Error('更新包核对失败')
  records.push({...proof,file:name})
  hashes.push(proof.sha256+'  '+name)
 }

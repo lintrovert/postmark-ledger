@@ -6,7 +6,7 @@
     "build": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit && node node_modules/vite/bin/vite.js build",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "prototype": "node node_modules/vue-tsc/bin/vue-tsc.js --noEmit && node node_modules/vite/bin/vite.js build --mode prototype",
-    "test": "node ../tests/landmarks.cjs && node ../tests/workflow.cjs && node ../tests/home-screen.cjs && node ../tests/organizer.cjs"
+    "test": "node ../tests/landmarks.cjs && node ../tests/workflow.cjs && node ../tests/home-screen.cjs && node ../tests/organizer.cjs && node ../tests/planner.cjs"
   },
   "type": "module",
   "private": true,

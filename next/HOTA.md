@@ -1,5 +1,9 @@
 # 邮迹在线更新与 HOTA v1
 
+## 产品名和协议版本
+
+网页版本标记、更新日志、完整安装包与 GitHub 发行名称使用 `V.0.1.83.beta`。签名清单、健康检查与程序包内部使用可递增的 HOTA v1 协议版本 `2.0.0-beta.84`，数字构建号 `20804`，最低构建 `20801`。两者对应同一份程序。`build.json` 中的 `release_name` 只用于标识产品名称。更新中心签名时使用 `version` 和构建号，保持既有的版本比较、最低版本和禁止降级规则。`pack` 接受该产品名并映射为上述协议版本。
+
 ## 使用更新页
 
 登录站点管理员账号，打开「系统管理 → 系统更新」。新安装默认选择稳定版、手动检查，接收推送关闭。未配置受信任的发布公钥时，可以查看当前版本和更新日志，无法下载、接收或安装更新。演示服务不会连接更新源。
@@ -54,9 +58,9 @@
 ./postmark-hota prepare /offline/candidate ./ linux-amd64
 ```
 
-该命令检查编译模块、操作系统、架构、版本和内嵌构建号，生成 `package.zip` 与 `build.json`，不使用发布私钥、不联网、不创建 `latest.json`。选择更新中心的邮迹条目以及匹配的发行版和平台。按记录填写 `beta`、`2.0.0-beta.83`、`20803`、`20801`，上传更新包并核对摘要、日志和目标范围。管理员确认后由更新中心签署同一份 `latest.json`。站点通过独立可信渠道核对对应公钥及指纹，保持客户端对签名、来源、目标、降级和回滚的所有检查。
+该命令检查编译模块、操作系统、架构、版本和内嵌构建号，生成 `package.zip` 与 `build.json`，不使用发布私钥、不联网、不创建 `latest.json`。选择更新中心的邮迹条目以及匹配的发行版和平台。按记录填写 `beta`、`2.0.0-beta.84`、`20804`、`20801`，上传更新包并核对摘要、日志和目标范围。管理员确认后由更新中心签署同一份 `latest.json`。站点通过独立可信渠道核对对应公钥及指纹，保持客户端对签名、来源、目标、降级和回滚的所有检查。
 
-如需联合验收，先将 `POSTMARK_TEST_HUB` 指向受信任的本机更新中心 v0.3.0 测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTMARK_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
+如需联合验收，先将 `POSTMARK_TEST_HUB` 指向受信任的本机更新中心测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTMARK_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
 
 ## 离线发布
 
@@ -64,8 +68,8 @@
 
 ```sh
 ./postmark-hota keys /offline/letter-keys
-./postmark-hota pack beta 2.0.0-beta.83 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
-./postmark-hota pack beta 2.0.0-beta.83 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
+./postmark-hota pack beta V.0.1.83.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
+./postmark-hota pack beta V.0.1.83.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
 ```
 
 `keys` 创建 3072 位 RSA 密钥对。仅分发 `hota-publisher.pub`，私钥 `publisher.pem` 永远留在离线发布机。`pack` 的参数依次是通道、版本、更新说明文件、签名私钥、输出目录、已解压的发行目录和目标平台。说明文件位置填 `-` 可使用内置更新日志。程序包的产品、发行版、版本和目标平台必须与发布工具匹配。使用新输出目录，避免覆盖已有文件。通道版本发布后禁止替换同版本的包。

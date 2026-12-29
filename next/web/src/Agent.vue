@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {numberFor} from './printText'
 import { nextTick,ref,shallowRef,onMounted,onBeforeUnmount } from 'vue'
+import {openBook,eligible as bookEnabled} from './stampBook'
 import ChatHistory from './ChatHistory.vue'
 import OfficeStamps from './OfficeStamps.vue'
 import AgentDraft from './AgentDraft.vue'
@@ -59,6 +60,14 @@ function stop(){
 async function send(){
  const message=text.value.trim()
  if(pending.value||!message)return
+ if(bookEnabled.value){
+  const command=message.replace(/^(帮我|请|看看|看一下|查看|打开|检查|我的|查一下|查查|一下|\s)+/,'').replace(/[？?。！!\s]+$/,'')
+  const area=/^(邮戳日历|交寄日历|日历|求戳日历)$/.test(command)?0:/^(近期提醒|哪些戳快到期|快停用的戳|交寄提醒|寄信管家|临期邮戳|临期提醒)$/.test(command)?1:/^(合寄建议|有哪些可以合寄|哪些信可以合寄|哪些可以一起寄回|哪些可以合寄)$/.test(command)?2:-1
+  if(area>=0){text.value='';window.dispatchEvent(new CustomEvent('open-agenda',{detail:area}));return}
+  if(/^(回信统计|邮局信用|邮局口碑|求戳成功率|集戳|收藏|订阅提醒|导入攻略)$/.test(command)){
+   text.value='';openBook(command==='导入攻略'?'import':command==='订阅提醒'?'alerts':/集戳|收藏/.test(command)?'list':'stats');return
+  }
+ }
  const current={message:text.value,controller:new AbortController()}
  pending.value=current
  text.value='';stopped.value=false

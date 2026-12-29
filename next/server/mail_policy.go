@@ -7,12 +7,15 @@ import (
 
 // 戳期、来信收件期和交寄期分开。没有明确文字时保留未知状态。
 type mailPolicy struct {
-	Status        string `json:"status"`
-	Arrive        string `json:"arrive_by,omitempty"`
-	Send          string `json:"send_by,omitempty"`
-	Hours         string `json:"hours,omitempty"`
-	AddressReview bool   `json:"address_review,omitempty"`
-	Source        string `json:"source_url,omitempty"`
+	Status          string `json:"status"`
+	Arrive          string `json:"arrive_by,omitempty"`
+	Send            string `json:"send_by,omitempty"`
+	Hours           string `json:"hours,omitempty"`
+	AddressReview   bool   `json:"address_review,omitempty"`
+	Address         string `json:"address,omitempty"`
+	Postal          string `json:"postal_code,omitempty"`
+	AddressConflict bool   `json:"address_conflict,omitempty"`
+	Source          string `json:"source_url,omitempty"`
 }
 
 var (
@@ -30,6 +33,50 @@ var (
 func holdingText(text string) string {
 	text = mailPaused.ReplaceAllString(text, "")
 	return mailOnly.ReplaceAllString(text, "")
+}
+
+// 只保留明确标为函寄收件点的公共机构地址。联系人、电话、居民楼及不完整地址仅提示人工核对。
+var mailAddressLabel = regexp.MustCompile(`(?:函寄(?:收件|邮寄)?地址|邮寄求戳地址|来函地址|函盖地址|来信请寄(?:至)?|函寄请寄(?:至)?|函寄收件地址)(?:为|是)?[：: ]*([^。；;！!\n]{4,200})`)
+var mailPostal = regexp.MustCompile(`(?:邮政编码|邮编)[：: ]*([0-9]{6})(?:[^0-9]|$)`)
+var publicStreet = regexp.MustCompile(`(?:路|街|巷|道|弄|镇|乡|村|里|广场|街区|邮政信箱|号信箱)`)
+var houseDetail = regexp.MustCompile(`[0-9]+(?:栋|室|单元|幢|楼[0-9]|层[0-9])|(?:手机|邮箱|电话|联系人|收件人|微信|家属院|小区|公寓|住宅|同上|原址|另行|待定|https?://)`)
+
+func extractMailAddress(text string, p *mailPolicy) {
+	matches := mailAddressLabel.FindAllStringSubmatch(text, 4)
+	if len(matches) == 0 {
+		return
+	}
+	p.AddressReview = true
+	for _, m := range matches {
+		addr := strings.Trim(strings.TrimSpace(m[1]), " ，,：:")
+		for _, sep := range []string{"，", ",", "邮编", "邮政编码", "联系人", "收件人", "电话", "手机", "（", "("} {
+			if j := strings.Index(addr, sep); j >= 0 {
+				addr = addr[:j]
+			}
+		}
+		addr = strings.TrimSpace(addr)
+		if len([]rune(addr)) < 7 || !agentText(addr, 140) || !publicStreet.MatchString(addr) || houseDetail.MatchString(addr) || agentPrivateRE.MatchString(addr) || strings.ContainsAny(addr, "<>{}@") || !agentHas(addr, "省", "市", "区", "县", "自治区", "邮政信箱") {
+			continue
+		}
+		if p.Address != "" && compactOffice(addr) != compactOffice(p.Address) {
+			p.Address = ""
+			p.Postal = ""
+			p.AddressConflict = true
+			return
+		}
+		p.Address = addr
+	}
+	if p.Address != "" {
+		zips := mailPostal.FindAllStringSubmatch(text, 4)
+		for _, z := range zips {
+			if p.Postal != "" && p.Postal != z[1] {
+				p.Postal = ""
+				p.AddressConflict = true
+				return
+			}
+			p.Postal = z[1]
+		}
+	}
 }
 func mergeMail(a, b *mailPolicy) *mailPolicy {
 	if a == nil {
@@ -55,6 +102,22 @@ func mergeMail(a, b *mailPolicy) *mailPolicy {
 		}
 	}
 	p.AddressReview = p.AddressReview || b.AddressReview
+	p.AddressConflict = p.AddressConflict || b.AddressConflict || p.Address != "" && b.Address != "" && compactOffice(p.Address) != compactOffice(b.Address) || p.Postal != "" && b.Postal != "" && p.Postal != b.Postal
+	if p.AddressConflict {
+		p.Address = ""
+		p.Postal = ""
+		p.AddressReview = true
+	} else if b.Address != "" {
+		if p.Address == "" {
+			p.Address = b.Address
+			if b.Source != "" {
+				p.Source = b.Source
+			}
+		}
+		if p.Postal == "" {
+			p.Postal = b.Postal
+		}
+	}
 	if p.Status == "review" {
 		p.Send = ""
 		p.Arrive = ""
@@ -94,6 +157,7 @@ func parseMail(text string) *mailPolicy {
 		return nil
 	}
 	p.AddressReview = agentHas(text, "函寄地址", "来函地址", "函寄收件", "另寄", "函寄请寄", "寄至", "代收点")
+	extractMailAddress(text, p)
 	switch {
 	case agentHas(text, "是否接受", "是否支持", "未经核实", "可能接受", "咨询确认", "尚未确认", "未明确", "未能确认", "未曾确认", "没有明确", "尚待", "无法确认", "能否函寄", "据传", "似乎", "不知道", "不知是否", "未经确认", "可否函寄", "不确定", "据说", "以实际为准", "不保证", "未说明", "不清楚", "尚不清楚", "不一定", "？", "?"):
 		p.Status = "review"
@@ -171,6 +235,10 @@ func sourceMail(data guideNative, src guideSource, o stampOffice, kind, name str
 			continue
 		}
 		p.Source = url
+		if grade < 5 {
+			p.Address = ""
+			p.Postal = ""
+		}
 		if grade < 5 && p.Status == "accepted" {
 			p.Status = "review"
 		}

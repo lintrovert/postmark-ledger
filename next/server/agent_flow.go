@@ -220,6 +220,9 @@ func searchGuideMemo(c *RequestContext, cfg agentConfig, mode, query string, ref
 
 func researchOffice(c *RequestContext, out *agentResponse, in agentInput, r *guideResult) {
 	out.SearchStatus = "local"
+	if hasSignalHit(r) && !agentHas(in.Message, "重新查", "联网查", "刷新搜索", "小红书", "查网页", "重新搜索") {
+		return
+	}
 	if in.Review != nil || out.Draft.OfficeHint != "" || in.Message == "" || agentIsDemo(c) || !c.Allow("manage_records") {
 		return
 	}

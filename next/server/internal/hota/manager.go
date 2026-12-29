@@ -82,7 +82,7 @@ type Manager struct {
 
 func New(c Config, worker, demo bool, webRoot ...string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{config: c, demo: demo, prefs: preferences{Channel: "release", Policy: "manual", Highest: map[string]checkpoint{}}, current: Entry{Version: Version, Build: Build, Notes: CurrentNotes}, ctx: ctx, cancel: cancel, restart: make(chan struct{})}
+	m := &Manager{config: c, demo: demo, prefs: preferences{Channel: "release", Policy: "manual", Highest: map[string]checkpoint{}}, current: Entry{Version: ReleaseName, Build: Build, Notes: CurrentNotes}, ctx: ctx, cancel: cancel, restart: make(chan struct{})}
 	if demo {
 		m.problem = "演示环境不连接更新源，不会更改程序。"
 		return m
@@ -159,6 +159,7 @@ func (m *Manager) refreshLocked() {
 	if s.Active != nil {
 		if r, err := m.config.verify(*s.Active, "", false); err == nil && r.Build == Build {
 			m.current = r.entry()
+			m.current.Version = ReleaseName
 		}
 	}
 }

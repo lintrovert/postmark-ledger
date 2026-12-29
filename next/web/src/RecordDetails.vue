@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SavedPlan from './SavedPlan.vue'
 import LetterNotes from './LetterNotes.vue'
 import {user as currentViewer} from './core'
 import {ref,computed,reactive} from 'vue'
@@ -83,6 +84,7 @@ async function deliver(){
   <n-button type="primary" :loading="busy" attr-type="submit">保存信件</n-button>
  </form>
  <n-alert v-if="err" type="warning">{{err}}</n-alert>
+ <SavedPlan v-if="pool&&!edit&&!card&&!preview&&!currentViewer?.read_only_demo" :key="'plan'+row.revision" :row="row" @saved="emit('saved')"/>
  <LetterNotes v-if="pool&&!edit&&!card&&!preview&&!currentViewer?.read_only_demo" :key="row.letter_no+':'+row.revision" :row="row"/>
  <PoolEdit v-if="pool&&!edit" :pool="pool" @saved="emit('saved')"/>
  <details v-if="row.sent_date&&!card" class="expander"><summary>物流进度</summary><div class="stack">

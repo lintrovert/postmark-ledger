@@ -53,12 +53,16 @@ watch(search,(val,_,cancel)=>{
 const vars={common:{primaryColor:'#4359cd',primaryColorHover:'#354bc2',primaryColorPressed:'#293ca4',primaryColorSuppl:'#5368df',borderRadius:'8px',fontFamily:'inherit',heightMedium:'38px'},Button:{fontWeight:'550',paddingMedium:'0 15px'},Input:{heightMedium:'40px'}}
 function navigate(p:string){go(p);mobileOpen.value=false;searchOpen.value=false}
 function toggleMenu(){if(innerWidth<=850) mobileOpen.value=!mobileOpen.value;else compact.value=!compact.value}
-async function identify(){
+async function identify(signingIn=false){
   if(publicPage||!preview&&location.pathname==='/password-reset'&&location.hash.includes('token=')){busy.value=false;return}
-  try{if(!preview)user.value=await api('site?session=1');if(user.value&&can('cards'))await refresh()}
-  catch(e){if(user.value)flash((e as Error).message)}finally{busy.value=false}
+  try{
+    if(!preview)user.value=await api('site?session=1')
+    // 登录后只在工作区首次显示时导航，不能在列表返回时覆盖用户刚打开的页面。
+    if(signingIn&&user.value)navigate(can('cards')?'home':'account')
+    if(user.value&&can('cards'))await refresh()
+  }catch(e){if(user.value||signingIn)flash((e as Error).message)}finally{busy.value=false}
 }
-async function signedIn(){await identify();navigate(can('cards')?'home':'account')}
+async function signedIn(){busy.value=true;await identify(true)}
 async function menu(key:string){
   if(key==='logout'){if(!preview)try{await api('auth?action=logout',{})}catch(e){flash((e as Error).message);return};user.value=null;navigate('home');return}
   if(key==='switch'){user.value=demoSession(!admin.value);navigate('home');flash(admin.value?'管理员视角':'普通用户视角');return}

@@ -19,6 +19,8 @@ func init() {
 
 // 每条订阅只在当前账号及安装版本内生效。网页线索不写入共享图鉴。
 type bookEntry struct {
+	Online bool   `json:"online,omitempty"`
+	Manual bool   `json:"manual_state,omitempty"`
 	Type   string `json:"type"`
 	Region string `json:"region"`
 	Office string `json:"office"`
@@ -40,6 +42,9 @@ func (b *bookEntry) validate() error {
 	if !agentText(b.Office, 100) || !agentText(b.Region, 80) || !agentText(b.Stamp, 160) || !agentText(b.Number, 60) || !agentText(b.Note, 600) || !slices.Contains([]string{"", "普通日戳", "风景日戳", "文化日戳"}, b.Kind) ||
 		!slices.Contains([]string{"", "wanted", "sent", "got", "missing"}, b.State) || b.Remind < 0 || b.Remind > 180 {
 		return apiError(422, "请检查收藏内容、戳种及提醒天数。")
+	}
+	if b.Online && b.words() == "" {
+		return apiError(422, "联网订阅仅接受明确的公开地区、邮局或戳名，不可填写私人资料。")
 	}
 	if b.From != "" && !letterValidDate(b.From) || b.Until != "" && !letterValidDate(b.Until) || b.From != "" && b.Until != "" && b.From > b.Until {
 		return apiError(422, "有效日期无效。")
@@ -96,8 +101,23 @@ func stampBook(c *RequestContext) error {
 		if err != nil {
 			return err
 		}
+		if err := collectionProgress(c, records); err != nil {
+			return err
+		}
 		alerts, err := stampAlerts(c, records)
-		return c.JSON(200, map[string]any{"records": records, "alerts": alerts, "unavailable": err != nil})
+		var policy dailySearch
+		root := c.Server.backgroundContext(c.Context())
+		_, _ = root.journalGet(c.Server.accounts, "policy", "web_watch", &policy)
+		report, _ := c.journalList("watch_result")
+		active := map[string]bool{}
+		for _, r := range records {
+			var item bookEntry
+			if json.Unmarshal(r.Body, &item) == nil && item.Online {
+				active[r.Key] = true
+			}
+		}
+		report = slices.DeleteFunc(report, func(v journalRow) bool { return !active[v.Key] })
+		return c.JSON(200, map[string]any{"records": records, "reports": report, "online_allowed": policy.On, "alerts": alerts, "unavailable": err != nil})
 	}
 	var input struct {
 		Key      string    `json:"key"`
@@ -134,6 +154,20 @@ func stampBook(c *RequestContext) error {
 			}
 			if n >= 2000 {
 				return apiError(422, "已达收藏上限，请先整理。")
+			}
+		}
+		if input.Entry.Online && value != nil {
+			var policy dailySearch
+			root := c.Server.backgroundContext(c.Context())
+			if _, err := root.journalGet(tx, "policy", "web_watch", &policy); err != nil {
+				return err
+			}
+			if !policy.On {
+				return apiError(422, "管理员尚未允许定期联网检索，请改为站内提醒。")
+			}
+		} else {
+			if _, err := tx.ExecContext(c.Context(), "DELETE FROM postmark_journal WHERE owner=? AND install_version=? AND kind='watch_result' AND item_key=?", c.User.ID, c.User.install, input.Key); err != nil {
+				return err
 			}
 		}
 		return c.journalPut(tx, "book", input.Key, input.Revision, value)
@@ -183,7 +217,7 @@ func stampAlerts(c *RequestContext, records []journalRow) ([]stampAlert, error) 
 			return alerts, err
 		}
 		if b.Type == "wish" || b.Type == "note" {
-			if b.State == "got" {
+			if b.State == "got" || r.Progress != nil && r.Progress.State == "got" {
 				continue
 			}
 			edge := now.AddDate(0, 0, b.Remind).Format(time.DateOnly)
@@ -201,6 +235,16 @@ func stampAlerts(c *RequestContext, records []journalRow) ([]stampAlert, error) 
 			earliest = stamp
 		}
 		watches = append(watches, watch{b, stamp})
+	}
+	if len(watches) > 0 {
+		for _, sig := range findSignals(c) {
+			for _, w := range watches {
+				if dbTime(time.Unix(sig.Verified, 0)) >= w.since && matchesWatch(w.item, sig.Region, sig.Office, sig.Mark.Name, sig.Mark.Kind) {
+					add("source:"+signalKey(sig), sig.Office+" · "+sig.Mark.Name, "新增线索 · "+sig.Mark.Kind)
+					break
+				}
+			}
+		}
 	}
 	if len(watches) == 0 {
 		return alerts, nil

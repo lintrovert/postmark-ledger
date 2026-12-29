@@ -101,7 +101,7 @@ function requestMark(item:StampAtOffice){
     <small>{{stamps.length}} 款 · {{status}}</small><span class="spacer"/>
     <button v-if="bookAccess&&can('manage_records')" class="linky" @click="pinStamp(office)">关注本局</button>
     <n-button v-if="permitted.length>1&&can('manage_records')" size="small" secondary @click="grouping?cancelGroup():grouping=true">{{grouping?'取消多选':'同局多选'}}</n-button>
-    <button v-if="result.search_status!=='local'" type="button" title="重新联网查询" aria-label="重新联网查询" @click="load({...result.query,refresh:true})"><RefreshCw/></button>
+    <button v-if="result.search_status!=='local'||result.reusable&&!result.query.local_only" type="button" title="重新联网查询" aria-label="重新联网查询" @click="load({...result.query,refresh:true})"><RefreshCw/></button>
    </div>
    <small v-if="!compact||!query?.office_id">{{office.address}}　{{office.postal_code}}</small>
    <p v-if="!stamps.length&&!result.motifs?.length" class="inventory-empty">暂未找到能对上这家邮局的戳种记录。</p>

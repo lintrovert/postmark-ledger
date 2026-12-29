@@ -12,6 +12,14 @@ import (
 // 设置目录后，对独立本机更新中心签发的本版本原文做接收测试。
 // 没有夹具时只验证可执行文件内嵌标记和构建常量一致。
 func TestManagedBuild(t *testing.T) {
+	if !validVersion(Version, "beta") || compareVersion(Version, "2.0.0-beta.83") <= 0 || Build <= 20803 || ReleaseName != "V.0.1.83.beta" {
+		t.Fatal("发布标识或升级顺序有误")
+	}
+	m0 := New(Config{}, false, true)
+	defer m0.Close()
+	if m0.News(false).Current.Version != ReleaseName || m0.Status().Current.Version != ReleaseName {
+		t.Fatal("站点版本名称不一致")
+	}
 	if BuildStamp != fmt.Sprintf("%s/build/%d/end", Stamp, Build) {
 		t.Fatal("构建标识未同步")
 	}

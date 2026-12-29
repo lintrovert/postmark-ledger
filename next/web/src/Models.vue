@@ -2,6 +2,7 @@
 import { ref,computed,onMounted } from 'vue'
 import { NButton,NInput,NSelect,NSwitch,NDrawer,NDrawerContent,NAlert,NInputNumber,NDropdown,NModal } from 'naive-ui'
 import { BookOpen,LockKeyhole,ChevronRight,Search,Ellipsis } from '@lucide/vue'
+import SearchSchedule from './SearchSchedule.vue'
 import { api,preview } from './core'
 import snapshot from '../../server/model_catalog.json'
 type Provider=typeof snapshot[number]&{configured?:boolean,stored?:boolean,model?:string}
@@ -116,6 +117,7 @@ onMounted(load)
    </n-drawer-content>
   </n-drawer>
 </form>
+<SearchSchedule v-if="!preview"/>
 </template>
 <style scoped>
 .key-field{display:grid;gap:8px}.key-more{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;color:var(--muted)}.key-more:hover{background:var(--hover);color:var(--ink)}.elapsed{display:inline-block;margin-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}.save-row{justify-content:flex-end}
