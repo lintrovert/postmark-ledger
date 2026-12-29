@@ -81,7 +81,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}
 .chat{max-height:345px;overflow:auto;line-height:1.75;border-bottom:1px solid var(--line);margin-top:12px;padding:0 6px 12px 0}.bubble{background:var(--tint);width:fit-content;margin:8px 0 10px auto;border-radius:12px 12px 3px 12px;padding:9px 13px;white-space:pre-line;overflow-wrap:anywhere}
 .reply-card,.notice{border-radius:10px;background:var(--soft);margin:10px 0;padding:14px 16px;line-height:1.7}.reply-card small{display:block}
 .search-result{padding:13px 7px;border-bottom:1px solid var(--line);text-align:left;width:100%;flex-wrap:wrap}
-.search-result:hover{background:var(--hover)}.toast{position:fixed;z-index:10000;bottom:30px;left:50%;transform:translate(-50%,0);font-size:14px;border-radius:10px;padding:12px 20px;color:#fff;background:#252d43;max-width:90vw;box-shadow:0 8px 24px #283a6740}.v-enter-active,.v-leave-active{transition:opacity .18s}.v-enter-from,.v-leave-to{opacity:0}
+.search-result:hover{background:var(--hover)}.toast{position:fixed;pointer-events:none;overflow-wrap:anywhere;z-index:10000;bottom:30px;left:50%;transform:translate(-50%,0);font-size:14px;border-radius:10px;padding:12px 20px;color:#fff;background:#252d43;max-width:90vw;box-shadow:0 8px 24px #283a6740}.v-enter-active,.v-leave-active{transition:opacity .18s}.v-enter-from,.v-leave-to{opacity:0}
 .auth{min-height:100dvh;display:grid;place-items:center;padding:20px}.auth-card{width:min(400px,95vw);padding:34px;display:grid;gap:22px}.auth .brand{height:auto;padding:0}
 label,.stack{display:grid;gap:8px;min-width:0}label{font-weight:550;color:var(--sub);font-size:13px}.stack{gap:18px}
 .actions{flex-wrap:wrap}.danger{color:#bb4747}.grid2{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -111,6 +111,7 @@ label,.stack{display:grid;gap:8px;min-width:0}label{font-weight:550;color:var(--
  .topbar{padding-top:var(--safe-top);height:calc(60px + var(--safe-top))}
  main.auth{padding:calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left))}
  .toast{bottom:calc(30px + var(--safe-bottom))}
+ body:has(.n-drawer-footer) .toast{bottom:calc(88px + var(--safe-bottom))}
  .n-drawer .n-drawer-header{padding-top:calc(16px + var(--safe-top))}
  .n-drawer .n-drawer-footer{padding-bottom:calc(16px + var(--safe-bottom))}
  .n-drawer .n-drawer-content{padding-inline:var(--safe-left) var(--safe-right);box-sizing:border-box}

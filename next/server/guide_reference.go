@@ -53,10 +53,14 @@ func inferReferenceCity(c *RequestContext, keyword string) string {
 			region = ref.Region
 		}
 	}
+	if region == "" {
+		return signalCity(c, keyword)
+	}
 	return region
 }
 func guideLocal(c *RequestContext, plan *guidePlan) guideResult {
 	result := guideResult{guidePlan: *plan, Warnings: []string{}, Sources: []guideSource{}, Candidates: []stampOffice{}}
+	signalGuides(c, &result)
 	for i, ref := range guideReferenceList(c) {
 		if ref.Kind != plan.StampKind || !slices.Contains(ref.Keywords, plan.Keyword) || !guidePublicPlace(ref.Region, plan.Keyword) || !officeText.MatchString(ref.Office) {
 			continue

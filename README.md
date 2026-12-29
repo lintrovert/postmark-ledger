@@ -2,7 +2,7 @@
 
 求戳信、明信片与多人合寄管理。把一段留言整理成草稿，核对盖戳网点和物品数量，打印求戳信，收到回信后按人分寄。
 
-**社区版 · [2.0.0-beta.83](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.83)**　邮迹可以自行部署。演示模式使用合成数据，不需要数据库或模型密钥。
+**社区版 · [V.0.1.83.beta](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta)**　邮迹可以自行部署。演示模式使用合成数据，不需要数据库或模型密钥。
 
 [使用指南](next/README.md) · [安装与配置](next/server/README.md) · [数据库](next/DATABASE.md) · [迁移与备份](next/ops/README.md) · [HOTA 更新](next/HOTA.md) · [测试记录](next/TESTS.md) · [待办](next/TODO.md)
 
@@ -10,10 +10,10 @@
 
 | 下载 | 运行方式 |
 | --- | --- |
-| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
-| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
-| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
-| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/SHA256SUMS.txt) | 按文件名核对下载内容 |
+| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
+| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
+| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/postmark-community-V.0.1.83.beta-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
+| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/V.0.1.83.beta/SHA256SUMS.txt) | 按文件名核对下载内容 |
 
 ```sh
 chmod +x postmark postmark-migrate postmark-hota
@@ -33,12 +33,12 @@ chmod +x postmark postmark-migrate postmark-hota
 3. **寄送与打印**　地址和二维码分开打印，二维码标明总包或单件。求戳信与清单共用一个入口，可用 A4 纸或标签纸，另有外封贴纸。
 4. **回收与分寄**　扫码核收，登记缺失或损坏。可将同一人的多封回信合并寄回，跟踪寄回批次和签收情况。
 
-## 2.0.0-beta.83 新增功能
+## V.0.1.83.beta 新增功能
 
-- 在原有查戳结果中区分使用期、函寄受理和截止条件。同局可多选，分别或同张加盖，备用件单独统计。
-- 从工作台或图鉴进入「我的集戳」，查看收藏、订阅、成功率和往返时间，导入公开攻略。核收时可按文字线索找回没有清晰二维码的信件。
-- 打印与寄出前核对装封。二维码优先使用站点设置。导出可选择简表、明细和按条件导出。详情页可记录求戳反馈和分摊三段邮费。
-- 管理员可独立测试网页搜索，选择内置物流查询。新增加密归档、恢复、找回邮件队列和单独的更新中心程序包。
+- 工作台可打开邮戳日历，也可直接输入「查看近期提醒」或「查看合寄建议」。核对共同收件地址、戳日和分寄条件后再操作。
+- 交寄计划随信保存。分别核对公示函寄地址、寄出日、预计抵达日和邮戳使用期，避免路上过期。
+- 一篇公开攻略可逐枚核对，勾选后批量收藏。收藏可跟随信件进度，网点统计列出实际回信与盖戳反馈。寄回批次邮费可分到多封原信。
+- 管理员可设置定期查戳的开始时间、频次和全站限额。站点和订阅均默认关闭，开启后百炼可能计费。
 
 [本版使用方法](next/README.md) · [加密备份与恢复](next/ops/README.md) · [更新中心上传](next/HOTA.md)
 

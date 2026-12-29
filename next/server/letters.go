@@ -74,6 +74,7 @@ type letterRecord struct {
 }
 
 type letterEdit struct {
+	MailPlan *mailPlan `json:"mail_plan"`
 	letterFields
 	Revision  int             `json:"revision"`
 	Action    string          `json:"action"`
@@ -323,6 +324,20 @@ func changeLetter(c *RequestContext) error {
 	if err = c.Decode(&raw); err != nil {
 		return err
 	}
+	var extra struct {
+		Plan *mailPlan `json:"mail_plan"`
+	}
+	if json.Unmarshal(raw, &extra) != nil {
+		return apiError(422, "交寄计划格式无效。")
+	}
+	if !create && extra.Plan != nil {
+		return apiError(422, "请通过交寄计划入口修改。")
+	}
+	if !c.Server.Demo && (extra.Plan != nil || c.R.Method == "DELETE") {
+		if err = c.Server.ensureJournal(c.Context()); err != nil {
+			return err
+		}
+	}
 	result, err := withLetters(c, true, func(t *letterStore) (any, error) {
 		var old *letterPool
 		m := letterEdit{letterFields: letterFields{RecordKind: "postmark", DestinationScope: "domestic", MailLanguage: "zh", OutboundCarrier: "china-post", ReturnCarrier: "china-post"}}
@@ -350,6 +365,9 @@ func changeLetter(c *RequestContext) error {
 		}
 		if c.R.Method == "DELETE" {
 			if err := t.remove(old); err != nil {
+				return nil, err
+			}
+			if err = t.exec("DELETE FROM postmark_journal WHERE owner=? AND install_version=? AND kind IN ('mail_plan','fees','outcome') AND item_key=?", c.User.ID, c.User.install, old.Letter.LetterNo); err != nil {
 				return nil, err
 			}
 			return map[string]bool{"deleted": true}, nil
@@ -398,6 +416,11 @@ func changeLetter(c *RequestContext) error {
 		}
 		if draft != nil {
 			if err := t.writePool(p, draft.letterPoolEdit); err != nil {
+				return nil, err
+			}
+		}
+		if m.MailPlan != nil {
+			if err = t.savePlan(p, m.MailPlan, 0); err != nil {
 				return nil, err
 			}
 		}

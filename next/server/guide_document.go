@@ -128,6 +128,18 @@ func scopedParagraphs(o stampOffice, title, article, kind, name string, district
 		if i+1 < len(paras) && !officeInArticle.MatchString(paras[i+1]) && (mailSignal.MatchString(paras[i+1]) && !documentKind.MatchString(paras[i+1]) && len(quotedMark.FindAllString(paras[i+1], 1)) == 0 || strings.HasPrefix(paras[i+1], "该戳") || strings.HasPrefix(paras[i+1], "使用期限") || strings.HasPrefix(paras[i+1], "有效期至") || strings.HasPrefix(paras[i+1], "截止使用日期")) {
 			p += "。" + paras[i+1]
 		}
+		for next := i + 1; next < len(paras) && next <= i+2; next++ {
+			part := strings.TrimSpace(paras[next])
+			if !mailAddressLabel.MatchString(part) || documentKind.MatchString(part) || otherPostmark.MatchString(part) || strings.Contains(p, part) {
+				continue
+			}
+			if officeInArticle.MatchString(part) && !branchMentioned(o, o.Name, part) {
+				break
+			}
+			if len(quotedMarks(p)) < 2 {
+				p += "。" + part
+			}
+		}
 		matches = append(matches, p)
 		if len(matches) >= 5 {
 			break

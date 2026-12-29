@@ -194,5 +194,9 @@ func importGuide(c *RequestContext) error {
 			result.Until = p.Until
 		}
 	}
-	return c.JSON(200, map[string]any{"entry": result, "mode": mode, "office": match, "names": agentUnique(marks), "reference_only": body == "", "mail": parseMail(body)})
+	entries := splitGuideEntries(c, body, result)
+	if len(entries) > 0 {
+		result = entries[0]
+	}
+	return c.JSON(200, map[string]any{"entries": entries, "entry": result, "mode": mode, "office": match, "names": agentUnique(marks), "reference_only": body == "", "mail": parseMail(body)})
 }

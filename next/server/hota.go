@@ -33,6 +33,7 @@ func health(c *RequestContext) error {
 		}
 		info["build"] = hota.Build
 		info["version"] = hota.Version
+		info["release_name"] = hota.ReleaseName
 		info["identity"] = hota.Stamp
 		info["build_identity"] = hota.BuildStamp
 	}

@@ -143,6 +143,14 @@ func letterNotes(c *RequestContext) error {
 		if write && p.Letter.Revision != in.LetterRevision {
 			return nil, apiError(409, "信件资料已更新，请重新打开。")
 		}
+		linked, e := t.linkedCosts(id)
+		if e != nil {
+			return nil, e
+		}
+		var linkedTotal int64
+		for _, part := range linked {
+			linkedTotal += part.Amount
+		}
 		apply := func(tx *sql.Tx) (answer, error) {
 			no := p.Letter.LetterNo
 			if in.Outcome != nil {
@@ -161,6 +169,9 @@ func letterNotes(c *RequestContext) error {
 				if e = c.journalPut(tx, "outcome", no, in.Revision, item); e != nil {
 					return nil, e
 				}
+			}
+			if in.Fees != nil && len(linked) > 0 && in.Fees.Forward != 0 {
+				return nil, apiError(409, "已从寄回批次分摊，请刷新后保存，避免重复记账。")
 			}
 			if in.Fees != nil {
 				if _, e = feeShares(p, *in.Fees); e != nil {
@@ -183,6 +194,10 @@ func letterNotes(c *RequestContext) error {
 			if e != nil {
 				return nil, e
 			}
+			oldForward := fees.Forward
+			if len(linked) > 0 {
+				fees.Forward = 0
+			}
 			shares, e := feeShares(p, fees)
 			stale := e != nil
 			if stale {
@@ -190,7 +205,7 @@ func letterNotes(c *RequestContext) error {
 				fees.Manual = nil
 				shares, _ = feeShares(p, fees)
 			}
-			return answer{"outcome": outcome, "outcome_revision": rev1, "fees": fees, "fee_revision": rev2, "shares": shares, "stale": stale}, nil
+			return answer{"linked": linked, "linked_total": linkedTotal, "prior_forward": oldForward, "outcome": outcome, "outcome_revision": rev1, "fees": fees, "fee_revision": rev2, "shares": shares, "stale": stale}, nil
 		}
 		if !c.Server.Demo {
 			return apply(t.tx)

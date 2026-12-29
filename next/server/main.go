@@ -143,6 +143,7 @@ func runServer(addr string, demo bool, web string) error {
 	defer stop()
 	if !demo {
 		defer s.runBackground(ctx, time.Minute, s.trackingCycle)()
+		defer s.runBackground(ctx, 2*time.Minute, s.searchCycle)()
 		if s.sender != nil {
 			defer s.runBackground(ctx, 30*time.Second, s.recoveryCycle)()
 		}

@@ -279,6 +279,11 @@ func updateDispatch(c *RequestContext) error {
 	if in.Action == "send" && !c.Allow("send_parcels") || in.Action == "cancel" && !c.Allow("remove_records") {
 		return apiError(403, "没有此批次的操作权限。")
 	}
+	if in.Action == "cancel" && !c.Server.Demo {
+		if err = c.Server.ensureJournal(c.Context()); err != nil {
+			return err
+		}
+	}
 	_, err = withLetters(c, true, func(t *letterStore) (bool, error) {
 		rows, err := t.dispatchRows(" WHERE b.id=? ORDER BY u.letter_id,u.id", id)
 		if err != nil {
@@ -298,6 +303,9 @@ func updateDispatch(c *RequestContext) error {
 			return false, err
 		}
 		if in.Action == "cancel" {
+			if err = t.exec("DELETE FROM postmark_journal WHERE owner=? AND install_version=? AND kind='batch_cost' AND item_key=(SELECT batch_no FROM "+t.table("dispatch_batches")+" WHERE id=?)", c.User.ID, c.User.install, id); err != nil {
+				return false, err
+			}
 			err = t.exec("DELETE FROM "+t.table("dispatch_batches")+" WHERE id=?", id)
 		} else {
 			if !letterValidDate(in.SentDate) || in.SentDate > letterToday() {

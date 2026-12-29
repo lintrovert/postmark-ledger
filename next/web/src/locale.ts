@@ -370,8 +370,19 @@ export function uiText(key:string,lang:string=selected.value){
   return catalog.get(key)?.[normalize(lang)]??key
 }
 
+export function uiFill(key:string,...values:(number|string)[]){
+  return uiText(key).replace(/\{(\d+)\}/g,(_,i)=>String(values[Number(i)]??''))
+}
+export const shortWeek=computed(()=>selected.value==='zh'?['一','二','三','四','五','六','日']:[...Array(7)].map((_,i)=>
+  new Intl.DateTimeFormat(selected.value,{weekday:'short',timeZone:'UTC'}).format(Date.UTC(2024,0,1+i))
+))
+
 // 仅处理下列控件的直接文本节点，不遍历业务表格、用户输入、模型回答和联系人资料。
 const fixedText=[
+  '.post-plan>.when','.agenda-stack>small','.agenda-stack>.empty','.agenda-stack>p.muted',
+  '.saved-plan>.row>b','.saved-plan .stack>small','.saved-plan>small.danger','.mail-plan .source>b','.mail-plan a','.mail-plan>.danger','.mail-plan>small',
+  '.batch-fees summary','.batch-fees .stack>small','.reputation summary','.reputation>small','.edit-batch summary',
+  '.schedule summary','.schedule .row','.schedule .stack>small','.schedule .n-checkbox__label','.stamp-book .n-checkbox__label',
   '.book-tabs button','.stamp-book>small','.stamp-book .stack>small','.matrix>div','.notebook summary',
   '.check-pack summary','.pack-body .n-checkbox__label','.by-hint summary','.by-hint .actions>small',
   '.stamp-top strong','.group-options .row>span','.strip-field>span','.choice-strip button',

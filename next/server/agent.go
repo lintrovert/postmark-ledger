@@ -197,6 +197,9 @@ func agentHandle(c *RequestContext) error {
 			out.Draft = updated
 		}
 	}
+	if out.Draft == nil && out.Intent == "stamp" && in.LetterNo == "" && in.Previous == nil {
+		out.Draft = localSignalDraft(c, in.Message)
+	}
 	if out.Draft == nil && in.LetterNo == "" && (out.Intent == "create" || out.Intent == "stamp" || out.Intent == "unknown") {
 		cfg, err := agentReadConfig(c)
 		if err != nil {
@@ -209,7 +212,6 @@ func agentHandle(c *RequestContext) error {
 			if err := agentLimit(c, "model", 20); err != nil {
 				return err
 			}
-
 			result, err := extractConversation(c.Context(), cfg, in.Message, in.Previous, &history)
 			if err != nil {
 				if err != errAgentFormat || follow.field == "" {

@@ -31,7 +31,7 @@ func demoLetters(c *RequestContext) (*sql.DB, error) {
 			return
 		}
 		d.db.SetMaxOpenConns(1)
-		if _, d.err = d.db.Exec(letterDemoSchema + libraryDemoSchema); d.err != nil {
+		if _, d.err = d.db.Exec(letterDemoSchema + libraryDemoSchema + ";" + journalPortable); d.err != nil {
 			return
 		}
 		// 首次访问即使被浏览器取消，也不能留下半份演示数据。

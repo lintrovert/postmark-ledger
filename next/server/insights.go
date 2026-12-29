@@ -115,16 +115,21 @@ func matchReceipt(c *RequestContext) error {
 }
 
 type officeSummary struct {
-	Office  string  `json:"office"`
-	Postal  string  `json:"postal"`
-	Sent    int     `json:"sent"`
-	Back    int     `json:"returned"`
-	Rated   int     `json:"rated"`
-	Success int     `json:"success"`
-	Latest  string  `json:"last_success"`
-	Average float64 `json:"average_days"`
-	Median  float64 `json:"median_days"`
-	days    []int
+	Declined int                 `json:"declined"`
+	Missing  int                 `json:"unavailable"`
+	Partial  int                 `json:"partial"`
+	Feedback []map[string]string `json:"feedback,omitempty"`
+	Address  string              `json:"address"`
+	Office   string              `json:"office"`
+	Postal   string              `json:"postal"`
+	Sent     int                 `json:"sent"`
+	Back     int                 `json:"returned"`
+	Rated    int                 `json:"rated"`
+	Success  int                 `json:"success"`
+	Latest   string              `json:"last_success"`
+	Average  float64             `json:"average_days"`
+	Median   float64             `json:"median_days"`
+	days     []int
 }
 
 func officeStats(c *RequestContext) error {
@@ -136,16 +141,16 @@ func officeStats(c *RequestContext) error {
 	if err != nil {
 		return err
 	}
-	rated := map[string]string{}
+	rated := map[string]noteOutcome{}
 	for _, r := range data {
 		var v noteOutcome
 		if json.Unmarshal(r.Body, &v) == nil {
-			rated[r.Key] = v.Result
+			rated[r.Key] = v
 		}
 	}
 	rows, err := withLetters(c, false, func(t *letterStore) ([]officeSummary, error) {
 		found := map[string]*officeSummary{}
-		err := t.each("SELECT letter_no,institution_name,postal_code,address,sent_date,COALESCE(returned_date,'') FROM "+t.table("letters")+" WHERE record_kind='postmark' AND sent_date IS NOT NULL ORDER BY id DESC", func(r *sql.Rows) error {
+		err := t.each("SELECT letter_no,institution_name,postal_code,address,sent_date,COALESCE(returned_date,'') FROM "+t.table("letters")+" WHERE record_kind='postmark' AND sent_date IS NOT NULL ORDER BY returned_date DESC,id DESC", func(r *sql.Rows) error {
 			var no, office, postal, address, sent, back string
 			if err := r.Scan(&no, &office, &postal, &address, &sent, &back); err != nil {
 				return err
@@ -156,7 +161,7 @@ func officeStats(c *RequestContext) error {
 			key := office + "\x00" + postal + "\x00" + address
 			stat := found[key]
 			if stat == nil {
-				stat = &officeSummary{Office: office, Postal: postal}
+				stat = &officeSummary{Office: office, Postal: postal, Address: address}
 				found[key] = stat
 			}
 			stat.Sent++
@@ -167,7 +172,19 @@ func officeStats(c *RequestContext) error {
 				if e1 == nil && e2 == nil && !b.Before(a) {
 					stat.days = append(stat.days, int(b.Sub(a).Hours()/24))
 				}
-				if result := rated[no]; result != "" {
+				if outcome := rated[no]; outcome.Result != "" {
+					result := outcome.Result
+					switch result {
+					case "declined":
+						stat.Declined++
+					case "partial":
+						stat.Partial++
+					case "unavailable":
+						stat.Missing++
+					}
+					if len(stat.Feedback) < 5 {
+						stat.Feedback = append(stat.Feedback, map[string]string{"date": back, "result": result, "note": outcome.Note})
+					}
 					stat.Rated++
 					if result == "complete" {
 						stat.Success++
@@ -194,7 +211,7 @@ func officeStats(c *RequestContext) error {
 			all = append(all, *s)
 		}
 		slices.SortStableFunc(all, func(a, b officeSummary) int {
-			return cmp.Or(cmp.Compare(b.Sent, a.Sent), strings.Compare(b.Latest, a.Latest), strings.Compare(a.Office, b.Office), strings.Compare(a.Postal, b.Postal))
+			return cmp.Or(cmp.Compare(b.Sent, a.Sent), strings.Compare(b.Latest, a.Latest), strings.Compare(a.Office, b.Office), strings.Compare(a.Postal, b.Postal), strings.Compare(a.Address, b.Address))
 		})
 		return all, nil
 	})

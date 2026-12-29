@@ -9,7 +9,9 @@ const data=ref<any>(),error=ref(''),busy=ref(false)
 const rules=['equal','units','manual'],labels=['去程','回程','分寄']
 const money=ref<number[]>([0,0,0]),manual=ref<Record<string,number>>({}),rule=ref(0)
 const fen=(n:number)=>Math.round((n||0)*100)
-const total=computed(()=>money.value.reduce((n,v)=>n+fen(v),0))
+const linked=computed(()=>data.value?.linked?.length>0)
+const extra=(id:string)=>(data.value?.linked||[]).reduce((v:number,x:any)=>v+(x.member_id===id?x.amount:0),0)
+const total=computed(()=>money.value.reduce((n,v,i)=>n+(i===2&&linked.value?0:fen(v)),0))
 const shares=computed(()=>{
  const all=(data.value?.shares||[]) as {id:string;label:string;count:number}[]
  const sum=all.reduce((v,x)=>v+(rule.value===1?x.count:1),0)
@@ -31,13 +33,13 @@ async function update(part=''){
  busy.value=true;error.value=''
  try{
   const [outbound,back,forward]=money.value.map(fen)
-  const body=part?{letter_revision:props.row.revision,...(part==='fees'?{revision:data.value.fee_revision,fees:{outbound,return:back,forward,rule:rules[rule.value],manual:Object.fromEntries(shares.value.map(x=>[x.id,x.amount]))}}:{revision:data.value.outcome_revision,outcome:outcome.value})}:undefined
+  const body=part?{letter_revision:props.row.revision,...(part==='fees'?{revision:data.value.fee_revision,fees:{outbound,return:back,forward:linked.value?0:forward,rule:rules[rule.value],manual:Object.fromEntries(shares.value.map(x=>[x.id,x.amount]))}}:{revision:data.value.outcome_revision,outcome:outcome.value})}:undefined
   const info=await api('letter-notes?id='+props.row.id,body,part?'PUT':'GET')
   data.value=info
   if(part!=='outcome'){
    const f=info.fees
    rule.value=rules.indexOf(f.rule)
-   money.value=[f.outbound/100,f.return/100,f.forward/100]
+   money.value=[f.outbound/100,f.return/100,(info.linked?.length?info.linked_total:f.forward)/100]
    manual.value=Object.fromEntries(info.shares.map((x:any)=>[x.id,x.amount/100]))
   }
   if(part!=='fees')outcome.value=info.outcome
@@ -59,16 +61,21 @@ function changeRule(v:number){
    <n-input v-model:value="outcome.note" :maxlength="240" placeholder="补充说明，仅本人可见"/>
    <div class="actions" v-if="can('receive_units')&&can('manage_records')"><n-button secondary :disabled="!outcome.result&&!data.outcome_revision" @click="update('outcome')">保存反馈</n-button></div>
   </template>
-  <div class="row"><b>邮费合计</b><span class="spacer"/>¥ {{(total/100).toFixed(2)}}</div>
-  <div class="amounts"><label v-for="(label,i) in labels" :key="i">{{uiText(label+'（元）')}}<n-input-number :aria-label="label+'邮费'" v-model:value="money[i]" :min="0" :max="1000000" :precision="2" :show-button="false"/></label></div>
+  <div class="row"><b>邮费合计</b><span class="spacer"/>¥ {{((total+(data.linked_total||0))/100).toFixed(2)}}</div>
+  <div class="amounts"><label v-for="(label,i) in labels" :key="i">{{uiText(label+'（元）')}}<n-input-number :aria-label="label+'邮费'" v-model:value="money[i]" :disabled="i===2&&linked" :min="0" :max="1000000" :precision="2" :show-button="false"/></label></div>
+  <template v-if="linked">
+   <small v-for="part in data.linked" :key="part.batch_no+part.member_id">批次 {{part.batch_no}} · 本封 ¥ {{(part.amount/100).toFixed(2)}}</small>
+   <small>分寄费计入对应参与人。下方分摊规则只分配去程和回程。</small>
+   <small class="danger" v-if="data.prior_forward">原手填分寄费 ¥ {{(data.prior_forward/100).toFixed(2)}} 已排除，保存将以批次费用替代。</small>
+  </template>
   <ChoiceStrip label="分摊方式" :options="['按人均分','按件数','手动填写']" :value="rule" @update:value="changeRule"/>
   <small v-if="data.stale" class="danger">参与人已有变化，请重新分配。</small>
   <div v-for="r in shares" :key="r.id" class="row"><span>{{r.label}} · {{r.count}} 件</span><span class="spacer"/>
     <n-input-number v-if="rule===2" v-model:value="manual[r.id]" :aria-label="r.label+'分摊'" :precision="2" :min="0" :max="3000000" :show-button="false" style="width:130px"/>
-    <b v-else>¥ {{(r.amount/100).toFixed(2)}}</b>
+    <b v-if="rule!==2||linked">¥ {{((r.amount+extra(r.id))/100).toFixed(2)}}</b>
   </div>
   <small v-if="difference" class="danger">{{uiCount(Math.abs(difference)/100,'fee')}}</small>
-  <small>只作个人记账。按这封信的实物分配计算，跨信分寄请填本封承担的部分。</small>
+  <small>只作个人记账。可在寄回批次中统一设置跨信分摊。</small>
   <div class="actions"><n-button v-if="can('manage_records')" type="primary" :disabled="!!difference" @click="update('fees')">保存分摊</n-button></div>
  </div>
  <small v-else-if="busy">正在读取…</small>

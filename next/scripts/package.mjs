@@ -7,9 +7,10 @@ import {gunzipSync} from 'node:zlib'
 const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const root=path.dirname(base)
 const meta=name=>readFileSync(path.join(base,'server/internal/hota',name+'.go'),'utf8')
-const version=meta('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)?.[1]
+const version=meta('manifest').match(/\bReleaseName\s*=\s*"(V\.\d+\.\d+\.\d+\.beta)"/)?.[1]
+const wireVersion=meta('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)?.[1]
 const edition=meta('edition').match(/\bEdition\s*=\s*"(community|personal)"/)?.[1]
-if(!version||!edition)throw Error('缺少发行版本或程序标识')
+if(!version||!wireVersion||!edition)throw Error('缺少发行版本或程序标识')
 const release=path.join(base,'release',version)
 const bin=process.env.LEDGER_BIN_DIR
 if(!bin)throw Error('请设置 LEDGER_BIN_DIR，指向包含 windows 和 linux 两个二进制目录的路径。')
@@ -71,7 +72,7 @@ for(const platform of ['windows','linux','source']){
    ['ops',/^(?:migrate(?:_test)?\.go|\.gitignore)$/],
    ['web',/^(?:package(?:-lock)?\.json|tsconfig\.json|index\.html|vite\.config\.ts|\.gitignore)$/],
    ['web/src',/^[A-Za-z0-9_-]+\.(?:ts|css|vue)$/],
-   ['tests',/^[\w-]+\.cjs$/],['scripts',/^(?:start-demo\.cmd|package\.mjs)$/]
+   ['tests',/^[\w-]+\.cjs$/],['scripts',/^(?:start-demo\.cmd|(?:package|prepare-updates)\.mjs)$/]
   ])pick(path.join(base,sub),path.join(app,sub),pattern)
   pick(path.join(base,'server/cmd/hota'),path.join(app,'server/cmd/hota'),/^[\w-]+\.go$/)
   pick(path.join(base,'server/internal/hota'),path.join(app,'server/internal/hota'),/^[\w-]+\.go$/)
@@ -83,7 +84,7 @@ for(const platform of ['windows','linux','source']){
  }else{
   const ext=platform==='windows'?'.exe':''
   const service=path.join(bin,platform,'postmark'+ext)
-  if(!readFileSync(service).includes('postmark-ledger-hota-v1/'+edition+'/'+version+'/'+platform+'-amd64/end'))throw Error('发行版与程序不匹配 '+platform)
+  if(!readFileSync(service).includes('postmark-ledger-hota-v1/'+edition+'/'+wireVersion+'/'+platform+'-amd64/end'))throw Error('发行版与程序不匹配 '+platform)
   for(const name of ['postmark','postmark-migrate','postmark-hota'])copy(path.join(bin,platform,name+ext),path.join(dir,name+ext))
   if(platform==='windows')writeFileSync(path.join(dir,'start-demo.cmd'),readFileSync(path.join(base,'scripts/start-demo.cmd'),'utf8').replace(/\r?\n/g,'\r\n'))
   for(const n of ['settings.sql','nginx.conf.example'])copy(path.join(base,'server',n),path.join(dir,n))

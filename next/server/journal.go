@@ -47,10 +47,11 @@ func (s *Server) ensureJournal(ctx context.Context) error {
 }
 
 type journalRow struct {
-	Key      string          `json:"key"`
-	Revision int64           `json:"revision"`
-	Updated  int64           `json:"updated"`
-	Body     json.RawMessage `json:"body"`
+	Progress *collectionMatch `json:"progress,omitempty"`
+	Key      string           `json:"key"`
+	Revision int64            `json:"revision"`
+	Updated  int64            `json:"updated"`
+	Body     json.RawMessage  `json:"body"`
 }
 
 func (c *RequestContext) journalList(kind string) ([]journalRow, error) {

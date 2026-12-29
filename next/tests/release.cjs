@@ -4,12 +4,15 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','2.0.0-beta.83'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.83.beta'))
 const version=path.basename(root)
+const sourceText=fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8')
+const wireVersion=sourceText.match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
+assert.equal(version,sourceText.match(/\bReleaseName\s*=\s*"([^"]+)"/)[1])
 const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|personal)"/)?.[1]
-assert(edition&&/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version),'发行版与版本号')
+assert(edition&&/^V\.\d+\.\d+\.\d+\.beta$/.test(version)&&/^\d+\.\d+\.\d+-beta\.\d+$/.test(wireVersion),'发行版与版本号')
 const tag='postmark-'+edition+'-'+version+'-'
-const channel=version.includes('-beta.')?'beta':'release'
+const channel=wireVersion.includes('-beta.')?'beta':'release'
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex')
 const run=(exe,args,options={})=>execFileSync(exe,args,{windowsHide:true,encoding:'utf8',maxBuffer:8<<20,...options})
 const scratch=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postmark-verify-'))
@@ -46,7 +49,7 @@ try{
    assert(html.includes('/manifest.webmanifest'))
    const osName=ext?'windows':'linux'
    const exe=fs.readFileSync(path.join(app,'postmark'+ext))
-   assert(exe.includes('postmark-ledger-hota-v1/'+edition+'/'+version+'/'+osName+'-amd64/end'))
+   assert(exe.includes('postmark-ledger-hota-v1/'+edition+'/'+wireVersion+'/'+osName+'-amd64/end'))
    assert.equal(exe.subarray(0,ext?2:4).toString('hex'),ext?'4d5a':'7f454c46')
    if(!ext)for(const file of ['postmark','postmark-hota','postmark-migrate'])fs.chmodSync(path.join(app,file),0o700)
   }
@@ -62,6 +65,7 @@ try{
   const managed=path.join(scratch,'manage-'+platform)
   run(pub,['prepare',managed,source,target])
   const expected=JSON.parse(fs.readFileSync(path.join(managed,'build.json')))
+  assert.equal(expected.release_name,version)
   assert.equal(expected.sha256,sha(fs.readFileSync(path.join(managed,'package.zip'))))
   if(managedRelease){
    const index=JSON.parse(fs.readFileSync(path.join(root,tag+'builds.json')))
@@ -89,7 +93,7 @@ try{
   assert.equal(signature.toString('base64'),signed.signature)
   assert(crypto.verify('sha256',payload,{key:publicKey,padding:crypto.constants.RSA_PKCS1_PADDING},signature))
   const m=JSON.parse(payload)
-  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postmark-ledger','otahelp.npcteam.com',edition,target,channel,version])
+  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postmark-ledger','otahelp.npcteam.com',edition,target,channel,wireVersion])
   assert(m.minimum_build>0&&m.minimum_build<=m.build&&m.expires>m.published&&m.notes.length>0)
   const archive=path.join(feed,m.sha256+'.zip')
   const body=fs.readFileSync(archive)

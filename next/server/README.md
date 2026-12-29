@@ -2,7 +2,7 @@
 
 使用 Go 1.27 和 Gin 提供接口。业务数据库支持 MySQL、MariaDB 与 PostgreSQL，名录使用 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
 
-当前版本为 `2.0.0-beta.83`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.83)，也可在下面的源码目录构建。
+当前版本为 `V.0.1.83.beta`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta)，也可在下面的源码目录构建。
 
 ## 本机演示
 
@@ -143,7 +143,12 @@ go run . -demo -web ../web/dist
 | --- | --- | --- |
 | `/api/agent/search-test` | POST | 仅管理员。确认后使用固定公开词测试百炼网页搜索，返回来源数与耗时。 |
 | `/api/agent/import` | POST | 信件和编辑权限。提交公开文字或链接整理线索。主动读网页与模型提取互斥。只允许核准的公开公告及笔记原文地址，限制响应大小、次数并拒绝重定向。 |
-| `/api/stamp-book` | GET、POST、DELETE | 信件权限读取本人收藏和提醒。写入需要编辑权限。已有记录必须带版本号。关注的资料只匹配已审核图鉴和本人近期的查戳结果。 |
+| `/api/stamp-book` | GET、POST、DELETE | 信件权限读取本人收藏和提醒。写入需要编辑权限。已有记录必须带版本号。默认匹配已审核图鉴和本人近期的查戳结果。可单独选择定期检索。 |
+| `/api/mail-plan?id=…` | GET、PUT | 信件权限读取个人交寄计划。保存或清除需要编辑权限，校验信件与计划版本。 |
+| `/api/agenda?month=YYYY-MM&days=30` | GET | 仅本人日历、临期提醒、未回收统计和合寄建议。 |
+| `/api/stamp-book/batch` | POST | 信件和编辑权限。一次确认 1 至 40 条个人收藏，整批校验，跳过重复。 |
+| `/api/batch-fees?id=…` | GET、PUT | 信件和编辑权限。按批次分摊寄回邮费，金额以分为单位。 |
+| `/api/search-schedule` | GET、PUT | 站长查看用量和设置定期检索。修改验证管理员密码，启用还需同意费用。 |
 | `/api/receipt-match` | POST | 信件和核收权限。在本人未结清的回信中按地名、邮编、戳名、日期和件数排序，最多返回三条，不含签收令牌，不写入。 |
 | `/api/office-stats` | GET | 信件权限。按局名、邮编和地址分组，仅返回本人统计。 |
 | `/api/letter-notes?id=…` | GET、PUT | 读取费用和反馈。修改须具备编辑权限并核对信件版本及记录版本。盖戳反馈另需核收权限，金额以分为单位。 |

@@ -34,8 +34,8 @@ async function run(){
    const btn=name=>page.getByRole('button',{name,exact:true})
    const txt=t=>page.getByText(t,{exact:true}).first()
    const snap=async title=>{
-    await wait(350)
-    const overflow=await page.evaluate(()=>[...document.querySelectorAll('body,main,.stamp-book,.book-filter,.n-drawer-body-content-wrapper,.print-studio,.group-options,.by-hint,.mail-plan,.notebook,.check-pack,.n-card__content')].filter(n=>n.offsetWidth&&n.scrollWidth>n.clientWidth+2).map(n=>n.className))
+    await wait(380)
+    const overflow=await page.evaluate(()=>[...document.querySelectorAll('body,main,.stamp-book,.book-filter,.agenda-stack,.stamp-month,.n-drawer-body-content-wrapper,.print-studio,.group-options,.by-hint,.mail-plan,.notebook,.check-pack,.n-card__content')].filter(n=>n.offsetWidth&&n.scrollWidth>n.clientWidth+2).map(n=>n.className))
     check(!overflow.length,title+' 溢出 '+overflow)
     if(capture)await page.screenshot({path:path.join(capture,'新流程-'+title+'-'+width+'.png'),fullPage:true})
    }
@@ -152,6 +152,12 @@ async function run(){
       if(!res.ok)throw Error('语言保存失败 '+res.status)
      },lang)
      await to('home');await page.reload();await get('.ledger tbody tr').first().waitFor()
+     const calendars={en:'Postmark calendar',ja:'郵便印カレンダー',fr:'Calendrier des oblitérations',ru:'Календарь штемпелей','zh-CN':'邮戳日历'}
+     await btn(calendars[lang]).first().click()
+     await get('.stamp-month').waitFor()
+     check((await get('.stamp-month>span').count())>=7,'星期行 '+lang)
+     await snap('日历-'+lang)
+     await leave()
      await btn(book).first().click();await btn(stats).waitFor()
      check((await get('.stamp-book').innerText()).includes('江湾春晓'),'切换语言保留个人原文 '+lang)
      await snap('语言-'+lang)
