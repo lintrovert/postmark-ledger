@@ -12,9 +12,11 @@ import (
 	"os/signal"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lintrovert/postmark-ledger/server/internal/hota"
 )
 
 func main() {
@@ -36,10 +38,31 @@ func main() {
 		log.Print("独立版安装完成，请移除 POSTMARK_ROOT_PASSWORD 后启动服务。")
 		return
 	}
+	cfg := hota.Environment(hota.Edition)
+	if !*demo && *web != "" && !hota.IsWorker() && cfg.Problem() == "" {
+		if !localAddress(*addr) {
+			log.Fatal("更新启动器仅允许本机监听地址。")
+		}
+		host, err := configuredSiteHost()
+		if err != nil {
+			log.Fatal(err)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err = cfg.Supervise(ctx, *addr, host, *web); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := runServer(*addr, *demo, *web); err != nil {
+		if errors.Is(err, errUpdateReady) {
+			os.Exit(hota.RestartCode)
+		}
 		log.Fatal(err)
 	}
 }
+
+var errUpdateReady = errors.New("更新包已验证，准备重启")
 
 func runServer(addr string, demo bool, web string) error {
 	if !localAddress(addr) {
@@ -56,6 +79,10 @@ func runServer(addr string, demo bool, web string) error {
 		}
 	}
 	defer s.Close()
+	if !demo {
+		s.updates.Close()
+		s.updates = hota.New(hota.Environment(hota.Edition), hota.IsWorker(), false, web)
+	}
 	s.localOnly = true
 	if web != "" {
 		closeWeb, err := s.serveWeb(web)
@@ -68,12 +95,16 @@ func runServer(addr string, demo bool, web string) error {
 	if err != nil {
 		return err
 	}
+	if !demo && s.siteHost == "" {
+		s.direct = newSiteTLS(s, web)
+		s.direct.start()
+	}
 	server := &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 2 * time.Minute, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10,
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
@@ -82,21 +113,39 @@ func runServer(addr string, demo bool, web string) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	case <-s.updates.Restart():
+		// 先等当前请求结束，返回给启动器的退出码只用于通过校验的切换。
+		shutdown, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		return server.Shutdown(shutdown)
+		if err := server.Shutdown(shutdown); err != nil {
+			return err
+		}
+		return errUpdateReady
 	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return server.Shutdown(shutdown)
 }
 
 func localAddress(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		host = addr
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1]
+		}
 	}
 	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
 // 只开放前端构建目录的入口文件与 assets。未知接口不得回退到页面。
+func publicAsset(file string) bool {
+	switch path.Ext(file) {
+	case ".js", ".css", ".woff", ".woff2", ".ttf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".svg", ".avif":
+		return true
+	}
+	return false
+}
 func (s *Server) serveWeb(dir string) (func(), error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -117,8 +166,11 @@ func (s *Server) serveWeb(dir string) (func(), error) {
 			g.JSON(404, gin.H{"error": "没有找到该资源。"})
 			return
 		}
+		if name == "/apple-touch-icon.png" || name == "/apple-touch-icon-precomposed.png" {
+			name = "/assets/apple-touch-icon.png"
+		}
 		if after, ok := strings.CutPrefix(name, "/assets/"); ok {
-			if fs.ValidPath(after) && !strings.HasPrefix(after, ".") && !strings.Contains(after, "/.") {
+			if publicAsset(after) && fs.ValidPath(after) && !strings.HasPrefix(after, ".") && !strings.Contains(after, "/.") {
 				if f, err := assets.Open(after); err == nil {
 					defer f.Close()
 					if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {

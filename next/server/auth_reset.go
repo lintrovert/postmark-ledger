@@ -35,9 +35,17 @@ func passwordReset(c *RequestContext) error {
 		return apiError(422, "请填写账号或已验证邮箱。")
 	}
 	request := in.Action == "request"
+	var resetOrigin string
 	if request {
 		if !c.Server.Demo && c.Server.sender == nil {
 			return apiCode(503, "MAIL_UNAVAILABLE", "本站暂未启用重置邮件，请联系管理员。")
+		}
+		if !c.Server.Demo {
+			var err error
+			resetOrigin, err = c.recoveryOrigin()
+			if err != nil {
+				return err
+			}
 		}
 	} else if in.Action == "confirm" {
 		in.Token = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(in.Token), "-", ""))
@@ -157,11 +165,7 @@ func passwordReset(c *RequestContext) error {
 				response["demo_token"], response["simulated"] = code, true
 			} else {
 				// 公开接口对有效与无效账号均返回同一提示，避免通过 SMTP 时延暴露账号。
-				site, err := readAppearance(c, true)
-				if err != nil {
-					return err
-				}
-				link := site["site_url"] + "/password-reset#" + url.Values{"token": {code}, "account": {c.User.Username}}.Encode()
+				link := resetOrigin + "/password-reset#" + url.Values{"token": {code}, "account": {c.User.Username}}.Encode()
 				go c.Server.sendReset(c.User, code, link)
 			}
 		}

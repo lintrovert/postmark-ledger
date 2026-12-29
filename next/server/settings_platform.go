@@ -8,6 +8,8 @@ import (
 )
 
 var auditActions = map[string]string{
+	"site_hota":         "管理程序更新",
+	"site_tls":          "管理网站 HTTPS 证书",
 	"tracking_settings": "更新物流设置",
 	"register":          "注册账号", "create": "管理员创建账号", "approve": "开通账号", "disable": "停用账号", "enable": "解除封禁", "ban": "封禁账号", "ban_expired": "临时封禁到期", "delete_user": "删除账号", "permissions": "修改功能权限", "grant_invite": "修改邀请权限",
 	"invite": "生成邀请码", "use_invite": "使用邀请码", "revoke_invite": "废弃邀请码", "delete_invite": "删除邀请码", "ban_invite": "封禁邀请码", "unban_invite": "解封邀请码", "invite_expiry": "修改邀请码有效期", "invite_policy": "修改邀请策略", "registration": "修改注册开关", "appearance": "更新站点设置",

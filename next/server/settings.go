@@ -14,6 +14,9 @@ import (
 )
 
 func registerSettings(s *Server) {
+	registerHomeScreen(s)
+	s.Handle("GET /api/site-tls", siteTLSSettings, "root")
+	s.Handle("POST /api/site-tls", siteTLSSettings, "root")
 	s.Public("GET /api/register", registerAccount)
 	s.Public("POST /api/register", registerAccount)
 	s.Public("POST /api/password-reset", passwordReset)
@@ -64,6 +67,10 @@ func site(c *RequestContext) error {
 		}
 	}
 	data := c.siteData()
+	if c.Server.sender != nil && !c.Server.Demo {
+		_, err := c.recoveryOrigin()
+		data["password_reset_enabled"] = err == nil
+	}
 	if c.User.ID != "" && !c.User.Demo {
 		data["email"] = c.User.Email
 		p, _, err := c.preferences(nil)
@@ -266,10 +273,14 @@ func readAppearance(c *RequestContext, includeURL bool) (map[string]string, erro
 	}
 	data := map[string]string{"copyright_text": copyright, "icp_number": icp, "police_number": police, "police_url": link}
 	if includeURL {
-		siteURL := "http://127.0.0.1:8091"
-		err = c.Server.accounts.QueryRowContext(c.Context(), "SELECT site_url FROM qsl_platform_settings WHERE id=1").Scan(&siteURL)
-		if err != nil && err != sql.ErrNoRows {
-			return nil, err
+		// 旧数据格式即便已失效，管理员仍须能进入设置修复。
+		siteURL := c.Server.localHTTPSOrigin()
+		if siteURL == "" {
+			var e error
+			siteURL, e = c.Server.storedSiteURL(c.R)
+			if e != nil {
+				return nil, e
+			}
 		}
 		data["site_url"] = siteURL
 	}
@@ -277,6 +288,8 @@ func readAppearance(c *RequestContext, includeURL bool) (map[string]string, erro
 }
 
 func appearance(c *RequestContext) error {
+	c.Server.siteEdit.Lock()
+	defer c.Server.siteEdit.Unlock()
 	if c.R.Method == "PUT" {
 		var fields map[string]string
 		if err := c.Decode(&fields); err != nil {
@@ -298,11 +311,14 @@ func appearance(c *RequestContext) error {
 		}
 		siteURL, siteChanged := fields["site_url"]
 		if siteChanged {
-			values["site_url"] = strings.TrimRight(strings.TrimSpace(siteURL), "/")
-			u, err := url.Parse(values["site_url"])
-			if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || !(u.Scheme == "https" || u.Scheme == "http" && localAddress(u.Host)) {
-				return apiError(422, "请填写有效的站点地址，公网地址须使用 HTTPS。")
+			if c.Server.siteAddressLocked() {
+				return apiError(409, "请先关闭邮迹内置 HTTPS，再修改站点地址。")
 			}
+			normalized, err := normalizeSiteURL(siteURL)
+			if err != nil {
+				return err
+			}
+			values["site_url"] = normalized
 		}
 		if values["police_url"] != "" {
 			u, err := url.Parse(values["police_url"])
@@ -331,5 +347,14 @@ func appearance(c *RequestContext) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(200, data)
+	view := make(map[string]any, len(data)+1)
+	for k, v := range data {
+		view[k] = v
+	}
+	state := c.Server.tlsStatus()
+	if state.Enabled {
+		view["site_url"] = state.Origin
+	}
+	view["tls"] = state
+	return c.JSON(200, view)
 }

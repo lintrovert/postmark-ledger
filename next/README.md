@@ -1,12 +1,25 @@
-# 邮迹 · Postmark Ledger 2.0 RC8
+# 邮迹 · Postmark Ledger 2.0.0-beta.81
 
 Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包含编译好的应用与数据迁移工具，不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
 
 ## 先试用
 
 - **Windows x64** 解压所有文件，双击 `start-demo.cmd`，打开 [本机工作台](http://localhost:8094/)。保留控制台窗口，按 Ctrl+C 结束。
-- **Linux x64** 解压后在发行目录执行 `chmod +x postmark postmark-migrate` 和 `./postmark -demo -addr 127.0.0.1:8094 -web web`。默认只监听 127.0.0.1。
+- **Linux x64** 解压后在发行目录执行 `chmod +x postmark postmark-migrate postmark-hota` 和 `./postmark -demo -addr 127.0.0.1:8094 -web web`。默认只监听 127.0.0.1。
 - 登录页的「填入管理员账号」和「填入成员账号」可直接体验两种权限。演示使用临时内存库及合成名录，重启清空，模型、邮件、物流和地图调用均为模拟。请勿把演示账号或演示站点开放到公网。
+
+## iPhone 主屏幕与站点地址
+
+在 iPhone 的 Safari 中打开站点。点「共享 → 添加到主屏幕」，如果显示「作为网页 App 打开」请保持开启，再点「添加」。登录页及侧栏提供操作指引，主屏幕启动后不再重复显示。可参考 [Apple 的操作说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios)。
+
+管理员从「系统管理 → 站点与页脚」选择协议，填写域名或 IP 和可选端口。留空跟随当前访问地址。「使用当前地址」只读取协议、主机与端口。若配置地址与当前站点不同，按提示先在 Safari 打开目标站点再添加。图标从工作台启动，需要联网。不会把当前单号、登录参数或重置令牌写进启动入口。
+
+- Nginx 或其他面板负责证书时，选择 `https://` 并保存即可。此操作不会启动内置证书服务。
+- 自行管理证书时，在正式版启用内置 SSL，可上传 PEM 证书和私钥，也可选择免费自动签发。成功后强制 HTTPS 并锁定协议、主机和端口。要修改地址，从「管理证书 → 关闭内置 SSL」恢复之前的设置。详见[配置说明](server/README.md)。
+
+## 在线更新
+
+顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。部署时须显式指定可信的 RSA 发布公钥。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
 
 ## 日常操作
 
@@ -91,12 +104,12 @@ Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包�
 
 ## 安装、迁移与验证
 
-发行包在当前目录提供 `postmark`、`postmark-migrate`（Windows 带 .exe）、`web/`、`database/`、`settings.sql`、`nginx.conf.example`。文档中的 `go run .` 对应发行包的 `./postmark`，`-web ../web/dist` 对应 `-web web`。命令应在发行包根目录运行。
+发行包在当前目录提供 `postmark`、`postmark-migrate`、`postmark-hota`（Windows 带 .exe）、`web/`、`database/`、`settings.sql`、`nginx.conf.example`。文档中的 `go run .` 对应发行包的 `./postmark`，`-web ../web/dist` 对应 `-web web`。命令应在发行包根目录运行。
 
 - **新安装** 按 [服务端配置](server/README.md) 为专用空 MySQL 库设置环境变量，将 `POSTMARK_SCHEMA_DIR` 指向包内 `database` 的绝对路径。执行 `./postmark -init` 后移除初始密码变量，再以 `./postmark -web web` 启动。不要在已存在的业务库使用初始安装命令。
 - **原站迁移** 先看 [迁移预检、备份和比对](ops/README.md)。在隔离副本验证管理账号、各成员库、合寄记录、图片和图鉴。只在目标副本导入 `settings.sql` 中的偏好表，并独立配置新密钥。未自动恢复、连接或覆盖正式库，不包含原站账号和私人数据。
 - **网点名录** `database/postal-offices.ndjson.gz` 是公开版随附的名录源，共 54,653 行。可通过 `POSTMARK_OFFICES_SEED` 和 `POSTMARK_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
-- **公开访问** 程序本身监听回环地址，通过反向代理接入 HTTPS。请按 `nginx.conf.example` 和 [后端说明](server/README.md) 设置受信主机、回调地址与运行权限。正式部署之前请验证每种有实际副作用的操作。
+- **公开访问** 默认回环监听。可由同机反代提供 HTTPS，也可在正式版选择内置 SSL，详见[服务端配置](server/README.md)。
 - **完整性** 核对包外 SHA256SUMS.txt 与 [测试记录](TESTS.md)。业务数据、旧数据库密码、SMTP 密钥、模型密钥和证书均不打包。
 
 ## 从源码构建

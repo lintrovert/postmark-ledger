@@ -32,7 +32,6 @@ func initializeFromEnvironment() error {
 	cfg := installOptions{
 		username: os.Getenv("POSTMARK_ROOT_USERNAME"), version: os.Getenv("POSTMARK_ROOT_VERSION"),
 		password: os.Getenv("POSTMARK_ROOT_PASSWORD"), email: os.Getenv("POSTMARK_ROOT_EMAIL"),
-		origin: "http://127.0.0.1:8091",
 	}
 	if host != "" {
 		cfg.origin = "https://" + host

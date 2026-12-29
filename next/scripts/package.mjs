@@ -6,7 +6,11 @@ import {fileURLToPath} from 'node:url'
 import {gunzipSync} from 'node:zlib'
 const base=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const root=path.dirname(base)
-const release=path.join(base,'release','rc8')
+const meta=name=>readFileSync(path.join(base,'server/internal/hota',name+'.go'),'utf8')
+const version=meta('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)?.[1]
+const edition=meta('edition').match(/\bEdition\s*=\s*"(community|personal)"/)?.[1]
+if(!version||!edition)throw Error('缺少发行版本或程序标识')
+const release=path.join(base,'release',version)
 const bin=process.env.LEDGER_BIN_DIR
 if(!bin)throw Error('请设置 LEDGER_BIN_DIR，指向包含 windows 和 linux 两个二进制目录的路径。')
 if(existsSync(release))throw Error('交付目录已存在，为防止覆盖，请先另存现有版本。')
@@ -47,7 +51,7 @@ for(const line of new Set(go(['list','-deps','-f','{{if .Module}}{{.Module.Path}
 }
 const hashes=[]
 for(const platform of ['windows','linux','source']){
- const tag='postmark-2.0-rc8-'+platform+(platform==='source'?'':'-x64')
+ const tag='postmark-'+edition+'-'+version+'-'+platform+(platform==='source'?'':'-x64')
  const dir=path.join(release,tag)
  const app=platform==='source'?path.join(dir,'next'):dir
  make(app)
@@ -56,6 +60,7 @@ for(const platform of ['windows','linux','source']){
  writeFileSync(path.join(dbDir,'postal-offices.ndjson.gz'),seed)
  copy(path.join(base,'README.md'),path.join(app,'README.md'))
  copy(path.join(base,'TESTS.md'),path.join(app,'TESTS.md'))
+ copy(path.join(base,'HOTA.md'),path.join(app,'HOTA.md'))
  for(const name of ['server','ops'])copy(path.join(base,name,'README.md'),path.join(app,name,'README.md'))
  writeFileSync(path.join(dir,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n---------------\n\n')+'\n')
  if(platform==='source'){
@@ -66,13 +71,18 @@ for(const platform of ['windows','linux','source']){
    ['web/src',/^[A-Za-z0-9_-]+\.(?:ts|css|vue)$/],
    ['tests',/^[\w-]+\.cjs$/],['scripts',/^(?:start-demo\.cmd|package\.mjs)$/]
   ])pick(path.join(base,sub),path.join(app,sub),pattern)
+  pick(path.join(base,'server/cmd/hota'),path.join(app,'server/cmd/hota'),/^[\w-]+\.go$/)
+  pick(path.join(base,'server/internal/hota'),path.join(app,'server/internal/hota'),/^[\w-]+\.go$/)
+  pick(path.join(base,'web/public/assets'),path.join(app,'web/public/assets'),/^(?:apple-touch-icon|postmark-(?:192|512))\.png$/)
   const art=path.join(base,'web/src/landmarks')
   if(existsSync(art))pick(art,path.join(app,'web/src/landmarks'),/^\d{6}_[^/]+\.(?:jpg|jpeg|webp|png)$/i)
   copy(path.join(base,'.gitignore'),path.join(app,'.gitignore'))
-  writeFileSync(path.join(dir,'README.md'),'# 求戳信独立版源码\n\n[项目说明](next/README.md) · [配置与安装](next/server/README.md) · [迁移](next/ops/README.md) · [测试](next/TESTS.md)\n')
+  writeFileSync(path.join(dir,'README.md'),'# 求戳信独立版源码\n\n[项目说明](next/README.md) · [配置与安装](next/server/README.md) · [迁移](next/ops/README.md) · [测试](next/TESTS.md) · [在线更新](next/HOTA.md)\n')
  }else{
   const ext=platform==='windows'?'.exe':''
-  for(const name of ['postmark','postmark-migrate'])copy(path.join(bin,platform,name+ext),path.join(dir,name+ext))
+  const service=path.join(bin,platform,'postmark'+ext)
+  if(!readFileSync(service).includes('postmark-ledger-hota-v1/'+edition+'/'+version+'/'+platform+'-amd64/end'))throw Error('发行版与程序不匹配 '+platform)
+  for(const name of ['postmark','postmark-migrate','postmark-hota'])copy(path.join(bin,platform,name+ext),path.join(dir,name+ext))
   if(platform==='windows')writeFileSync(path.join(dir,'start-demo.cmd'),readFileSync(path.join(base,'scripts/start-demo.cmd'),'utf8').replace(/\r?\n/g,'\r\n'))
   for(const n of ['settings.sql','nginx.conf.example'])copy(path.join(base,'server',n),path.join(dir,n))
   copy(path.join(base,'web/dist/index.html'),path.join(dir,'web/index.html'))
