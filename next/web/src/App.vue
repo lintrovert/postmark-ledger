@@ -50,7 +50,16 @@ watch(search,(val,_,cancel)=>{
   },200)
   cancel(()=>{clearTimeout(timer);expired=true})
 })
-const vars={common:{primaryColor:'#4359cd',primaryColorHover:'#354bc2',primaryColorPressed:'#293ca4',primaryColorSuppl:'#5368df',borderRadius:'8px',fontFamily:'inherit',heightMedium:'38px'},Button:{fontWeight:'550',paddingMedium:'0 15px'},Input:{heightMedium:'40px'}}
+const vars=computed(()=>({
+ common:{
+  primaryColor:dark.value?'#aab7ff':'#4359cd',
+  primaryColorHover:dark.value?'#c2cbff':'#354bc2',
+  primaryColorPressed:dark.value?'#93a4fa':'#293ca4',
+  primaryColorSuppl:dark.value?'#aab7ff':'#5368df',
+  borderRadius:'8px',fontFamily:'inherit',heightMedium:'38px'
+ },
+ Button:{fontWeight:'550',paddingMedium:'0 15px'},Input:{heightMedium:'40px'}
+}))
 function navigate(p:string){go(p);mobileOpen.value=false;searchOpen.value=false}
 function toggleMenu(){if(innerWidth<=850) mobileOpen.value=!mobileOpen.value;else compact.value=!compact.value}
 async function identify(signingIn=false){
