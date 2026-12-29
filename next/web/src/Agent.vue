@@ -11,7 +11,7 @@ const historyOpen=ref(false),restored=ref(false)
 const text=ref(''),chat=ref<{message:string,answer:Reply}[]>([]),feed=ref<HTMLElement>(),input=ref<HTMLTextAreaElement>()
 const pending=shallowRef<{message:string;controller:AbortController}>()
 const stopButton=ref<HTMLButtonElement>(),stopped=ref(false)
-const shortcuts=[['帮我寄两张明信片去南昌滕王阁附近的邮局，一张盖风景戳，一张盖普通日戳，先别合并寄回','留言建单',FilePlus2],['检查还没寄出的信件','检查待寄',Search],['有哪些信可以登记回收','登记回收',Inbox],['南昌滕王阁的风景日戳去哪里盖？','找风景戳',MapPinned],['南昌胜利路邮政所有哪些戳？','按邮局查戳',Landmark]] as const
+const shortcuts=[['帮我寄两张明信片去南昌滕王阁附近的邮局，一张盖风景戳，一张盖普通日戳，先别合并寄回','留言建单',FilePlus2],['检查还没寄出的信件','检查待寄',Search],['有哪些信可以登记回收','登记回收',Inbox],['南昌滕王阁的风景日戳去哪里盖？','找风景戳',MapPinned],['南昌胜利路邮政所有哪些戳？','按地点查戳',Landmark]] as const
 const newConversation=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 let conversation=newConversation()
 let prior:Draft|undefined
@@ -133,7 +133,7 @@ function guide(answer:Reply){if(answer.guide)sessionStorage.setItem('guide',JSON
  </div>
  <form @submit.prevent="send">
   <textarea v-show="!pending" ref="input" v-model="text" rows="2" maxlength="4000" @input="stopped=false" @keydown.enter.exact="e=>{if(!e.isComposing){e.preventDefault();if(!e.repeat)send()}}"
-   :placeholder="chat.length?'补充要求，或继续查询…':'输入邮局名查有哪些戳，或告诉我想求什么戳…'" aria-label="输入寄信指令"></textarea>
+   :placeholder="chat.length?'补充要求，或继续查询…':'输入戳名、邮局、景区或场馆查戳…'" aria-label="输入寄信指令"></textarea>
   <div v-if="pending" class="processing">
    <span role="status"><LoaderCircle aria-hidden="true"/>正在处理…</span>
    <button ref="stopButton" type="button" class="send stop" aria-label="停止处理" title="停止处理（Esc）" @click="stop" @keydown.enter="e=>{if(e.repeat)e.preventDefault()}"><span aria-hidden="true"></span></button>

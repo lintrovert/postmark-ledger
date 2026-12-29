@@ -1,0 +1,39 @@
+[
+  {
+    "region": "南昌市红谷滩区",
+    "location_type": "theme_post_office",
+    "venue_name": "南昌双子塔303观光厅",
+    "location_name": "高空邮局",
+    "location_detail": "绿地中央广场双子塔 A1 栋 60 层，观光厅内",
+    "holding_status": "unconfirmed",
+    "title": "红谷滩区文化广电旅游局 · 303 观光厅介绍",
+    "url": "https://hgt.nc.gov.cn/hgtqrmzf/hgtfm/202604/e790f46d8a8341b58b45cd0441473bcb.shtml",
+    "venue_type": "scenic_area"
+  },
+  {
+    "region": "上海市",
+    "location_type": "theme_post_office",
+    "venue_name": "上海野生动物园",
+    "location_name": "上海野生动物园主题邮局",
+    "location_detail": "园内熊猫馆旁",
+    "holding_status": "unconfirmed",
+    "title": "上海邮政 · 上海野生动物园主题邮局开业",
+    "url": "https://shanghai.chinapost.com.cn/sh/report/2605/6006-1.htm",
+    "venue_type": "scenic_area"
+  },
+  {
+    "region": "包头市固阳县",
+    "location_type": "theme_post_office",
+    "venue_name": "春坤山景区游客中心",
+    "location_name": "春坤山·牧云邮驿主题邮局",
+    "location_detail": "春坤山景区游客中心内",
+    "holding_status": "unconfirmed",
+    "keywords": [
+      "2340米的等候只为遇见你"
+    ],
+    "stamp_kind": "风景日戳",
+    "title": "内蒙古自治区邮政管理局 · 春坤山主题邮局改造与风景日戳",
+    "url": "https://nm.spb.gov.cn/nmgzzqyzglj/c101444/c101446/202607/1a755459b6c145d59ba9c0e0afd0e0f2.shtml",
+    "venue_type": "visitor_center"
+  }
+]

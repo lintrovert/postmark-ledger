@@ -112,7 +112,7 @@ function search(r:EntryRow){
     <label v-if="!original">保存方式<n-select v-model:value="editor.type" :options="options(types)"/></label>
     <div class="grid2">
      <label>地区<n-input v-model:value="editor.region" :readonly="!!original" placeholder="城市或区县"/></label>
-     <label v-if="editor.type!=='area'">邮局<n-input v-model:value="editor.office" :readonly="!!original" placeholder="填写网点名称"/></label>
+     <label v-if="editor.type!=='area'">邮局或盖戳点<n-input v-model:value="editor.office" :readonly="!!original" placeholder="填写邮局、景区或场馆名称"/></label>
      <template v-if="!watchOnly||editor.type==='subject'">
       <label>戳名<n-input v-model:value="editor.stamp_name" :readonly="!!original" placeholder="图案或关键词"/></label>
       <label>类别<n-select v-model:value="editor.stamp_kind" :disabled="!!original" :options="[{label:'不限',value:''},...kindOptions]"/></label>
@@ -156,7 +156,7 @@ function search(r:EntryRow){
        <small v-if="r.body.online">{{uiText('定期联网检索')}} · {{uiText(webAllowed?'已订阅':'站点已暂停')}}</small>
        <p v-if="r.body.note">{{r.body.note}}</p>
        <div class="actions" v-if="can('manage_records')">
-        <button v-if="r.body.office" class="linky" @click="lookup(r)">查本局邮戳</button>
+        <button v-if="r.body.office" class="linky" @click="lookup(r)">按地点查戳</button>
         <button v-else-if="r.body.stamp_name" class="linky" @click="search(r)">查网点</button>
         <a v-if="r.body.source_url" :href="r.body.source_url" target="_blank" rel="noopener noreferrer">出处</a>
         <button class="linky" @click="editEntry(r.body,r)">编辑</button>

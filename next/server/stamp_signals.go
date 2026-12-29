@@ -10,12 +10,13 @@ import (
 
 // 只在当前账号内复用核对过的来源。网点名称、邮编和寄达地址每次仍从名录读取。
 type stampSignal struct {
-	Reference string      `json:"reference,omitempty"`
-	Region    string      `json:"region"`
-	Office    string      `json:"office"`
-	Identity  string      `json:"office_id"`
-	Mark      stampOption `json:"stamp"`
-	Verified  int64       `json:"checked"`
+	Place     *stampLocation `json:"location,omitempty"`
+	Reference string         `json:"reference,omitempty"`
+	Region    string         `json:"region"`
+	Office    string         `json:"office"`
+	Identity  string         `json:"office_id"`
+	Mark      stampOption    `json:"stamp"`
+	Verified  int64          `json:"checked"`
 }
 
 func (s stampSignal) valid() bool {
@@ -59,6 +60,10 @@ func findSignals(c *RequestContext) []stampSignal {
 }
 func signalGuides(c *RequestContext, r *guideResult) {
 	for _, s := range findSignals(c) {
+		if s.Place != nil {
+			r.addPlace(c, locationSignal(s))
+			continue
+		}
 		if s.Mark.Kind != r.StampKind || !areaAgrees(s.Region, r.Region) || cleanTarget(s.Mark.Name) != cleanTarget(r.Keyword) {
 			continue
 		}
@@ -105,7 +110,7 @@ func signalOffice(c *RequestContext, r *officeStampResult) bool {
 	id := signalID(*r.Office)
 	found := false
 	for _, s := range findSignals(c) {
-		if s.Identity != id {
+		if s.Place != nil || s.Identity != id {
 			continue
 		}
 		r.add(s.Mark)
@@ -114,7 +119,7 @@ func signalOffice(c *RequestContext, r *officeStampResult) bool {
 	return found
 }
 func hasSignalHit(r *guideResult) bool {
-	return slices.ContainsFunc(r.Candidates, func(o stampOffice) bool { return o.Citation >= 31001 })
+	return slices.ContainsFunc(r.Locations, func(v locationHit) bool { return v.active() }) || slices.ContainsFunc(r.Candidates, func(o stampOffice) bool { return o.Citation >= 31001 })
 }
 
 // 明确指定城市、戳名和类别的单一查戳问题可在站内直接命中。
@@ -140,8 +145,10 @@ func localSignalDraft(c *RequestContext, text string) *agentDraft {
 		if found != nil && (found.Region != city || found.StampName != r.Mark.Name) {
 			return nil
 		}
-		if o, ok := stampCatalogMatch(c, r.Region, r.Office); !ok || signalID(o) != r.Identity {
-			continue
+		if r.Place == nil {
+			if o, ok := stampCatalogMatch(c, r.Region, r.Office); !ok || signalID(o) != r.Identity {
+				continue
+			}
 		}
 		found = &agentDraft{Region: city, Keyword: r.Mark.Name, StampName: r.Mark.Name, StampKind: kind, Items: []agentItem{{Participant: "本人", StampName: r.Mark.Name + "（" + kind + "）"}}}
 	}

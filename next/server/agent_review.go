@@ -65,6 +65,7 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 			found = &local
 			out.Sources = local.Sources
 			out.Leads = local.Leads
+			out.Locations = local.Locations
 			related = local.Candidates
 			out.Warnings = append(out.Warnings, local.Warnings...)
 		}
@@ -121,7 +122,19 @@ func agentLookup(c *RequestContext, out *agentResponse, in agentInput, research 
 			}
 		}
 		out.Candidates = found.eligible(out.Candidates)
-		if len(out.Candidates) == 0 && len(out.Leads) > 0 {
+		if len(out.Locations) > 0 {
+			filtered := out.Candidates[:0]
+			for _, o := range out.Candidates {
+				if o.Citation == 0 && agentHas(o.Source, "名录", "指定") {
+					continue
+				}
+				filtered = append(filtered, o)
+			}
+			out.Candidates = filtered
+		}
+		if len(out.Candidates) == 0 && len(out.Locations) > 0 {
+			out.Reply = locationSummary(out.Locations)
+		} else if len(out.Candidates) == 0 && len(out.Leads) > 0 {
 			out.Reply = "有网页线索，尚未匹配到唯一的网点地址。"
 		} else if len(out.Candidates) > 0 && out.Candidates[0].Source == "地点线索 · 名录匹配" {
 			out.Reply = "名录中有符合地点的网点，持戳情况待核实。"

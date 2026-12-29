@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref,computed,onMounted,defineAsyncComponent,watch } from 'vue'
-import { section, type OfficeQuery } from './core'
+import StampLocations from './StampLocations.vue'
+import {placeLabels} from './locations'
+import {uiText} from './locale'
+import { section, type OfficeQuery, type StampLocation } from './core'
 import {stampTime,canRequestStamp} from './stampTime'
 import ChoiceStrip from './ChoiceStrip.vue'
 import OfficeStamps from './OfficeStamps.vue'
@@ -17,14 +20,16 @@ import {categories,readStamp} from './stampKinds'
 import Stamp from './Stamp.vue'
 defineProps<{title:string}>()
 const guide=page.value==='atlas'
-const direction=ref(0),officeName=ref(''),officeRegion=ref(''),officeRequest=ref<OfficeQuery>()
-watch([officeName,officeRegion],()=>{officeRequest.value=undefined},{flush:'sync'})
+const direction=ref(0),officeName=ref(''),officeRegion=ref(''),officeRequest=ref<OfficeQuery>(),locationType=ref('')
+const placeTypes=computed(()=>Object.entries({'':'不限类型',theme_post_office:placeLabels.theme_post_office,all_non_postal:'全部非邮政点',scenic_area:placeLabels.scenic_area,museum:placeLabels.museum,visitor_center:placeLabels.visitor_center,non_postal:placeLabels.non_postal}).map(([value,label])=>({value,label:uiText(label)})))
+watch([officeName,officeRegion,locationType],()=>{officeRequest.value=undefined},{flush:'sync'})
 function listStamps(){
- if(officeName.value.trim())officeRequest.value={office:officeName.value.trim(),region:officeRegion.value.trim()}
+ const office=officeName.value.trim(),region=officeRegion.value.trim()
+ officeRequest.value={office,region,location_type:locationType.value||(!office?'places':'')}
 }
 const region=ref(preview?'南昌':''),keyword=ref(preview&&guide?'滕王阁':''),rows=ref<Office[]>(preview?presets:[]),selected=ref(0)
 const current=computed(()=>rows.value[selected.value])
-const leads=ref<StampLead[]>([])
+const leads=ref<StampLead[]>([]),visits=ref<StampLocation[]>([])
 const stampCategory=ref('风景日戳'),landmarkHint=ref(''),areaHint=ref('')
 watch(keyword,s=>{
  const found=readStamp(s).kinds
@@ -35,7 +40,7 @@ const query=computed(()=>[...new Set([region.value,areaHint.value,landmark.value
 const canSearch=ref(false)
 let revision=0
 watch([keyword,region,stampCategory,landmarkHint,areaHint],()=>{
- revision++;rows.value=[];places.value=[];msg.value='';selected.value=0;sources.value=[];leads.value=[]
+ revision++;rows.value=[];places.value=[];msg.value='';selected.value=0;sources.value=[];leads.value=[];visits.value=[]
 },{flush:'sync'})
 const busy=ref(false),msg=ref(''),sources=ref<{title:string,url:string}[]>([]),entry=ref('')
 const mode=ref('guide')
@@ -54,11 +59,12 @@ async function lookup(type:string,place=''){
  try{
   if(type==='map' && !place && !confirm('将确认的城市、地标和公开名录门牌发给高德估算距离？'))return
 
-  rows.value=[];places.value=[];leads.value=[]
+  rows.value=[];places.value=[];leads.value=[];visits.value=[]
   const point=landmarkHint.value.trim()||landmark.value
   const result=await api(type==='map'?'agent/map':'agent/guide',{region:region.value.trim(),keyword:type==='map'?point:landmark.value||point,stamp_kind:stampCategory.value,...(type==='map'?{nearby:true,geocode_catalog:true,landmark_id:place}:{stamp_name:landmark.value,landmark:landmarkHint.value.trim(),office_area:areaHint.value.trim(),online:type==='online'})})
   if (request!==revision)return
   places.value=result.landmarks||[]
+  visits.value=result.locations||[]
   rows.value=(result.candidates||result.rows||result).map((r:any)=>({...r,institution_name:r.institution_name||r.name}))
   msg.value=result.warnings?.join(' ')||''
   leads.value=(result.leads||[]).filter((x:StampLead)=>!x.source.url||safe(x.source.url))
@@ -89,12 +95,13 @@ onMounted(()=>{
 <Dispatch v-else-if="page==='dispatch'||page==='mine'" :mine="page==='mine'"/>
 <Atlas v-else-if="guide && section==='library'" :review="false"/>
 <template v-else-if="guide">
-  <ChoiceStrip class="direction" label="查询方式" v-model:value="direction" :options="['按戳找邮局','按邮局查戳']"/>
+  <ChoiceStrip class="direction" label="查询方式" v-model:value="direction" :options="['按戳找地点','按地点查戳']"/>
   <div v-show="direction===1">
    <form class="panel searchline office-query" @submit.prevent="listStamps">
     <label>城市或区县（选填）<n-input v-model:value="officeRegion" placeholder="缩小范围" maxlength="20" clearable/></label>
-    <label>邮局名称<n-input v-model:value="officeName" placeholder="输入邮局名或关键词" maxlength="80" clearable/></label>
-    <n-button type="primary" attr-type="submit" :disabled="!officeName.trim()"><template #icon><Search/></template>查本局邮戳</n-button>
+    <label class="location-picker">地点类别<n-select v-model:value="locationType" :options="placeTypes"/></label>
+    <label>邮局或盖戳点<n-input v-model:value="officeName" placeholder="邮局、景区、场馆或游客中心" maxlength="80" clearable/></label>
+    <n-button type="primary" attr-type="submit"><template #icon><Search/></template>{{locationType||!officeName.trim()?uiText('浏览现场点'):uiText('查询地点')}}</n-button>
    </form>
    <OfficeStamps v-if="officeRequest" :query="officeRequest"/>
   </div>
@@ -118,9 +125,10 @@ onMounted(()=>{
   <div v-if="msg" class="notice">{{msg}}</div>
   <div v-if="places.length" class="panel stack office-detail"><h3>选择地标位置</h3>
    <button class="search-result" v-for="point in places" :key="point.id" @click="lookup('map',point.id)">{{point.name}} · {{point.address||point.region}}</button></div>
-  <div class="split">
-    <section class="panel offices">
-      <header class="ledger-head"><h2>候选网点</h2><span class="spacer"/><small>{{rows.length}} 家</small></header>
+  <StampLocations v-if="visits.length" :places="visits" class="visit-results"/>
+  <div class="split" :class="{'has-places':visits.length&&!rows.length}">
+    <section v-if="rows.length||!visits.length" class="panel offices">
+      <header class="ledger-head"><h2>候选邮局</h2><span class="spacer"/><small>{{rows.length}} 家</small></header>
       <button v-for="(o,i) in rows" :key="i" class="office-option" :class="{picked:i===selected}" @click="selected=i">
         <span class="row"><MapPin/><strong>{{o.institution_name}}</strong><small v-if="o.distance_m">约 {{o.distance_m}} 米</small></span>
         <small>{{o.address}}</small><small v-if="o.source">{{o.source}}</small>
@@ -154,6 +162,9 @@ onMounted(()=>{
 </template>
 </template>
 <style scoped>
+.office-query .location-picker{flex:0 0 156px}
+@media(max-width:640px){.office-query .location-picker{flex-basis:100%}}
+.visit-results{margin-bottom:16px}.split.has-places{grid-template-columns:minmax(0,1fr)}
 .direction{max-width:292px;margin-bottom:16px;gap:0}
 .direction :deep(span:first-child){position:absolute;clip-path:inset(50%)}
 @media(max-width:600px){.direction{max-width:none}.office-query label,.office-query button{flex-basis:100%}}

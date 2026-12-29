@@ -169,7 +169,13 @@ go build -o "$env:TEMP\postmark-server.exe" .
 
 默认测试使用合成数据、内存库及本机模拟服务。Windows 如具备 MariaDB 测试程序，还可显式设置 `POSTMARK_TEST_MYSQL_HOME` 为包含 `bin/mysql_install_db.exe` 和 `bin/mysqld.exe` 的程序目录，再执行 `go test -count=1 -v ./...`。测试会在临时目录创建独立数据库进程，使用随机本机端口和临时口令，核对进程编号与数据目录后才初始化测试表。不要传业务库连接串。邮件业务测试使用内存模拟投递，不验证真实邮箱送达。
 
-## 按邮局查戳
+## 按地点查戳
+
+`POST /api/agent/office-stamps` 保留原邮局查询格式。`office` 也可传场馆名称或简称，`region` 过滤同名地点。浏览现场点时允许省略 `office`，传 `location_type` 为 `places`（全部现场点）、`theme_post_office`、`all_non_postal`（所有非邮政点）、`scenic_area`、`museum`、`visitor_center` 或 `non_postal`（其他）。例如 `{"region":"南昌","location_type":"theme_post_office"}`。列表最多返回 60 条，按城市或名称继续筛选。
+
+`POST /api/agent/guide`、查戳对话及按地点查询返回的 `locations` 与收件候选分开。每行有 `region`、`location_type`、`location_name`、`holding_status` 和 `stamp`。`venue_name`、`location_detail`、`access_note` 用于现场说明。仅地点时戳名和种类为空。前端不得把这些字段当成邮编或邮寄地址，只有后端按条件生成的 `mail_office` 对象可用作独立的代收局。按场所反查的地点结果位于 `office_stamps.locations`。地点追问在当前会话按账号重新检索，避免复用已撤回线索。
+
+`visit_places.json` 是编译时嵌入的公开地点资料。另可将 `POSTMARK_GUIDE_REFERENCES` 指向只读 JSON 数组，使用相同字段、标题与可验证的 HTTPS 原文地址。地点记录需明确持戳状态。仅核实地点时使用 `unconfirmed` 并省略 `keywords` 和 `stamp_kind`。有明确记录时每枚邮戳一行，`keywords` 的第一项为戳名，`stamp_kind` 填正式类别。未核实资料不提供代收入口。
 
 登录且拥有信件管理权限的账号可调用 `POST /api/agent/office-stamps`，提交 `{"office":"样例路邮政所","region":"示例市","local_only":true}`。地区和仅查本地开关可选。返回 `choices` 时，保留原查询并传回选中项的 `office_id`（选中项的 `id` 值）。共享名录页面可直接传对应行的 `lookup_id`。服务端重新比对名称、地区和地址，已变更的选项需要重新查找。
 

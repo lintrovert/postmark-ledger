@@ -48,6 +48,7 @@ type agentLetter struct {
 }
 
 type agentResponse struct {
+	Locations    []locationHit      `json:"locations,omitempty"`
 	OfficeStamps *officeStampResult `json:"office_stamps,omitempty"`
 	Leads        []guideLead        `json:"leads,omitempty"`
 	SearchStatus string             `json:"search_status,omitempty"`
@@ -160,18 +161,29 @@ func agentHandle(c *RequestContext) error {
 			out.Warnings = append(out.Warnings, "历史对话暂不可用，本次只用当前输入和草稿。")
 		}
 	}
+	if followup := locationFollow(c, in, &history); followup != nil {
+		out.Intent, out.OfficeStamps, out.Reply = "office_stamps", followup, followup.summary()
+		if err := saveTurn(c, in, out); err != nil {
+			out.Warnings = append(out.Warnings, "对话未保存。")
+		}
+		return c.JSON(http.StatusOK, out)
+	}
 	follow, recalled := history.prepare(&in)
 	out.Intent = agentLocalIntent(in.Message, in.Previous, in.LetterNo)
 	if follow.field != "" || recalled {
 		out.Intent = in.Previous.lookupIntent()
 	}
-	if query, ok := officeQuestion(in); ok && follow.field == "" && !recalled {
-		result, err := lookupOfficeStamps(c, query)
-		if err != nil {
-			return err
+	if query, hits, ok := locationQuestion(c, in); ok && follow.field == "" && !recalled {
+		result := officeStampResult{Query: query, Stamps: []stampOption{}, Status: "local", Locations: hits, Reusable: len(hits) > 0}
+		if len(hits) == 0 {
+			var err error
+			result, err = lookupOfficeStamps(c, query)
+			if err != nil {
+				return err
+			}
 		}
 		out.Intent, out.OfficeStamps, out.Reply = "office_stamps", &result, result.summary()
-		if err = saveTurn(c, in, out); err != nil {
+		if err := saveTurn(c, in, out); err != nil {
 			out.Warnings = append(out.Warnings, "对话未保存。")
 		}
 		return c.JSON(http.StatusOK, out)
