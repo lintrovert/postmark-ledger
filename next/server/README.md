@@ -1,8 +1,8 @@
 # 邮迹社区版服务端
 
-使用 Go 1.27、Gin、MySQL 和 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
+使用 Go 1.27 和 Gin 提供接口。业务数据库支持 MySQL、MariaDB 与 PostgreSQL，名录使用 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
 
-当前版本为 `2.0.0-beta.81`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.81)，也可在下面的源码目录构建。
+当前版本为 `2.0.0-beta.82`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.82)，也可在下面的源码目录构建。
 
 ## 本机演示
 
@@ -36,35 +36,40 @@ go run . -demo -web ../web/dist
 
 ## 全新安装
 
-仅在显式指定的空 MySQL 库中使用 `go run . -init`。请先由数据库管理员创建专用空库，使用能查看该库全部对象并具备建表权限的账号。数据库名不得是系统库或成员独立库。安装与演示互斥，安装完成后程序退出，不启动 Web 服务。
+推荐先阅读[数据库说明](../DATABASE.md)，使用 `-setup` 本机向导。以下步骤适用于通过环境变量初始化的站点。
 
-1. 通过服务进程的环境变量配置下表中的 `POSTMARK_MYSQL_DSN`、`POSTMARK_ROOT_USERNAME`、`POSTMARK_ROOT_VERSION`、`POSTMARK_SCHEMA_DIR`。安装版本为随机 32 字节编码成的 64 个小写十六进制字符。请保存该值，后续启动沿用。可指定 `POSTMARK_ROOT_EMAIL`，初始邮箱仍须验证。
+仅在显式指定的 MySQL、MariaDB 或 PostgreSQL 空库中使用 `go run . -init`。请先由数据库管理员创建专用空库，使用能查看该库全部对象并具备建表权限的账号。数据库名不得是系统库或成员独立库。安装与演示互斥，安装完成后程序退出，不启动 Web 服务。
+
+1. 设置 `POSTMARK_DB_DRIVER` 和对应连接参数，再配置 `POSTMARK_ROOT_USERNAME` 与 `POSTMARK_ROOT_VERSION`。MySQL 系列从源码启动时还需 `POSTMARK_SCHEMA_DIR`。安装版本为随机 32 字节编码成的 64 个小写十六进制字符。请保存该值，后续启动沿用。可指定 `POSTMARK_ROOT_EMAIL`，初始邮箱仍须验证。
 2. 单独注入一次性环境变量 `POSTMARK_ROOT_PASSWORD`。至少 8 个字符，包含大写字母、小写字母、数字、符号中的两类，最多 72 字节。不要在启动参数或命令历史中填写密码。
-3. 执行 `go run . -init`。安装会检查空库、导入仓库建表脚本和 [settings.sql](settings.sql)，写入管理员密码散列。公开注册和邀请默认关闭。安装不会清理既有对象。若 MySQL 在 DDL 期间失败，可能留下部分表，需要先核查原因并改用新的空库。
+3. 执行 `go run . -init`。安装会检查空库，按数据库类型建立表和索引并写入管理员密码散列。PostgreSQL 使用程序内嵌的表定义。公开注册和邀请默认关闭。安装不会清理既有对象。若 MySQL 在 DDL 期间失败，可能留下部分表，需要先核查原因并改用新的空库。
 4. 清除 `POSTMARK_ROOT_PASSWORD`，保留平台库连接、登录名和安装版本。使用 `go run . -web ../web/dist` 启动，配置站点地址并核对个人设置。
 
-## 使用已有结构的隔离 MySQL 库
+## 连接已有业务库
 
-不带 `-demo` 启动前，需显式配置环境变量。建议先在隔离的测试库验证。此模式会写入所配置的数据库，包括登录会话、安全事件和业务记录。不要将测试指向日常使用的库。普通启动不会读取 PHP 配置或创建平台管理员。
+如果已通过向导安装或在后台迁移，沿用服务账号和持久配置目录即可。没有加密配置的站点沿用以下环境变量。建议先在隔离的测试库验证。此模式会写入所配置的数据库，包括登录会话、安全事件和业务记录。不要将测试指向日常使用的库。普通启动不会读取 PHP 配置或创建平台管理员。
 
 | 环境变量 | 用途 |
 | --- | --- |
+| `POSTMARK_DB_DRIVER` | `mysql`（默认）、`mariadb` 或 `postgresql` |
+| `POSTMARK_POSTGRES_DSN` | PostgreSQL 连接 URI，需指定用户名、主机和独立业务库。未显式指定 TLS 模式时使用 `verify-full` |
+| `POSTMARK_DB_DIR` | 业务连接配置目录，须由服务账号持有，详见[连接配置与密钥](../DATABASE.md) |
 | `POSTMARK_MYSQL_DSN` | go-sql-driver/mysql 连接串，所选数据库须为求戳信平台库。示例为 `test_user:example@tcp(127.0.0.1:3306)/postmark_test?charset=utf8mb4` |
 | `POSTMARK_SITE_NAME` | 可选的显示名称。默认使用「邮迹」，最长 24 字。 |
 | `POSTMARK_ROOT_USERNAME` | 平台管理员登录名 |
 | `POSTMARK_ROOT_VERSION` | 已有平台管理员的 `qsl_admin_accounts.install_version`。启动会检查对应记录 |
-| `POSTMARK_SCHEMA_DIR` | 新成员开通时使用的可信建表脚本目录。可指向仓库的 [database](../../database)。需允许创建表。未配置时不可开通成员 |
+| `POSTMARK_SCHEMA_DIR` | MySQL 系列安装和开通成员时使用的可信 `database` 目录绝对路径。发行版可自动识别相邻目录 |
 | `POSTMARK_OFFICES_DB` | 为独立版准备的邮局目录 SQLite 路径。建议使用目录副本 |
 | `POSTMARK_OFFICES_SEED` | 可选的项目邮局名录导入源 |
 | `POSTMARK_AMAP_KEY` | 可选的高德 Web 服务密钥，用于地图相关操作 |
 
-平台库应已包含 [database](../../database) 现有表结构。在平台库额外导入 [settings.sql](settings.sql) 后可保存独立版个人显示名称、语言和主题。缺少偏好表时仍可读取默认值并修改回邮地址。
+已有 MySQL 库可按原版表结构核验。缺少个人偏好表时，先备份并在副本导入 `settings.sql`。PostgreSQL 请使用安装向导、`-init` 或后台迁移建立完整结构。
 
-成员只允许使用 `member_<32位账号ID>` 或 `postmark_u_<32位账号ID>`。前者按原规则生成 Base32 表前缀，后者访问原有独立库。新成员由管理员审批或使用有效邀请码开通，建表完成前禁止登录。注册和邀请策略由站点管理员管理。邀请码只在签发时显示一次。成员权限沿用原有十项开关，管理员身份独立判定。
+成员只允许使用 `member_<32位账号ID>` 或 `postmark_u_<32位账号ID>`。前者按原规则生成 Base32 表前缀，后者用于访问原有独立 MySQL 库。后台迁移会将独立成员库转换为同库隔离表。新成员由管理员审批或使用有效邀请码开通，建表完成前禁止登录。注册和邀请策略由站点管理员管理。邀请码只在签发时显示一次。成员权限沿用原有十项开关，管理员身份独立判定。
 
 ## 可选的本机 HTTPS 反向代理
 
-默认只接受本机地址。MySQL 模式可设置 `POSTMARK_SITE_HOST=letters.example.invalid`，将示例主机名替换为实际域名。填写单个主机名，不带协议、路径、通配符或默认的 443 端口。已安装的站点还需在站点设置中核对 HTTPS 地址，新安装会使用配置的主机名。
+默认只接受本机地址。正式站点可设置 `POSTMARK_SITE_HOST=letters.example.invalid`，将示例主机名替换为实际域名。填写单个主机名，不带协议、路径、通配符或默认的 443 端口。已安装的站点还需在站点设置中核对 HTTPS 地址，新安装会使用配置的主机名。
 
 参考 [Nginx 配置示例](nginx.conf.example) 和 [Nginx 代理请求头文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)。反向代理与 Go 进程需在同一主机，后端仍只监听回环地址。代理应覆盖客户端提供的转发头并传入原始主机名、`X-Forwarded-Proto: https` 和单个 `X-Real-IP`。配置非默认 HTTPS 端口时，主机名和代理传给后端的两个 Host 头都要带相同端口。
 

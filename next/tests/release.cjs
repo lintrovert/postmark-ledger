@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','2.0.0-beta.81'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','2.0.0-beta.82'))
 const version=path.basename(root)
 const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|personal)"/)?.[1]
 assert(edition&&/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version),'发行版与版本号')
@@ -30,9 +30,9 @@ try{
   run('tar',['-xf',full,'-C',scratch])
   const src=path.join(scratch,prefix)
   const app=prefix.endsWith('source/')?path.join(src,'next'):src
-  assert(fs.existsSync(path.join(app,'HOTA.md')),'发行说明')
+  assert(fs.existsSync(path.join(app,'HOTA.md'))&&fs.existsSync(path.join(app,'DATABASE.md')),'发行说明')
   if(src!==app){
-   for(const rel of ['server/internal/hota/edition.go','server/internal/hota/manifest.go','server/cmd/hota/main.go','web/public/assets/apple-touch-icon.png','web/src/Updates.vue','tests/home-screen.cjs']){
+   for(const rel of ['server/postgres.sql','server/db_control.go','tests/database.cjs','web/src/DatabasePanel.vue','server/internal/hota/edition.go','server/internal/hota/manifest.go','server/cmd/hota/main.go','web/public/assets/apple-touch-icon.png','web/src/Updates.vue','tests/home-screen.cjs']){
     assert.deepEqual(fs.readFileSync(path.join(app,rel)),fs.readFileSync(path.join(base,rel)),rel)
    }
   }else{
@@ -70,7 +70,7 @@ try{
   assert.equal(signature.toString('base64'),signed.signature)
   assert(crypto.verify('sha256',payload,{key:publicKey,padding:crypto.constants.RSA_PKCS1_PADDING},signature))
   const m=JSON.parse(payload)
-  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postmark-ledger','letterota.npcteam.com',edition,target,channel,version])
+  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postmark-ledger','otahelp.npcteam.com',edition,target,channel,version])
   assert(m.minimum_build>0&&m.minimum_build<=m.build&&m.expires>m.published&&m.notes.length>0)
   const archive=path.join(feed,m.sha256+'.zip')
   const body=fs.readFileSync(archive)

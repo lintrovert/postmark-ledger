@@ -1,5 +1,7 @@
 # 独立版验收记录
 
+2.0.0-beta.82 使用隔离的 MySQL 8.4、MariaDB、PostgreSQL 17.12 验证空库安装、重复安装保护、跨库复制、内容变化中止、独立成员库转换、加密资料、序列号及重启登录。Chrome 实测从 PostgreSQL 首装迁往 MySQL 8，再迁往 MariaDB。更新源已统一为 `otahelp.npcteam.com`，测试使用本地接收器，不连接更新域名。
+
 2.0.0-beta.81 增加 iPhone 主屏幕、访问地址、内置 HTTPS、托管证书和 HOTA v1。测试覆盖本机 HTTPS 握手、地址锁、反代隔离、模拟签发与续期、推送与主动检查共用一份签名清单、错误域名和发行版拒收、重复通知、同版本替包拦截，以及真实子进程启动失败后的回滚。
 
 RC8 增加跨城市连续查询、分字段修正、回到早期目标、历史恢复、长对话和账号隔离测试。浏览器用合成地点验证查戳、补充网点所在地、补充地标、切换查戳页面、恢复历史、改地点和补数量，检查整个过程不会提前提交信件。
@@ -14,7 +16,7 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 
 ## 本机实测范围
 
-- Go + Gin 的 93 组顶层测试，包括独立 MariaDB 空库初始化、原有管理员密码格式、分表成员与独立成员库、角色权限、登录安全、邮件确认和密码找回、信件事务回滚、并发防重、批次与参与者隔离、公开扫码、图库与收藏。
+- Go + Gin 的 100 组顶层测试，包括独立 MariaDB 空库初始化、原有管理员密码格式、分表成员与独立成员库、角色权限、登录安全、邮件确认和密码找回、信件事务回滚、并发防重、批次与参与者隔离、公开扫码、图库与收藏。
 - 2 组独立迁移测试覆盖 SQLite WAL 快照和 MySQL 模拟客户端，另执行 go vet 及 go mod verify。
 - 支持百炼、DeepSeek 官方和小米 MiMo。使用本地模拟的 HTTP 服务验证模型参数、结构化响应、服务商密钥隔离和网页检索。
 - 已在隔离环境核对先查戳、默认本人、数量分歧、对话历史读取与删除隔离、广场支局简称、胜利路邮政所候选优先级、门牌定位估算、重名地点、来源校验、合寄数量变化和否定寄回要求。
@@ -27,34 +29,38 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 - 在 Windows 上用源码包重新编译，主程序 SHA-256 与发行包一致。已用 Windows 成品运行完整浏览器回归。
 - 在仅开放回环网络的 Linux x64 环境启动发行程序，检查登录、角色隔离、主屏幕入口和站点配置。使用临时密钥签发 HOTA 清单，并用 OpenSSL 独立验签。
 - 本版分别与 73Desk 的两种发行版进行 HTTP 接口对照。每种配对连续执行 3 轮，每轮检查 58 次响应，涵盖内容类型、64 KiB 边界、签名、程序与域名、版本冲突、重复投递和通道隔离。
-- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/2.0.0-beta.81`，该目录须预先放入本版三个归档和 `SHA256SUMS.txt`。
+- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/2.0.0-beta.82`，该目录须预先放入本版三个归档和 `SHA256SUMS.txt`。
 
 ## 可复跑命令
 
-在源码包 `next/server` 目录使用 PowerShell，按本机位置设置临时 MariaDB 工具目录。未指定工具目录时，Go 会跳过三个专用 MariaDB 集成用例。测试会在临时目录创建新实例，不加载日常站点配置。
+在源码包 `next/server` 目录使用 PowerShell。按本机位置配置测试工具路径。测试新建临时实例，不要指定正式数据库。未配置对应工具时集成用例会跳过，完整验收应检查日志没有跳过项。
 
 ```powershell
 $env:POSTMARK_TEST_MYSQL_HOME = 'D:\xampp\mysql'
+$env:POSTMARK_TEST_MYSQL8_HOME = 'D:\tools\mysql-8.4'
+$env:POSTMARK_TEST_PG_HOME = 'D:\tools\pgsql'
 $env:POSTMARK_TEST_PHP = 'D:\xampp\php\php.exe'
 $env:POSTMARK_TEST_73DESK = 'D:\fixtures\73desk'
-go test -v -count=1 ./...
-go vet ./...
 go mod verify
-go test -v -count=1 ../ops/migrate.go ../ops/migrate_test.go
+go vet ./...
 go vet ../ops/migrate.go ../ops/migrate_test.go
+go test -v -count=1 ../ops/migrate.go ../ops/migrate_test.go
 go build -o postmark.exe .
-Set-Location ../web
+$env:POSTMARK_TEST_APP = (Resolve-Path ./postmark.exe).Path
+Push-Location ../web
 npm ci
 npx playwright install webkit
 npm run build
 npm test
+Pop-Location
+go test -v -count=1 -timeout 12m ./...
 ```
 
-浏览器测试需要本机 Chrome 和 Playwright WebKit。主屏幕、站点地址和在线更新另有 62 项浏览器断言。WebKit 采用 iPhone 视口和独立启动标记，未操作实体 iPhone。自动证书签发、安装包服务器及浏览器内的升级交互使用隔离替身。真实切换和回滚由 Go 测试中启动的隔离进程验证。指定 PHP 和不含运行数据的 73Desk 源码测试副本时，验收还会在回环端口运行实际的 PHP 接收器，使用临时 SQLite 库和测试密钥。未设置这两项时会跳过相应互操作测试。正式运行不依赖 PHP。Linux 可用不带 .exe 的后端程序，MariaDB 集成夹具按 Windows 工具路径实现。
+浏览器测试需要本机 Chrome 和 Playwright WebKit。主屏幕、站点地址和在线更新另有 62 项浏览器断言。WebKit 采用 iPhone 视口和独立启动标记，未操作实体 iPhone。自动证书签发、安装包服务器及浏览器内的升级交互使用隔离替身。HOTA 的实际切换和回滚由 Go 测试中启动的隔离进程验证，数据库安装及迁移页面由浏览器连接真实临时实例测试。指定 PHP 和已采用同域协议的 73Desk PHP 归档源码副本时，验收还会在回环端口运行实际的 PHP 接收器，使用临时 SQLite 库和测试密钥。未设置这两项时会跳过相应互操作测试。正式运行不依赖 PHP。Linux 可用不带 .exe 的后端程序，MariaDB 集成夹具按 Windows 工具路径实现。
 
 ## 真实环境的验证边界
 
-1. 本机自动化测试只使用隔离数据库。源库恢复和数据切换没有执行。备份工具负责预检、备份、验证和恢复后对账，不会自行恢复或覆盖线上数据。
+1. 本机自动化测试只使用隔离数据库。没有对正式站点做数据恢复或数据库切换。备份工具负责预检、备份、验证和恢复后对账，不会自行恢复或覆盖线上数据。
 2. 模型自动化测试不使用生产密钥。高德和物流适配使用合成输入，邮件使用本机回环 TLS、STARTTLS 和拒绝降级测试，未发出真实用户邮件。公开网站资料可能变更，不保证第三方服务可用。
 3. 本轮尚未在实体 iPhone 和扫码枪上验证连续扫码，也未实测标签机与信封进纸偏移。证书自动签发和续期使用本地模拟服务，未向公共证书机构申请证书。
 4. 物流定时查询需要外部调度。重置邮件的后台提交没有跨进程持久队列。界面已提供五种语言的常用文案和控件，未覆盖的提示保留中文。

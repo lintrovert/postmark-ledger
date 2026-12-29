@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"os"
 	"regexp"
@@ -18,7 +17,7 @@ func (s *Server) memberDDL(id string) ([]string, error) {
 	if s.Demo {
 		return []string{demoAccountTables(prefix)}, nil
 	}
-	return projectSchema(prefix)
+	return businessDDL(s.postgres(), prefix)
 }
 
 func projectSchema(prefix string) ([]string, error) {
@@ -71,19 +70,11 @@ func (c *RequestContext) provisionMember(id, actor string) error {
 	}
 	defer conn.Close()
 	if !c.Server.Demo {
-		lock := "qsl-provision-" + id
-		var held int
-		if err = conn.QueryRowContext(ctx, "SELECT GET_LOCK(?,10)", lock).Scan(&held); err != nil {
-			return err
+		release, e := acquireDBLock(ctx, conn, c.Server.postgres(), "qsl-provision-"+id)
+		if e != nil {
+			return e
 		}
-		if held != 1 {
-			return apiError(409, "该成员正在开通中。")
-		}
-		defer func() {
-			release, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			_, _ = conn.ExecContext(release, "SELECT RELEASE_LOCK(?)", lock)
-		}()
+		defer release()
 	}
 	var status string
 	err = conn.QueryRowContext(ctx, "SELECT status FROM qsl_platform_users WHERE id=? AND database_name IS NULL", id).Scan(&status)

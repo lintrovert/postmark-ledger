@@ -16,8 +16,10 @@ const Library=defineAsyncComponent(()=>import('./Library.vue'))
 const Auth=defineAsyncComponent(()=>import('./Auth.vue'))
 const PublicAtlas=defineAsyncComponent(()=>import('./Atlas.vue'))
 const PublicReceipt=defineAsyncComponent(()=>import('./PublicReceipt.vue'))
+const Setup=defineAsyncComponent(()=>import('./DatabasePanel.vue'))
+const setupPage=location.pathname==='/setup'
 const mapPage=location.pathname==='/stamp-map'
-const publicPage=mapPage||['/parcel','/confirm','/return-parcel'].includes(location.pathname.replace(/\/$/,''))
+const publicPage=setupPage||mapPage||['/parcel','/confirm','/return-parcel'].includes(location.pathname.replace(/\/$/,''))
 const busy=ref(!preview)
 const mobileOpen=ref(false), compact=ref(false), dark=ref(false)
 const searchOpen=ref(false),search=ref('')
@@ -94,7 +96,8 @@ onMounted(()=>{
 </script>
 <template>
 <n-config-provider :theme="dark?darkTheme:null" :theme-overrides="vars" :locale="uiLocale" :date-locale="uiDateLocale">
-<main v-if="mapPage"><PublicAtlas :review="false"/></main>
+<main v-if="setupPage" class="auth setup-shell"><section class="panel setup-card"><div class="brand"><span class="brandmark"><Stamp/></span><b>邮迹</b><small>首次安装</small></div><Setup setup/></section></main>
+<main v-else-if="mapPage"><PublicAtlas :review="false"/></main>
 <PublicReceipt v-else-if="publicPage"/>
 <template v-else-if="!user"><Auth v-if="!busy" @signed-in="signedIn"/><div class="auth" v-else>正在读取工作空间…</div></template>
 <div v-else class="shell" :class="{compact,mobileOpen}">

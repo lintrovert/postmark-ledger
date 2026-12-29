@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -23,10 +24,27 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8091", "本机监听地址")
 	demo := flag.Bool("demo", false, "启用隔离的演示数据，退出后清空")
 	web := flag.String("web", "", "Vue 构建目录，留空仅启用接口")
-	install := flag.Bool("init", false, "仅在显式指定的空 MySQL 库中安装独立版，安装完成后退出")
+	install := flag.Bool("init", false, "在显式指定的 MySQL、MariaDB 或 PostgreSQL 空库中安装后退出")
+	setup := flag.Bool("setup", false, "仅在本机启动一次性数据库安装向导")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		log.Fatal("存在无法识别的参数，请使用 -help 查看用法。")
+	}
+	if os.Getenv("POSTMARK_SCHEMA_DIR") == "" {
+		if bin, e := os.Executable(); e == nil {
+			dir := filepath.Join(filepath.Dir(bin), "database")
+			if _, e = os.Stat(filepath.Join(dir, "auth.sql")); e == nil {
+				_ = os.Setenv("POSTMARK_SCHEMA_DIR", dir)
+			}
+		}
+	}
+	if *setup {
+		if *demo || *install || *web == "" {
+			log.Fatal("-setup 需要 -web 网页目录，不能与 -demo 或 -init 同时使用。")
+		}
+		if err := runSetup(addr, *web); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if *install {
 		if *demo || *web != "" {
@@ -73,7 +91,7 @@ func runServer(addr string, demo bool, web string) error {
 		s = newDemoServer()
 	} else {
 		var err error
-		s, err = openMySQL()
+		s, err = openBusiness(web)
 		if err != nil {
 			return err
 		}

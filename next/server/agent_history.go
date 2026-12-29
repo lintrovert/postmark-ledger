@@ -60,7 +60,7 @@ func historyStore(c *RequestContext) (*sql.DB, cipher.AEAD, error) {
 		}
 		key = master
 	}
-	if _, ok := c.Server.State.Load("history.ready"); !ok {
+	if _, ok := c.Server.State.Load("history.ready"); !ok && !c.Server.postgres() {
 		q := "CREATE TABLE IF NOT EXISTS " + chatTable + " (id BIGINT PRIMARY KEY AUTO_INCREMENT,owner VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,install_version VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,conversation CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,created_at BIGINT NOT NULL,payload MEDIUMBLOB NOT NULL,KEY by_owner(owner,install_version,conversation,id)) ENGINE=InnoDB"
 		if c.Server.Demo {
 			q = "CREATE TABLE IF NOT EXISTS " + chatTable + " (id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT NOT NULL,install_version TEXT NOT NULL,conversation TEXT NOT NULL,created_at INTEGER NOT NULL,payload BLOB NOT NULL)"

@@ -9,14 +9,14 @@
 - **自动更新**  管理员须在保存时明确勾选授权，并输入当前密码。计划检查或接收有效推送后可自动安装，期间服务会短暂重启。切换通道不会降级，暂缓的包或回滚过的同一构建不会自动反复安装。
 - **接收更新推送**  独立开关。开启后可复制本站的接收地址。地址优先使用「站点与页脚」保存的站点地址，留空才使用当前浏览器的来源。推送不会替管理员切换更新策略。
 
-## 同一发布系统中的产品分流
+## NPCTeam 更新中心的产品分流
 
 | 产品 | app | domain | edition | 专用字段 |
 | --- | --- | --- | --- | --- |
-| 邮迹 | `postmark-ledger` | `letterota.npcteam.com` | `community` 或 `personal` | `platform`、`build`、`minimum_build` |
-| 73Desk | `73desk` | `deckota.npcteam.com` | `standard` 或 `private` | `schema` |
+| 邮迹 | `postmark-ledger` | `otahelp.npcteam.com` | `community` 或 `personal` | `platform`、`build`、`minimum_build` |
+| 73Desk | `73desk` | `otahelp.npcteam.com` | `standard` 或 `private` | `schema` |
 
-`domain` 是固定的更新源主机名。安装站点可以有自己的 IP 或域名。同一台推送服务器可按上表、通道、平台和版本分发。各程序、发行版使用各自的离线发布密钥，私有包只对授权对象开放。任何一条路由不得把私有内容回退到公共目录。
+`domain` 是固定的更新源主机名。安装站点可以有自己的 IP 或域名。更新源统一使用 `otahelp.npcteam.com`。服务端按 `/{app}/v1/` 分流。邮迹使用 `/postmark-ledger/v1/`，73Desk 使用 `/73desk/v1/`。同域不授予跨应用安装权限。各程序、发行版使用各自的离线发布密钥，私有包只对授权对象开放。任何一条路由不得把私有内容回退到公共目录。
 
 ### 站点接收协议
 
@@ -50,15 +50,17 @@
 
 ```sh
 ./postmark-hota keys /offline/letter-keys
-./postmark-hota pack beta 2.0.0-beta.81 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
-./postmark-hota pack beta 2.0.0-beta.81 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
+./postmark-hota pack beta 2.0.0-beta.82 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
+./postmark-hota pack beta 2.0.0-beta.82 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
 ```
 
 `keys` 创建 3072 位 RSA 密钥对。仅分发 `hota-publisher.pub`，私钥 `publisher.pem` 永远留在离线发布机。`pack` 的参数依次是通道、版本、更新说明文件、签名私钥、输出目录、已解压的发行目录和目标平台。说明文件位置填 `-` 可使用内置更新日志。程序包的产品、发行版、版本和目标平台必须与发布工具匹配。使用新输出目录，避免覆盖已有文件。通道版本发布后禁止替换同版本的包。
 
-邮迹的固定发布目录为 `https://letterota.npcteam.com/postmark-ledger/v1/{edition}/{channel}/{platform}/`。先发布 `{sha256}.zip`，最后发布 `latest.json`。站点从该目录 GET 清单。通知分发端将同一文件原样 POST 给订阅者。下载不跟随重定向。GitHub 的完整发行包用于初装或手工部署，HOTA 更新包仅含主程序和构建后的网页。
+邮迹的固定发布目录为 `https://otahelp.npcteam.com/postmark-ledger/v1/{edition}/{channel}/{platform}/`。先发布 `{sha256}.zip`，最后发布 `latest.json`。站点从该目录 GET 清单。通知分发端将同一文件原样 POST 给订阅者。下载不跟随重定向。GitHub 的完整发行包用于初装或手工部署，HOTA 更新包仅含主程序和构建后的网页。
 
 ## 切换与恢复
+
+更换更新域名后，旧客户端需先手动升级到信任新域名的版本。不要向旧服务注入未签名地址。
 
 安装前再次检查签名清单与管理员确认的原文、签名和包摘要，并限制解压路径、文件种类和总量。启动器在独立目录加载新版，检查进程身份、版本、站点接口和首页。连续通过三轮才保存新版本。校验失败不切换，启动失败恢复上一可用版本。遇到「回滚」提示后先核查运行权限、磁盘、监听和数据库连通性，再决定是否重试。
 

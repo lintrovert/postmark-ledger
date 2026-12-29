@@ -18,7 +18,7 @@ import (
 	"github.com/lintrovert/postmark-ledger/server/internal/hota"
 )
 
-// 每个进程实例各自持有模块状态。演示数据不得与 MySQL 连接共存。
+// 每个进程实例各自持有模块状态。演示数据不得与正式业务库连接共存。
 type Server struct {
 	Demo  bool
 	DB    *sql.DB
@@ -26,6 +26,7 @@ type Server struct {
 
 	router                    *gin.Engine
 	accounts                  *sql.DB
+	data                      databaseControl
 	sender                    accountSender
 	siteHost                  string
 	siteEdit                  sync.Mutex
@@ -79,6 +80,7 @@ func newServer(accounts *sql.DB, demo bool, rootUsername, rootVersion string) *S
 	s.Public("POST /api/auth", auth)
 	s.Public("GET /api/site", site)
 	registerSettings(s)
+	s.registerDatabase()
 	for _, register := range modules {
 		register(s)
 	}
@@ -86,6 +88,7 @@ func newServer(accounts *sql.DB, demo bool, rootUsername, rootVersion string) *S
 }
 
 func (s *Server) Close() error {
+	s.data.stop()
 	if s.updates != nil {
 		s.updates.Close()
 	}
@@ -125,6 +128,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(403, "请从本站访问。"))
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/database/progress" {
+		s.databaseProgress(w, r)
+		return
+	}
+	if s.data.busy.Load() {
+		w.Header().Set("Retry-After", "3")
+		writeAPIError(w, apiError(503, "站点正在迁移业务库，请稍后再试。"))
+		return
+	}
+	s.data.gate.RLock()
+	defer s.data.gate.RUnlock()
 	s.router.ServeHTTP(w, r)
 }
 

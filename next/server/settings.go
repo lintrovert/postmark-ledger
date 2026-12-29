@@ -92,13 +92,13 @@ func (c *RequestContext) upsert(tx *sql.Tx, table, keys, columns string, values 
 	var updates []string
 	for _, field := range strings.Split(columns, ",") {
 		expr := "VALUES(" + field + ")"
-		if c.Server.Demo {
+		if c.Server.Demo || c.Server.postgres() {
 			expr = "excluded." + field
 		}
 		updates = append(updates, field+"="+expr)
 	}
 	clause := " ON DUPLICATE KEY UPDATE "
-	if c.Server.Demo {
+	if c.Server.Demo || c.Server.postgres() {
 		clause = " ON CONFLICT(" + keys + ") DO UPDATE SET "
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(values)), ",")
@@ -180,7 +180,7 @@ func (c *RequestContext) preferences(tx *sql.Tx) (accountPrefs, bool, error) {
 		return settings, true, nil
 	}
 	var mysqlError *mysql.MySQLError
-	if errors.As(err, &mysqlError) && mysqlError.Number == 1146 {
+	if errors.As(err, &mysqlError) && mysqlError.Number == 1146 || postgresError(err, "42P01") {
 		return settings, false, nil
 	}
 	return settings, true, err

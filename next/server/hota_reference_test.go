@@ -42,7 +42,7 @@ func TestPush73DeskContract(t *testing.T) {
 		t.Fatal("读取对照产品定义失败", err)
 	}
 	var target []any
-	if json.Unmarshal(meta, &target) != nil || len(target) != 5 || target[0] != "73desk" || target[1] != "deckota.npcteam.com" || "/"+fmt.Sprint(target[3]) != hota.PushPath {
+	if json.Unmarshal(meta, &target) != nil || len(target) != 5 || target[0] != "73desk" || target[1] != hota.Domain || "/"+fmt.Sprint(target[3]) != hota.PushPath {
 		t.Fatal("73Desk HOTA Push v1 标识或路径已改变")
 	}
 	edition := fmt.Sprint(target[2])
@@ -162,7 +162,7 @@ func TestPush73DeskContract(t *testing.T) {
 		post(signed(stamp(other)), 403)
 		for _, edit := range []func(map[string]any){
 			func(x map[string]any) { x["app"] = other },
-			func(x map[string]any) { x["domain"] = stamp(other)["domain"] },
+			func(x map[string]any) { x["domain"] = "other.example.invalid" },
 			func(x map[string]any) { x["edition"] = "unknown" },
 			func(x map[string]any) { x["channel"] = "beta" },
 			func(x map[string]any) { x["version"] = "3.2.0-beta.1" },

@@ -61,11 +61,13 @@ for(const platform of ['windows','linux','source']){
  copy(path.join(base,'README.md'),path.join(app,'README.md'))
  copy(path.join(base,'TESTS.md'),path.join(app,'TESTS.md'))
  copy(path.join(base,'HOTA.md'),path.join(app,'HOTA.md'))
+ copy(path.join(base,'DATABASE.md'),path.join(app,'DATABASE.md'))
+ copy(path.join(base,'TODO.md'),path.join(app,'TODO.md'))
  for(const name of ['server','ops'])copy(path.join(base,name,'README.md'),path.join(app,name,'README.md'))
  writeFileSync(path.join(dir,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n---------------\n\n')+'\n')
  if(platform==='source'){
   for(const [sub,pattern] of [
-   ['server',/^(?:[\w-]+\.go|go\.(mod|sum)|model_catalog\.json|settings\.sql|nginx\.conf\.example)$/],
+   ['server',/^(?:[\w-]+\.go|go\.(mod|sum)|model_catalog\.json|(?:settings|postgres)\.sql|nginx\.conf\.example)$/],
    ['ops',/^(?:migrate(?:_test)?\.go|\.gitignore)$/],
    ['web',/^(?:package(?:-lock)?\.json|tsconfig\.json|index\.html|vite\.config\.ts|\.gitignore)$/],
    ['web/src',/^[A-Za-z0-9_-]+\.(?:ts|css|vue)$/],

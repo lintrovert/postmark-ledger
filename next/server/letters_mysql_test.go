@@ -18,6 +18,11 @@ import (
 // 禁止传入连接串，必须同时验证新进程的 PID 与数据目录，避免碰到本机已有数据库。
 func isolatedLettersMySQL(t *testing.T) *sql.DB {
 	t.Helper()
+	db, _ := isolatedMariaTarget(t)
+	return db
+}
+func isolatedMariaTarget(t *testing.T) (*sql.DB, databaseTarget) {
+	t.Helper()
 	home := os.Getenv("POSTMARK_TEST_MYSQL_HOME")
 	if home == "" {
 		t.Skip("未指定 POSTMARK_TEST_MYSQL_HOME，跳过隔离 MariaDB 集成测试。")
@@ -30,7 +35,8 @@ func isolatedLettersMySQL(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	addr := listener.Addr().String()
-	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	number := listener.Addr().(*net.TCPAddr).Port
+	port := strconv.Itoa(number)
 	listener.Close()
 	password := letterRandom(20)
 	install := exec.Command(filepath.Join(home, "bin", "mysql_install_db.exe"), "--datadir="+data, "--port="+port, "--password="+password)
@@ -110,5 +116,5 @@ func isolatedLettersMySQL(t *testing.T) *sql.DB {
 			}
 		}
 	}
-	return db
+	return db, databaseTarget{Driver: "mariadb", Host: "127.0.0.1", Port: number, Name: cfg.DBName, Username: cfg.User, Password: password}
 }

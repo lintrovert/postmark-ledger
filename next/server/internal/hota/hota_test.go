@@ -121,7 +121,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 		"发行版":      func(m *Manifest) { m.Edition = "personal" },
 		"平台":       func(m *Manifest) { m.Platform = "unsupported" },
 		"产品":       func(m *Manifest) { m.App = "another" },
-		"更新域名":     func(m *Manifest) { m.Domain = "deckota.npcteam.com" },
+		"更新域名":     func(m *Manifest) { m.Domain = "unrelated.example.invalid" },
 		"协议":       func(m *Manifest) { m.Format = 2 },
 		"测试版混入稳定版": func(m *Manifest) { m.Version = "2.0-beta1" },
 		"过期":       func(m *Manifest) { m.Published -= 86400; m.Expires = m.Published + 60 },

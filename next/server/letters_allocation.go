@@ -367,7 +367,7 @@ func (t *letterStore) assignMembers(letterID int64, m letterPoolEdit, slots map[
 			return err
 		}
 		var participant string
-		if err := t.one("SELECT id FROM "+table+" WHERE email=?", email).Scan(&participant); err != nil {
+		if err := t.one("SELECT id FROM "+table+" WHERE LOWER(email)=LOWER(?)", email).Scan(&participant); err != nil {
 			return err
 		}
 		identities[email] = participant

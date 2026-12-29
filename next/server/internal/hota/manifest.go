@@ -26,15 +26,15 @@ import (
 
 const (
 	Source             = "https://" + Domain
-	Version            = "2.0.0-beta.81"
-	Build        int64 = 20801
+	Version            = "2.0.0-beta.82"
+	Build        int64 = 20802
 	Product            = "postmark-ledger"
 	Platform           = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle          = 64 << 20
 	maxManifest        = 64 << 10
 	MinimumBuild int64 = 20801
 )
-const CurrentNotes = "支持从 iPhone 主屏幕独立打开邮迹。\n站点地址可选择 HTTP 或 HTTPS，支持反向代理、证书上传、自动申请和续期。\n新增在线更新与更新日志，稳定版和 Beta 可独立选择。"
+const CurrentNotes = "数据库可在安装时选择 MySQL、MariaDB 或 PostgreSQL，管理员可预检并迁移到独立空库。\nHOTA 更新源统一为 otahelp.npcteam.com，按程序、发行版、版本和平台隔离。"
 
 type Config struct {
 	Dir, Edition string

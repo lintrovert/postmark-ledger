@@ -20,7 +20,7 @@ func TestUpdateRolesAndDemo(t *testing.T) {
 	coreRequest(t, s, admin, "POST", "/api/hota", `{"action":"settings","channel":"beta","policy":"auto","accept_push":true,"consent":true}`, 403)
 	coreRequest(t, s, admin, "POST", "/api/hota", `{"action":"check","url":"https://untrusted.example.invalid"}`, 400)
 	state, _ := coreRequest(t, s, admin, "GET", "/api/hota", "", 200)
-	if state["ready"] != false || state["channel"] != "release" || state["automatic"] != false || state["source"] != "https://letterota.npcteam.com" {
+	if state["ready"] != false || state["channel"] != "release" || state["automatic"] != false || state["source"] != "https://otahelp.npcteam.com" {
 		t.Errorf("预留源设置异常 %v", state)
 	}
 	news, _ := coreRequest(t, s, user, "GET", "/api/changelog", "", 200)
