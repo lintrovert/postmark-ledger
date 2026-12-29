@@ -61,9 +61,15 @@ func newMySQLServer(db *sql.DB, rootUsername, rootVersion string) *Server {
 }
 
 func configuredDatabase(dsn string) (*sql.DB, error) {
+	return configuredMySQL(dsn, "", "")
+}
+func configuredMySQL(dsn, caFile, pin string) (*sql.DB, error) {
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || cfg.DBName == "" || strings.HasPrefix(cfg.DBName, "postmark_u_") || cfg.MultiStatements || cfg.AllowAllFiles {
 		return nil, errors.New("MySQL 连接参数无效，请指定平台库并关闭多语句和本地文件导入")
+	}
+	if err = configureMySQLTLS(cfg, caFile, pin); err != nil {
+		return nil, err
 	}
 	return openMySQLConfig(cfg)
 }
@@ -91,7 +97,7 @@ func databaseFromEnvironment() (*sql.DB, error) {
 		if dsn == "" {
 			return nil, errors.New("请配置 POSTMARK_MYSQL_DSN 指定专用 MySQL 或 MariaDB 空库")
 		}
-		return configuredDatabase(dsn)
+		return configuredMySQL(dsn, os.Getenv("POSTMARK_DB_CA_FILE"), os.Getenv("POSTMARK_MYSQL_TLS_PIN"))
 	case "postgres", "postgresql":
 		return openPostgres(os.Getenv("POSTMARK_POSTGRES_DSN"))
 	}
@@ -136,6 +142,12 @@ func openBusiness(web string) (*Server, error) {
 	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM qsl_admin_accounts WHERE install_version=?", version).Scan(&count); err != nil || count != 1 {
 		db.Close()
 		return nil, errors.New("无法确认平台库的管理员安装版本，请检查数据库和账号配置")
+	}
+	if !managed && !isPostgres(db) && os.Getenv("POSTMARK_MYSQL_TLS_PIN") != "" {
+		if err := verifyMySQLSession(ctx, db); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	sender, err := configuredSender()
 	if err != nil {

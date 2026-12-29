@@ -64,10 +64,7 @@ func run(args []string) error {
 	if platform != "linux-amd64" && platform != "windows-amd64" || channel != "release" && channel != "beta" {
 		return errors.New("平台或通道无效。")
 	}
-	if version == hota.ReleaseName {
-		version = hota.Version
-	}
-	if version != hota.Version || strings.Contains(version, "-beta.") != (channel == "beta") {
+	if version != hota.Version || !strings.HasSuffix(version, "."+channel) {
 		return errors.New("版本或通道与本次编译的程序不一致。")
 	}
 	for _, dir := range []string{input, output} {
@@ -101,8 +98,8 @@ func run(args []string) error {
 	now := time.Now().Unix()
 	hash := sha256.Sum256(data)
 	manifest := hota.Manifest{
-		Format: 1, App: hota.Product, Domain: hota.Domain, Edition: hota.Edition, Platform: platform, Channel: channel, Build: hota.Build, Version: version,
-		Minimum: hota.MinimumBuild, Published: now, Expires: now + 90*86400, Hash: hex.EncodeToString(hash[:]), Bytes: int64(len(data)), Notes: text}
+		Format: 1, App: hota.Product, Domain: hota.Domain, Edition: hota.Edition, Platform: platform, Channel: channel, Version: version,
+		Published: now, Expires: now + 90*86400, Hash: hex.EncodeToString(hash[:]), Bytes: int64(len(data)), Notes: text}
 	encoded, err := signManifest(key, manifest)
 	if err != nil {
 		return err
@@ -133,7 +130,7 @@ func prepareManaged(output, input, platform string) error {
 		return err
 	}
 	channel := "release"
-	if strings.Contains(hota.Version, "-beta.") {
+	if strings.HasSuffix(hota.Version, ".beta") {
 		channel = "beta"
 	}
 	sum := sha256.Sum256(data)
@@ -146,7 +143,16 @@ func prepareManaged(output, input, platform string) error {
 		return err
 	}
 	program := sha256.Sum256(exe)
-	record := map[string]any{"app": hota.Product, "domain": hota.Domain, "edition": hota.Edition, "channel": channel, "version": hota.Version, "release_name": hota.ReleaseName, "platform": platform, "build": hota.Build, "minimum_build": hota.MinimumBuild, "notes": hota.CurrentNotes, "sha256": hex.EncodeToString(sum[:]), "bytes": len(data), "program_sha256": hex.EncodeToString(program[:])}
+	record := map[string]any{"app": hota.Product, "domain": hota.Domain, "edition": hota.Edition, "channel": channel, "version": hota.Version, "release_name": hota.ReleaseName, "platform": platform, "notes": hota.CurrentNotes, "sha256": hex.EncodeToString(sum[:]), "bytes": len(data), "program_sha256": hex.EncodeToString(program[:])}
+	// 更新中心只接收发布规格，包摘要、字节数和展示名称另存为本地构建记录。
+	spec := make(map[string]any)
+	for _, k := range []string{"app", "domain", "edition", "channel", "version", "notes", "platform"} {
+		spec[k] = record[k]
+	}
+	specJSON, err := json.MarshalIndent(spec, "", "  ")
+	if err != nil {
+		return err
+	}
 	body, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
@@ -160,7 +166,10 @@ func prepareManaged(output, input, platform string) error {
 	if err = exclusive(filepath.Join(output, "build.json"), body); err != nil {
 		return err
 	}
-	fmt.Println("已生成更新中心待审核包 package.zip 和构建记录 build.json，未签名、未上传。")
+	if err = exclusive(filepath.Join(output, "spec.json"), specJSON); err != nil {
+		return err
+	}
+	fmt.Println("已生成更新包 package.zip、发布规格 spec.json 和构建记录 build.json，未签名、未上传。")
 	return nil
 }
 
@@ -234,7 +243,7 @@ func bundle(root, platform string) ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			if !bytes.Contains(b, []byte(stamp)) || !bytes.Contains(b, []byte(fmt.Sprintf("%s/build/%d/end", stamp, hota.Build))) {
+			if !bytes.Contains(b, []byte(stamp)) {
 				return nil, errors.New("主程序版本或发行标识不匹配")
 			}
 			if _, err = file.Write(b); err != nil {

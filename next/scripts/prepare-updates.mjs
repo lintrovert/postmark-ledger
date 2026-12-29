@@ -6,8 +6,9 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 const app=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const moduleText=n=>readFileSync(path.join(app,'server/internal/hota',n+'.go'),'utf8')
-const version=moduleText('manifest').match(/\bReleaseName\s*=\s*"(V\.\d+\.\d+\.\d+\.beta)"/)[1]
 const wireVersion=moduleText('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
+if(!/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}\.(?:beta|release)$/.test(wireVersion))throw Error('版本须为三段数字和 beta 或 release 通道')
+const version='V.'+wireVersion
 const edition=moduleText('edition').match(/const Edition = "(community|personal)"/)[1]
 const tag='postmark-'+edition+'-'+version+'-'
 const root=path.join(app,'release',version)
@@ -25,6 +26,9 @@ for(const p of ['linux','windows']){
  const folder=path.join(out,p+'-amd64')
  execFileSync(tool,['prepare',folder,path.join(root,tag+p+'-x64'),p+'-amd64'],{windowsHide:true})
  const proof=JSON.parse(readFileSync(path.join(folder,'build.json')))
+ const spec=JSON.parse(readFileSync(path.join(folder,'spec.json')))
+ const fields=['app','domain','edition','channel','version','platform','notes']
+ if(Object.keys(spec).length!==fields.length||fields.some(k=>spec[k]!==proof[k])||!wireVersion.endsWith('.'+spec.channel))throw Error('未签名规格与制包记录不同')
  const name=tag+'hota-'+p+'-amd64.zip'
  const zip=path.join(root,name)
  copyFileSync(path.join(folder,'package.zip'),zip,constants.COPYFILE_EXCL)

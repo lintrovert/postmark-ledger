@@ -9,8 +9,8 @@ import (
 )
 
 type Entry struct {
-	Version   string `json:"version"`
-	Build     int64  `json:"build"`
+	Version string `json:"version"`
+
 	Channel   string `json:"channel,omitempty"`
 	Notes     string `json:"notes"`
 	Published int64  `json:"published,omitempty"`
@@ -19,7 +19,7 @@ type Entry struct {
 }
 
 func (r release) entry() Entry {
-	return Entry{r.Version, r.Build, r.Channel, r.Notes, r.Published, r.Bytes, r.Hash}
+	return Entry{r.Version, r.Channel, r.Notes, r.Published, r.Bytes, r.Hash}
 }
 
 type News struct {
@@ -52,8 +52,8 @@ type Status struct {
 	Changed    int64  `json:"changed,omitempty"`
 }
 type checkpoint struct {
-	Version   string
-	Build     int64
+	Version string
+
 	Hash      string
 	Published int64
 }
@@ -82,7 +82,7 @@ type Manager struct {
 
 func New(c Config, worker, demo bool, webRoot ...string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{config: c, demo: demo, prefs: preferences{Channel: "release", Policy: "manual", Highest: map[string]checkpoint{}}, current: Entry{Version: ReleaseName, Build: Build, Notes: CurrentNotes}, ctx: ctx, cancel: cancel, restart: make(chan struct{})}
+	m := &Manager{config: c, demo: demo, prefs: preferences{Channel: "release", Policy: "manual", Highest: map[string]checkpoint{}}, current: Entry{Version: Version, Notes: CurrentNotes}, ctx: ctx, cancel: cancel, restart: make(chan struct{})}
 	if demo {
 		m.problem = "演示环境不连接更新源，不会更改程序。"
 		return m
@@ -122,7 +122,7 @@ func (m *Manager) restoreOfferLocked() {
 		return
 	}
 	r, err := m.config.verify(signed, m.prefs.Channel, true)
-	if err == nil && r.Build > Build && r.Minimum <= Build && compareVersion(r.Version, Version) > 0 && m.prefs.Highest[r.Channel].Hash == r.Hash {
+	if err == nil && compareVersion(r.Version, Version) > 0 && m.prefs.Highest[r.Channel].Hash == r.Hash {
 		m.offer = &r
 	}
 }
@@ -157,17 +157,17 @@ func (m *Manager) refreshLocked() {
 	}
 	m.slot = s
 	if s.Active != nil {
-		if r, err := m.config.verify(*s.Active, "", false); err == nil && r.Build == Build {
+		if r, err := m.config.verify(*s.Active, "", false); err == nil && r.Version == Version {
 			m.current = r.entry()
-			m.current.Version = ReleaseName
+			m.current.Version = Version
 		}
 	}
 }
 func (m *Manager) skippedLocked(e Entry) bool {
-	return e.Hash != "" && m.prefs.DeferredByChannel[e.Channel] == e.Hash || e.Build != 0 && m.slot.Failed == e.Build
+	return e.Hash != "" && m.prefs.DeferredByChannel[e.Channel] == e.Hash || e.Version != "" && m.slot.Failed == e.Version
 }
 func (m *Manager) visibleLocked() bool {
-	return m.offer != nil && m.offer.Expires > time.Now().Unix() && m.offer.Channel == m.prefs.Channel && m.offer.Build > Build && compareVersion(m.offer.Version, Version) > 0
+	return m.offer != nil && m.offer.Expires > time.Now().Unix() && m.offer.Channel == m.prefs.Channel && compareVersion(m.offer.Version, Version) > 0
 }
 func (m *Manager) News(admin bool) News {
 	m.mu.Lock()
@@ -258,14 +258,8 @@ func (m *Manager) Defer(hash string) error {
 }
 func (m *Manager) acceptLocked(r release) error {
 	prior := m.prefs.Highest[r.Channel]
-	switch {
-	case prior.Build > 0 && (r.Build < prior.Build || compareVersion(r.Version, prior.Version) < 0 || r.Published < prior.Published ||
-		(r.Version == prior.Version) != (r.Hash == prior.Hash) || (r.Build == prior.Build) != (r.Version == prior.Version)):
+	if prior.Version != "" && (!validVersion(prior.Version, r.Channel) || compareVersion(r.Version, prior.Version) < 0 || r.Published < prior.Published || (r.Version == prior.Version) != (r.Hash == prior.Hash)) {
 		return errors.New("发布信息倒退或同版本内容发生变化，已阻止更新")
-	case r.Minimum > Build:
-		return errors.New("需要先升级到兼容的基础版本，此更新不会自动安装")
-	case (r.Build > Build) != (compareVersion(r.Version, Version) > 0):
-		return errors.New("版本与构建号的顺序不匹配，已停止更新")
 	}
 	p := m.prefs
 	p.Highest = map[string]checkpoint{}
@@ -276,14 +270,14 @@ func (m *Manager) acceptLocked(r release) error {
 	for k, v := range m.prefs.Accepted {
 		p.Accepted[k] = v
 	}
-	p.Highest[r.Channel] = checkpoint{Version: r.Version, Build: r.Build, Hash: r.Hash, Published: r.Published}
+	p.Highest[r.Channel] = checkpoint{Version: r.Version, Hash: r.Hash, Published: r.Published}
 	p.Accepted[r.Channel] = r.Signed
 	if err := m.saveLocked(p); err != nil {
 		return err
 	}
 	m.problem = ""
 	m.lastCheck = time.Now().Unix()
-	if r.Build > Build {
+	if compareVersion(r.Version, Version) > 0 {
 		m.offer = &r
 	} else {
 		m.offer = nil
@@ -329,7 +323,7 @@ func (m *Manager) Check(ctx context.Context, scheduled bool) error {
 	}
 	return nil
 }
-func (m *Manager) Install(build int64, hash string) error {
+func (m *Manager) Install(version string, hash string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.ready {
@@ -338,7 +332,7 @@ func (m *Manager) Install(build int64, hash string) error {
 	if m.installing || m.checking {
 		return busy
 	}
-	if !m.visibleLocked() || m.offer.Build != build || m.offer.Hash != hash {
+	if !m.visibleLocked() || m.offer.Version != version || m.offer.Hash != hash {
 		return errors.New("请先检查更新并确认当前版本")
 	}
 	m.installLocked(*m.offer)

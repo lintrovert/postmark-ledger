@@ -4,7 +4,7 @@ import {NButton,NInput,NModal,NSwitch,NCheckbox} from 'naive-ui'
 import {CheckCircle2,RefreshCw,ShieldCheck,Download,ChevronDown,Copy} from '@lucide/vue'
 import ChoiceStrip from './ChoiceStrip.vue'
 import {api,flash,preview} from './core'
-import {displayTime,refreshNews,news,type UpdateState} from './releases'
+import {displayVersion,displayTime,refreshNews,news,type UpdateState} from './releases'
 
 const status=ref<UpdateState>(),channel=ref(0),strategy=ref(0),acceptPush=ref(false),consent=ref(false)
 const policies=['manual','notify','auto'] as const
@@ -17,6 +17,7 @@ async function copyAddress(){
 }
 const pending=ref(false),problem=ref(''),password=ref(''),formError=ref(''),dialog=ref<''|'install'|'settings'>('')
 const choice=computed(()=>channel.value?'beta':'release')
+const needsPassword=computed(()=>policy.value==='auto'&&(status.value?.policy!=='auto'||status.value.channel!==choice.value))
 const changed=computed(()=>!!status.value&&(choice.value!==status.value.channel||policy.value!==status.value.policy||acceptPush.value!==status.value.accept_push))
 const waiting=computed(()=>pending.value||status.value?.checking||status.value?.installing)
 const disabled=computed(()=>!status.value?.ready||!!waiting.value)
@@ -35,7 +36,7 @@ function update(data:UpdateState){
  strategy.value=Math.max(0,policies.indexOf(data.policy));acceptPush.value=data.accept_push
  problem.value=''
  if(data.checking||data.installing){schedule();return}
- if(previous?.installing&&data.current.build!==previous.current.build){
+ if(previous?.installing&&data.current.version!==previous.current.version){
    flash('更新完成，正在载入新版。')
    timer=window.setTimeout(()=>{if(active)location.reload()},1100)
  }
@@ -61,22 +62,25 @@ function select(next:number){
 }
 function open(mode:'install'|'settings'){
  if(disabled.value)return
- consent.value=false;password.value=formError.value='';dialog.value=mode
+ consent.value=false;password.value=formError.value=''
+ if(mode==='settings'&&!needsPassword.value){void send('settings');return}
+ dialog.value=mode
 }
 function dismiss(){if(!pending.value){dialog.value='';password.value=formError.value=''}}
 async function send(action:'check'|'install'|'settings'|'defer'){
  const state=status.value
  if(!state||disabled.value)return
  const body:Record<string,unknown>={action}
- if(action==='install'||action==='settings'){
+ if(action==='settings'&&needsPassword.value){
   if(!password.value){formError.value='请填写当前管理员密码。';return}
   body.current_password=password.value
  }
  if(action==='settings'){
-  if(policy.value==='auto'&&!consent.value){formError.value='请先确认允许自动升级。';return}
-  body.channel=choice.value;body.policy=policy.value;body.accept_push=acceptPush.value;body.consent=consent.value
+  if(needsPassword.value&&!consent.value){formError.value='请先确认允许自动升级。';return}
+  body.channel=choice.value;body.policy=policy.value;body.accept_push=acceptPush.value
+  if(needsPassword.value)body.consent=true
  }
- if(action==='install'||action==='defer'){body.build=state.available?.build}
+ if(action==='install'||action==='defer'){body.version=state.available?.version}
  if(action==='install'||action==='defer')body.sha256=state.available?.sha256
  pending.value=true;problem.value=formError.value=''
  try{
@@ -98,7 +102,7 @@ async function send(action:'check'|'install'|'settings'|'defer'){
   <small v-if="preview">离线预览不连接更新服务。</small>
   <template v-else-if="status">
    <div class="version-line">
-    <div><small>当前版本</small><h2>邮迹 {{status.current.version}}</h2></div>
+    <div><small>当前版本</small><h2>邮迹 {{displayVersion(status.current.version)}}</h2></div>
     <n-button :loading="!!status.checking||pending&&!dialog" :disabled="disabled||changed" @click="send('check')"><template #icon><RefreshCw/></template>检查更新</n-button>
    </div>
    <div v-if="status.installing||status.checking" class="activity" role="status"><RefreshCw class="turn"/>{{status.installing?'正在校验更新包并切换服务…':'正在检查更新…'}}</div>
@@ -106,7 +110,7 @@ async function send(action:'check'|'install'|'settings'|'defer'){
    <div v-else-if="status.ready&&status.last_check&&!status.available&&!problem" class="activity"><CheckCircle2/>当前通道已是最新版本</div>
    <small v-if="status.result&&!status.installing" :class="{danger:status.result==='rolled_back'}">{{status.result==='rolled_back'?'上次更新未通过检查，已回到可用版本。':'新版已通过启动检查。'}} {{displayTime(status.changed)}}</small>
    <section v-if="status.available" class="offer">
-    <h3>{{status.available.version}} · {{status.available.channel==='beta'?'Beta':'稳定版'}}</h3>
+    <h3>{{displayVersion(status.available.version)}} · {{status.available.channel==='beta'?'Beta':'稳定版'}}</h3>
     <small><ShieldCheck/> 安装清单已验证 · {{((status.available.bytes||0)/1048576).toFixed(1)}} MB · {{displayTime(status.available.published)}}</small>
     <p data-i18n-skip>{{status.available.notes}}</p>
     <div class="actions">
@@ -118,7 +122,7 @@ async function send(action:'check'|'install'|'settings'|'defer'){
    <details class="notes"><summary>当前版本更新日志<ChevronDown/></summary><p data-i18n-skip>{{status.current.notes}}</p></details>
    <div class="split">
     <ChoiceStrip label="更新通道" :value="channel" :disabled="disabled" :options="['稳定版','Beta']" @update:value="select"/>
-    <small v-if="channel">Beta 提供尚在测试的功能。回到稳定版后，仅接收构建号更高的稳定版本。</small>
+    <small v-if="channel">Beta 提供尚在测试的功能。回到稳定版后，仅接收版本号更高的稳定版本。</small>
     <div class="method">
      <ChoiceStrip label="更新方式" v-model:value="strategy" :disabled="!status.ready||!!waiting" :options="policyLabel"/>
      <small>{{strategy===2?'每 6 小时检查。安装前自动验签，升级时会短暂重启。':strategy===1?'每 6 小时检查，发现新版本时由管理员决定是否安装。':'仅在点击「检查更新」后连接安装包源。'}}</small>
@@ -141,14 +145,14 @@ async function send(action:'check'|'install'|'settings'|'defer'){
   <small v-else-if="!problem">正在读取更新设置…</small>
   <div v-if="problem" class="activity" role="alert"><small :class="{danger:!status?.installing}">{{problem}}</small><n-button v-if="!status?.installing" size="small" @click="load()">刷新</n-button></div>
  </section>
- <n-modal :show="!!dialog" preset="card" :title="dialog==='install'?'更新到 '+status?.available?.version:'保存更新偏好'" style="width:min(440px,calc(100vw - 32px));border-radius:14px" :mask-closable="!pending" :closable="!pending" @update:show="show=>{if(!show)dismiss()}">
+ <n-modal :show="!!dialog" preset="card" :title="dialog==='install'?'更新到 '+displayVersion(status?.available?.version):'开启自动更新'" style="width:min(440px,calc(100vw - 32px));border-radius:14px" :mask-closable="!pending" :closable="!pending" @update:show="show=>{if(!show)dismiss()}">
   <form class="stack" @submit.prevent="dialog&&send(dialog)">
    <small v-if="dialog==='install'">更新前请保存正在编辑的内容。程序会重新校验签名和安装包，重启后若检查失败，将自动恢复上一版本。</small>
    <template v-else>
     <small>{{channel?'Beta':'稳定版'}} · {{policyLabel[strategy]}} · {{acceptPush?'接收推送':'不接收推送'}}</small>
-    <n-checkbox v-if="strategy===2" v-model:checked="consent">同意自动安装此通道的更新并重启服务</n-checkbox>
+    <n-checkbox v-if="needsPassword" v-model:checked="consent">同意自动安装此通道的更新并重启服务</n-checkbox>
    </template>
-   <label>管理员密码<n-input v-model:value="password" type="password" autocomplete="current-password" :disabled="pending"/></label>
+   <label v-if="dialog==='settings'&&needsPassword">管理员密码<n-input v-model:value="password" type="password" autocomplete="current-password" :disabled="pending"/></label>
    <small v-if="formError" role="alert" class="danger">{{formError}}</small>
    <div class="actions"><span class="spacer"/><n-button @click="dismiss" :disabled="pending">取消</n-button><n-button type="primary" attr-type="submit" :loading="pending">{{dialog==='install'?'确认更新':'确认保存'}}</n-button></div>
   </form>

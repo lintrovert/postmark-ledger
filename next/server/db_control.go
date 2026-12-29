@@ -144,6 +144,9 @@ func databaseSettings(c *RequestContext) error {
 		job := d.job
 		d.mu.Unlock()
 		data := map[string]any{"current": current, "demo": s.Demo, "drivers": []string{"mysql", "mariadb", "postgresql"}}
+		if !s.Demo {
+			data["transport"] = activeDBTransport(c.Context(), s.accounts, current.Driver)
+		}
 		if job.ID != "" && job.session == c.session.hash && time.Now().Before(job.until) {
 			data["job"] = job
 		}

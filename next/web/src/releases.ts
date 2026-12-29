@@ -1,8 +1,9 @@
 import { ref } from 'vue'
 import { api, preview, user } from './core'
 
+export function displayVersion(value?:string){return value?'V.'+value:''}
 export type Entry={
-  build:number;version:string;channel?:'release'|'beta';published?:number;notes:string;bytes?:number;sha256?:string
+  version:string;channel?:'release'|'beta';published?:number;notes:string;bytes?:number;sha256?:string
 }
 export type News={current:Entry;available?:Entry;monitor?:boolean}
 export type UpdateState=News&{

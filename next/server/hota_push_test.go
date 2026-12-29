@@ -42,11 +42,11 @@ func pushTestSite(t *testing.T) (*Server, *rsa.PrivateKey, hota.Config, hota.Man
 	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(dir, "hota-publisher.pub"))
 	t.Setenv("POSTMARK_HOTA_DIR", dir)
 	t.Setenv("POSTMARK_HOTA_TOKEN", "isolated-header")
-	cfg := hota.Environment(hota.Edition)
+	cfg := hota.FixtureConfig(t, filepath.Join(dir, "hota-publisher.pub"))
 	s.updates.Close()
 	// 使用演示账号库和临时 RSA 发布公钥，仅测试手动接收。
 	s.updates = hota.New(cfg, true, false)
-	return s, key, cfg, hota.Manifest{Format: 1, App: "postmark-ledger", Domain: "otahelp.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform, Build: hota.Build + 1, Minimum: hota.Build}
+	return s, key, cfg, hota.Manifest{Format: 1, App: "postmark-ledger", Domain: "otahelp.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0.release", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform}
 }
 func pushFixture(t *testing.T, key *rsa.PrivateKey, payload []byte) []byte {
 	t.Helper()
@@ -91,11 +91,11 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 		func(n *hota.Manifest) { n.Domain = "" },
 		func(n *hota.Manifest) { n.Edition = "other" },
 		func(n *hota.Manifest) { n.Platform = "other" },
-		func(n *hota.Manifest) { n.Channel = "beta"; n.Version = "2.1.0-beta.1" },
-		func(n *hota.Manifest) { n.Version = "2.1.0-beta.1" },
+		func(n *hota.Manifest) { n.Channel = "beta"; n.Version = "2.1.0.beta" },
+		func(n *hota.Manifest) { n.Version = "2.1.0.beta" },
 		func(n *hota.Manifest) { n.Version = "9999.x" },
-		func(n *hota.Manifest) { n.Minimum = hota.Build + 1 },
-		func(n *hota.Manifest) { n.Build = hota.Build },
+		func(n *hota.Manifest) { n.Version = "0.1.87.release.1" },
+		func(n *hota.Manifest) { n.Version = "V.0.1.87.release" },
 		func(n *hota.Manifest) { n.Expires = time.Now().Unix() - 1 },
 		func(n *hota.Manifest) { n.Published = time.Now().Unix() + 600 },
 		func(n *hota.Manifest) { n.Bytes = -1 },
@@ -105,7 +105,7 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 		send(copy, 403)
 	}
 	raw, _ := json.Marshal(n)
-	for _, bad := range []string{`"url":"https://bad.example.invalid/",`, `"app":"73desk",`, `"APP":"postmark-ledger",`, `"install":true,`} {
+	for _, bad := range []string{`"url":"https://bad.example.invalid/",`, `"app":"73desk",`, `"APP":"postmark-ledger",`, `"install":true,`, `"build":123,`, `"minimum_build":1,`} {
 		msg := append([]byte("{"+bad), raw[1:]...)
 		pushCall(t, s, "POST", hota.PushPath, "application/json", pushFixture(t, key, msg), 403)
 	}
@@ -121,7 +121,7 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 	if s.updates.News(false).Available != nil || s.updates.News(true).Available == nil {
 		t.Fatal("未发布版本应仅提醒管理员")
 	}
-	if s.updates.Install(n.Build, "wrong-digest") == nil {
+	if s.updates.Install(n.Version, "wrong-digest") == nil {
 		t.Fatal("必须核对已确认的安装包摘要")
 	}
 	if s.updates.Defer(n.Hash) != nil {
@@ -139,10 +139,9 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 	swapped := n
 	swapped.Hash = strings.Repeat("b", 64)
 	send(swapped, 403)
-	swapped.Build++
-	swapped.Version = "2.0.2"
+	swapped.Version = "2.0.2.release"
 	send(swapped, 403)
-	swapped.Version = "2.2.0"
+	swapped.Version = "2.2.0.release"
 	send(swapped, 204)
 	if s.updates.News(true).Available == nil {
 		t.Fatal("下一版本应该重新提醒")
@@ -151,20 +150,16 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 		t.Fatal("切换通道失败")
 	}
 	send(n, 403)
-	swapped.Version = "2.2.0-beta.2"
+	swapped.Version = "2.2.1.beta"
 	swapped.Channel = "beta"
-	swapped.Build = 0
-	swapped.Minimum = 0
 	swapped.Platform = ""
 	send(swapped, 403)
-	swapped.Build = n.Build + 2
-	swapped.Minimum = hota.Build
 	swapped.Platform = hota.Platform
 	send(swapped, 204)
 	if err := s.updates.Configure("release", "manual", true); err != nil {
 		t.Fatal(err)
 	}
-	if available := s.updates.News(true).Available; available == nil || available.Version != "2.2.0" {
+	if available := s.updates.News(true).Available; available == nil || available.Version != "2.2.0.release" {
 		t.Fatal("切换通道后应恢复各自的已验证通知")
 	}
 	if err := s.updates.Configure("release", "manual", false); err != nil {
@@ -226,9 +221,17 @@ func checkMySQLUpdateControls(t *testing.T, s *Server, admin *http.Cookie) {
 	saved := s.updates
 	s.updates = hota.New(cfg, true, false)
 	defer func() { s.updates.Close(); s.updates = saved }()
+	channel := "release"
 	protected := func(pass, policy string, allow, consent bool, code int) {
 		t.Helper()
-		body, _ := json.Marshal(map[string]any{"action": "settings", "channel": "release", "policy": policy, "current_password": pass, "accept_push": allow, "consent": consent})
+		payload := map[string]any{"action": "settings", "channel": channel, "policy": policy, "accept_push": allow}
+		if pass != "" {
+			payload["current_password"] = pass
+		}
+		if consent {
+			payload["consent"] = true
+		}
+		body, _ := json.Marshal(payload)
 		req := httptest.NewRequest("POST", "http://127.0.0.1:8030/api/hota", bytes.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:39099"
 		req.Header.Set("Content-Type", "application/json")
@@ -239,9 +242,29 @@ func checkMySQLUpdateControls(t *testing.T, s *Server, admin *http.Cookie) {
 			t.Fatalf("更新管理接口预期 %d 实际 %d %s", code, w.Code, w.Body)
 		}
 	}
-	protected("wrong", "manual", true, false, 422)
+	protected("", "manual", true, false, 200)
+	protected("", "notify", false, false, 200)
+	protected("", "auto", true, true, 422)
+	protected("wrong", "auto", true, true, 422)
 	protected("SamplePass123!", "auto", true, false, 422)
-	protected("SamplePass123!", "manual", true, false, 200)
+	if s.updates.Status().Automatic {
+		t.Fatal("未授权开启自动更新")
+	}
+	protected("SamplePass123!", "auto", true, true, 200)
+	protected("", "auto", false, false, 200)
+	protected("", "auto", true, false, 200)
+	if !s.updates.Status().Automatic {
+		t.Fatal("单独切换接收不应改变策略")
+	}
+	channel = "beta"
+	protected("", "auto", true, true, 422)
+	protected("SamplePass123!", "auto", true, false, 422)
+	protected("", "manual", true, false, 200)
+	channel = "release"
+	protected("", "manual", true, false, 200)
+	if s.updates.Status().Automatic {
+		t.Fatal("关闭自动更新不应要求密码")
+	}
 	state, _ := coreRequest(t, s, admin, "GET", "/api/hota", "", 200)
 	if state["accept_push"] != true || state["ready"] != true || state["push_url"] != "https://example.invalid/api/hota/push" {
 		t.Fatal("管理员应能授权接收日志并使用设置中保存的站点地址")
@@ -252,6 +275,17 @@ func checkMySQLUpdateControls(t *testing.T, s *Server, admin *http.Cookie) {
 	if status["available"] == nil {
 		t.Fatal("管理员未收到已签名的更新日志")
 	}
-	protected("SamplePass123!", "manual", false, false, 200)
+	// 手动安装不需要密码，但只有与已验签候选完全一致的版本和摘要才可执行。
+	bad, _ := json.Marshal(map[string]any{"action": "install", "version": n.Version, "sha256": strings.Repeat("0", 64)})
+	req := httptest.NewRequest("POST", "http://127.0.0.1:8030/api/hota", bytes.NewReader(bad))
+	req.RemoteAddr = "127.0.0.1:38220"
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(admin)
+	out := httptest.NewRecorder()
+	s.ServeHTTP(out, req)
+	if out.Code != 409 || s.updates.Status().Installing {
+		t.Fatalf("摘要不一致仍需拒绝：%d", out.Code)
+	}
+	protected("", "manual", false, false, 200)
 	pushCall(t, s, "POST", hota.PushPath, "application/json", pushFixture(t, key, payload), 404)
 }

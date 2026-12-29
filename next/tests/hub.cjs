@@ -46,14 +46,14 @@ async function main(){
   if(!cfg)throw Error('当前更新中心未配置邮迹')
   for(const folder of folders){
    const meta=JSON.parse(fs.readFileSync(path.join(folder,'build.json')))
-   const {app,domain,edition,version,platform,channel,build,minimum_build,notes,sha256,bytes}=meta
+   const {app,domain,edition,version,platform,channel,notes,sha256,bytes}=meta
    assert.equal(app,'postmark-ledger')
    assert.equal(domain,'otahelp.npcteam.com')
    assert(['community','personal'].includes(edition)&&['windows-amd64','linux-amd64'].includes(platform))
    assert(['beta','release'].includes(channel))
    const zip=fs.readFileSync(path.join(folder,'package.zip'))
    assert.equal(sum(zip),sha256)
-   const draft=await call('POST','/releases',{app,domain,edition,version,platform,channel,build,minimum_build})
+   const draft=await call('POST','/releases',{app,domain,edition,version,platform,channel})
    assert(draft.value.id)
    const route='/releases/'+draft.value.id
    const form=new FormData()
@@ -83,7 +83,7 @@ async function main(){
    assert(crypto.verify('sha256',payload,{key,padding:crypto.constants.RSA_PKCS1_PADDING},Buffer.from(signed.signature,'base64')))
    const manifest=JSON.parse(payload)
    assert.equal(manifest.format,1)
-   for(const f of ['app','domain','edition','version','platform','channel','build','minimum_build','notes','sha256','bytes'])assert.equal(manifest[f],meta[f],f)
+   for(const f of ['app','domain','edition','version','platform','channel','notes','sha256','bytes'])assert.equal(manifest[f],meta[f],f)
    const pkg=await request(dir+sha256+'.zip',{headers})
    assert.equal(pkg.status,200)
    assert.equal(sum(Buffer.from(await pkg.arrayBuffer())),sha256)

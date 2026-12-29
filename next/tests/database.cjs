@@ -66,7 +66,10 @@ async function run(){
   if(done)await (await done).finished()
   await button(page,'迁移数据库').waitFor()
   assert.equal(new URL(page.url()).hash,'#admin/database')
-  assert.equal((await status()).current.driver,fixture.install?'postgresql':'mariadb')
+  const original=await status()
+  assert.equal(original.current.driver,fixture.install?'postgresql':'mariadb')
+  assert.equal(original.transport.state,'plain')
+  assert.equal((await page.locator('.db-transport').innerText()).trim(),'未使用 TLS')
   await snap(fixture.install?'当前连接':'重启')
   if(fixture.install){
    const response=await page.request.post(base+'/api/letters',{data:{institution_name:'隔离测试邮局',address:'测试路',requested_postmark:'风景日戳'}})
@@ -90,7 +93,9 @@ async function run(){
     assert((await page.locator('.db').innerText()).includes('已完成迁移'),'迁移失败')
     await snap('成功-'+i)
     await click('查看当前连接')
-    const current=(await status()).current
+    const info=await status()
+    assert.equal(info.transport.state,'plain')
+    const current=info.current
     assert.equal(current.driver,fixture.targets[i].driver)
     assert.equal(current.database,fixture.targets[i].database)
     assert(current.managed)

@@ -15,8 +15,8 @@ func TestSameManifestForGetAndPush(t *testing.T) {
 	for _, scenario := range []string{"manual", "notify", "mismatch", "auto", "foreign"} {
 		t.Run(scenario, func(t *testing.T) {
 			c, key := testConfig(t)
-			data := testZIP(t, []byte("fixture"), Build+8)
-			manifest := manifestFor(data, Build+8)
+			data := testZIP(t, []byte("fixture"), "2.0.8.release")
+			manifest := manifestFor(data, "2.0.8.release")
 			useFeed(&c, manifest, key, data)
 			req, _ := http.NewRequest("GET", Source+"/"+Product+"/v1/"+c.Edition+"/"+manifest.Channel+"/"+Platform+"/latest.json", nil)
 			resp, err := c.transport.RoundTrip(req)

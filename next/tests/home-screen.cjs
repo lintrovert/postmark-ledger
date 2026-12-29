@@ -211,8 +211,8 @@ async function run(){
   await page.goto(base+'/#admin/updates')
   await page.locator('.updates .details').waitFor()
   check(await button(page,'检查更新').isDisabled()&&(await page.locator('.updates .details').innerText()).includes('https://otahelp.npcteam.com'),'预留升级域名')
-  const currentRelease={build:20804,version:'V.0.1.83.beta',notes:'当前测试版本'}
-  let next={build:20805,channel:'release',version:'2.0.1',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
+  const currentRelease={version:'0.1.88.beta',notes:'当前测试版本'}
+  let next={channel:'release',version:'0.1.89.release',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
   let update={ready:true,policy:'manual',app:'postmark-ledger',edition:'community',accept_push:false,push_url:'/api/hota/push',current:currentRelease,platform:'windows-amd64',source:'https://otahelp.npcteam.com',automatic:false,channel:'release',checking:false,installing:false,deferred:false}
   const calls=[]
   await page.route('**/api/changelog',route=>ok(route,{current:currentRelease,available:update.deferred?undefined:update.available}))
@@ -220,12 +220,14 @@ async function run(){
    if(route.request().method()==='POST'){
     const input=route.request().postDataJSON()
     calls.push(input.action)
-    if(['settings','install'].includes(input.action))check(input.current_password==='test-password','变更更新策略或升级需要确认')
+    const automatic=input.action==='settings'&&input.policy==='auto'&&(update.policy!=='auto'||update.channel!==input.channel)
+    if(automatic)check(input.current_password==='test-password'&&input.consent===true,'仅授权自动更新需要密码和同意')
+    else check(!('current_password' in input)&&!('consent' in input),'普通操作不发送密码或授权')
     if(input.action==='check')update={...update,available:next,deferred:false,last_check:Math.floor(Date.now()/1000)}
     if(input.action==='defer')update.deferred=true
-    if(input.action==='settings')update={...update,channel:input.channel,policy:input.policy,accept_push:input.accept_push,automatic:input.policy==='auto'&&input.consent,available:undefined}
+    if(input.action==='settings')update={...update,channel:input.channel,policy:input.policy,accept_push:input.accept_push,automatic:input.policy==='auto',available:undefined}
     if(input.action==='install'){
-      check(input.build===next.build&&input.sha256===next.sha256,'更新绑定已核对的版本')
+      check(input.version===next.version&&input.sha256===next.sha256,'更新绑定已核对的版本')
       update={...update,installing:true}
       setTimeout(()=>{update={...update,available:undefined,installing:false,result:'rolled_back'}},300)
     }
@@ -237,6 +239,7 @@ async function run(){
   await button(page,'检查更新').click()
   await page.locator('.updates .offer').waitFor()
   await page.locator('.release-bell.unread').waitFor()
+  check((await page.locator('.updates .offer').innerText()).includes('V.0.1.89.release'),'显示版本含 V. 前缀')
   await snap(page,'可用更新')
   await button(page,'更新日志').click()
   await page.locator('.release-message').waitFor()
@@ -245,24 +248,43 @@ async function run(){
   await button(page,'暂不更新').click()
   await page.getByText('此版本已暂缓',{exact:true}).waitFor()
   check(!calls.includes('install'),'暂缓时不自动安装')
+  const quickSave=async()=>{
+   const response=page.waitForResponse(r=>r.url()===base+'/api/hota'&&r.request().method()==='POST')
+   await button(page,'保存偏好').click()
+   await response
+   await button(page,'保存偏好').waitFor({state:'hidden'})
+   check(!await page.locator('.n-modal input[type=password]').count(),'普通设置直接保存')
+  }
   await button(page,'Beta').click()
-  await button(page,'自动更新').click()
   await page.getByRole('switch',{name:'接收更新推送'}).click()
+  await quickSave()
+  check(update.policy==='manual'&&update.channel==='beta'&&update.accept_push,'不输入密码即可切换通道和开启接收')
+  await button(page,'定期提醒').click()
+  await quickSave()
+  check(update.policy==='notify','提醒免密码')
+  const settingsBefore=calls.filter(v=>v==='settings').length
+  await button(page,'自动更新').click()
   check((await page.locator('.push-address').innerText()).includes(base+'/api/hota/push'),'站点推送地址回退到访问来源')
   await button(page,'保存偏好').click()
   await page.locator('.n-modal input[type=password]').fill('test-password')
   await button(page,'确认保存').click()
   await page.getByText('请先确认允许自动升级。').waitFor()
-  check(!calls.includes('settings'),'须明确授权自动升级')
+  check(calls.filter(v=>v==='settings').length===settingsBefore,'须明确授权自动升级')
   await page.locator('.n-modal .n-checkbox').click()
   await button(page,'确认保存').click()
   await page.locator('.n-modal').waitFor({state:'hidden'})
   check(update.channel==='beta'&&update.automatic&&update.accept_push&&!update.available,'独立切换通道和自动更新')
-  next={...next,version:'2.1.0-beta.1',channel:'beta'}
+  await page.getByRole('switch',{name:'接收更新推送'}).click()
+  await quickSave()
+  check(update.automatic&&!update.accept_push,'仅修改接收不重复验密')
+  await button(page,'手动检查').click()
+  await quickSave()
+  check(!update.automatic&&update.policy==='manual','关闭自动更新无需密码')
+  next={...next,version:'0.1.90.beta',channel:'beta'}
   await button(page,'检查更新').click()
   await button(page,'立即更新').click()
   check(!calls.includes('install'),'打开升级确认框不安装')
-  await page.locator('.n-modal input[type=password]').fill('test-password')
+  check(!await page.locator('.n-modal input[type=password]').count(),'手动安装只需确认一次')
   await button(page,'确认更新').click()
   await page.getByText(/上次更新未通过检查/).waitFor()
   check(calls.filter(x=>x==='install').length===1,'一次确认只触发一次更新')

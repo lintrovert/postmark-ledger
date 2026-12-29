@@ -2,7 +2,7 @@
 
 使用 Go 1.27 和 Gin 提供接口。业务数据库支持 MySQL、MariaDB 与 PostgreSQL，名录使用 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
 
-当前版本为 `V.0.1.83.beta`，发行版标识为 `community`。可[下载本版程序和校验文件](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta)，也可在下面的源码目录构建。
+当前源码版本为 `V.0.1.88.beta`，发行版标识为 `community`。[上次发布的安装包 V.0.1.83.beta](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) 仍采用旧协议。使用本版时请按下文从源码构建。
 
 ## 本机演示
 
@@ -93,7 +93,7 @@ go run . -demo -web ../web/dist
 
 ## 系统更新
 
-参见 [HOTA v1](../HOTA.md)。`POSTMARK_HOTA_PUBLIC_KEY` 必须明确指向对应产品的 RSA 发布公钥，`POSTMARK_HOTA_DIR` 用于保存更新偏好、经验证的版本和回退信息。该公钥文件与更新目录都应放在网页目录之外。未配置时当前程序正常运行，`POST /api/hota/push` 返回 404。调度和启动检查由应用完成，不需要额外的计划任务。
+参见 [HOTA v1](../HOTA.md)。本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改对应发行版的源码并重新编译。社区版公开下载无需令牌。设置 `POSTMARK_HOTA_DIR` 为发行目录和网页目录之外的独立绝对路径，Unix 权限为 `0700`。未配置目录时主程序仍可运行，`POST /api/hota/push` 返回 404。
 
 ## 模型与邮件
 

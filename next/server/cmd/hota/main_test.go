@@ -24,13 +24,13 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 	if e := keygen(keyfile); e != nil {
 		t.Fatal(e)
 	}
-	config := hota.Environment(hota.Edition)
+	config := hota.FixtureConfig(t, filepath.Join(root, "hota-publisher.pub"))
 	manager := hota.New(config, true, false)
 	defer manager.Close()
 	if err := manager.Configure("release", "manual", true); err != nil {
 		t.Fatal(err)
 	}
-	meta := hota.Manifest{Format: 1, App: hota.Product, Domain: hota.Domain, Edition: hota.Edition, Channel: "release", Version: "2.1.0", Build: hota.Build + 1, Minimum: hota.Build,
+	meta := hota.Manifest{Format: 1, App: hota.Product, Domain: hota.Domain, Edition: hota.Edition, Channel: "release", Version: "2.1.0.release",
 		Platform: hota.Platform, Published: time.Now().Unix(), Expires: time.Now().Unix() + 86400, Bytes: 123456, Hash: strings.Repeat("d", 64), Notes: "修正解析 · 普通日戳 / 风景日戳"}
 	msg, err := signManifest(keyfile, meta)
 	if err != nil {
@@ -47,12 +47,26 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	manager.ServePush(w, r)
+	// 即使环境中指定的是真实有效的另一把公钥，正式接收端也必须拒绝其签名。
+	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "pinned"))
+	pinned := hota.New(hota.Environment(hota.Edition), true, false)
+	defer pinned.Close()
+	if err := pinned.Configure("release", "manual", true); err != nil {
+		t.Fatal(err)
+	}
+	other := httptest.NewRequest("POST", hota.PushPath, strings.NewReader(string(msg)))
+	other.Header.Set("Content-Type", "application/json")
+	denied := httptest.NewRecorder()
+	pinned.ServePush(denied, other)
+	if denied.Code != 403 || pinned.News(true).Available != nil {
+		t.Fatal("不可由环境变量换用其他验签公钥")
+	}
 	notice := manager.News(true).Available
 	if w.Code != 204 || notice == nil || notice.Version != meta.Version || notice.Notes != meta.Notes || notice.Hash != meta.Hash {
 		t.Fatal("离线生成的通知未被正确读取")
 	}
 }
-func TestOnlyExplicitPublisherKey(t *testing.T) {
+func TestOfflineSigningKeys(t *testing.T) {
 	root := t.TempDir()
 	archive := filepath.Join(root, "publisher.pem")
 	if err := run([]string{"keys", root}); err != nil {
@@ -60,19 +74,6 @@ func TestOnlyExplicitPublisherKey(t *testing.T) {
 	}
 	if err := keygen(archive); err == nil {
 		t.Fatal("不得覆盖发布密钥")
-	}
-	t.Setenv("POSTMARK_HOTA_DIR", root)
-	t.Setenv("POSTMARK_HOTA_TOKEN", "isolated-test")
-	for _, unset := range []string{"", archive, "not-a-publisher-key"} {
-		t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", unset)
-		config := hota.Environment(hota.Edition)
-		if config.Problem() == "" {
-			t.Fatal("没有明确配置受信任的 RSA 发布公钥，更新必须关闭")
-		}
-	}
-	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(root, "hota-publisher.pub"))
-	if hota.Environment(hota.Edition).Problem() != "" {
-		t.Fatal("发布公钥不可读")
 	}
 	signing, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
