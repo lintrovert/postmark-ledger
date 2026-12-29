@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,reactive,watch,defineAsyncComponent} from 'vue'
+const DatabasePanel=defineAsyncComponent(()=>import('./DatabasePanel.vue'))
 const Updates=defineAsyncComponent(()=>import('./Updates.vue'))
 const Models=defineAsyncComponent(()=>import('./Models.vue'))
 import { NButton,NInput,NSelect,NSwitch,NPopconfirm,NInputNumber } from 'naive-ui'
@@ -46,7 +47,7 @@ async function load(){
   s.current_password=s.new_password=s.confirmation=s.code=''
   failure.value=message.value=problem.value=filter.value=cursor.value=''
   sessions.value=[];events.value=[];audit.value=[];loading.value=false
-  if(['ai','review','users','updates'].includes(current))return
+  if(['ai','review','users','updates','database'].includes(current))return
   if(preview){
     sessions.value=[{id:'1',current:true,user_agent:'Chrome · Windows',last_seen_at:new Date().toISOString()}]
     audit.value=[{action:'示例 · 审核通过',target_name:'胜利路邮政所',created_at:new Date().toISOString()}]
@@ -175,6 +176,7 @@ function readMore(append:boolean){void run(async()=>{await logs(append);return '
     <Models v-if="tab==='ai'"/>
     <Users v-else-if="tab==='users'"/>
     <Updates v-else-if="tab==='updates'"/>
+    <DatabasePanel v-else-if="tab==='database'"/>
     <small v-else-if="loading">正在读取设置…</small>
     <div v-else-if="failure" class="row"><p class="danger">{{failure}}</p><n-button size="small" @click="load">重试</n-button></div>
     <form v-else class="stack" @submit.prevent="save()">

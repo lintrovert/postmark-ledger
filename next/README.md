@@ -1,8 +1,8 @@
 # 邮迹 · 社区版使用指南
 
-[2.0.0-beta.81 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.81) · [当前待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
+[2.0.0-beta.82 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.82) · [当前待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
 
-[首次安装](server/README.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md)
+[首次安装](server/README.md) · [数据库迁移](DATABASE.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md)
 
 前端采用 Vue 3、TypeScript、Vite 和 Naive UI，后端采用 Go 与 Gin。发行包包含编译好的应用、迁移工具和离线签名工具，运行不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
 
@@ -11,6 +11,12 @@
 - **Windows x64** 解压所有文件，双击 `start-demo.cmd`，打开 [本机工作台](http://localhost:8094/)。保留控制台窗口，按 Ctrl+C 结束。
 - **Linux x64** 解压后在发行目录执行 `chmod +x postmark postmark-migrate postmark-hota` 和 `./postmark -demo -addr 127.0.0.1:8094 -web web`。默认只监听 127.0.0.1。
 - 登录页的「填入管理员账号」和「填入成员账号」可直接体验两种权限。演示使用临时内存库及合成名录，重启清空，模型、邮件、物流和地图调用均为模拟。请勿把演示账号或演示站点开放到公网。
+
+## 业务数据库
+
+新安装可在完整发行目录执行 `./postmark -setup -addr 127.0.0.1:8091 -web web`，Windows 使用 `.\postmark.exe`。从本机控制台打开一次性安装地址，选择 MySQL、MariaDB 或 PostgreSQL，测试空库连接后创建管理员。
+
+已有站点从「系统管理 → 数据库」预检新库并迁移。切换前请备份并暂停其他实例的写入。复制和校验期间本站会暂停业务请求，原库继续保留。SQLite 邮局名录独立于业务库。请阅读[详细配置和恢复说明](DATABASE.md)。
 
 ## iPhone 主屏幕与站点地址
 
@@ -23,7 +29,7 @@
 
 ## 在线更新
 
-顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。启用 HOTA 前须显式指定与本发行版匹配的 RSA 发布公钥，并设置更新目录。手动检查与 `POST /api/hota/push` 共用同一份 `latest.json`。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
+NPCTeam 更新源为 `otahelp.npcteam.com`，按应用路径及独立信任公钥隔离。顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。启用 HOTA 前须显式指定与本发行版匹配的 RSA 发布公钥，并设置更新目录。手动检查与 `POST /api/hota/push` 共用同一份 `latest.json`。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
 
 ## 日常操作
 
@@ -34,7 +40,7 @@
 3. 「找戳与地图」分开显示戳种线索与地图距离。输入城市「南昌」和地标「滕王阁」，可查找公开攻略中提到的胜利路邮政所，再用高德查附近。地标重名时先选位置，名录门牌的距离为估算值。图鉴、公开攻略和名录不保证当日营业或接受函寄。
 4. 在「系统管理 → AI 模型」中分别配置理解留言和网页查戳。选百炼联网搜索后，有明确公开地名和目标戳时先检索，再展示有出处的网点。相同账号重复追问同一戳会复用近期结果，数量修改和提交核对不另发搜索。百炼可能产生调用费用。仅发送公开地区、地标、网点名称及戳种，不发送参与人、私人记录或整段对话。点击「查看出处」可阅读可用的文章链接并打开小红书查询。
 5. 「合寄与寄回」按参与人装包，确认寄出并跟踪批次。「我的参与」按已验证邮箱查看本人分配。「寄送与打印」可选标签、信封与逐件码，批量勾选、导出和旋转。纸张规格请与打印驱动一致，打印前核对预览。
-6. 个人设置管理个人资料、默认回邮地址、登录安全、邮箱、语言和通知模板。系统管理仅供站长配置站点、用户权限、模型、物流、图鉴审核、系统更新和操作日志。两侧导航互相独立。通过「返回工作台」回到业务菜单。
+6. 个人设置管理个人资料、默认回邮地址、登录安全、邮箱、语言和通知模板。系统管理仅供站长管理站点、用户权限、模型、数据库、物流、图鉴审核、系统更新和操作日志。两侧导航互相独立。通过「返回工作台」回到业务菜单。
 
 ## 连续查戳
 
@@ -110,8 +116,8 @@
 
 发行包在当前目录提供 `postmark`、`postmark-migrate`、`postmark-hota`（Windows 带 .exe）、`web/`、`database/`、`settings.sql`、`nginx.conf.example`。文档中的 `go run .` 对应发行包的 `./postmark`，`-web ../web/dist` 对应 `-web web`。命令应在发行包根目录运行。
 
-- **新安装** 按 [服务端配置](server/README.md) 为专用空 MySQL 库设置环境变量，将 `POSTMARK_SCHEMA_DIR` 指向包内 `database` 的绝对路径。执行 `./postmark -init` 后移除初始密码变量，再以 `./postmark -web web` 启动。不要在已存在的业务库使用初始安装命令。
-- **原站迁移** 先看 [迁移预检、备份和比对](ops/README.md)。在隔离副本验证管理账号、各成员库、合寄记录、图片和图鉴。只在目标副本导入 `settings.sql` 中的偏好表，并独立配置新密钥。未自动恢复、连接或覆盖正式库，不包含原站账号和私人数据。
+- **新安装** 使用向导或按[环境变量安装说明](server/README.md)执行 `-init`，两种入口均要求独立空库。
+- **原站迁移** 先在隔离副本核对管理账号、成员、图片和图鉴。跨库迁移请使用[后台迁移](DATABASE.md)。原 MySQL 及 SQLite 备份工具的范围见[迁移与比对](ops/README.md)。
 - **网点名录** `database/postal-offices.ndjson.gz` 是随发行包提供的公开名录源，共 54,653 行。可通过 `POSTMARK_OFFICES_SEED` 和 `POSTMARK_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
 - **公开访问** 默认回环监听。可由同机反代提供 HTTPS，也可在正式版选择内置 SSL，详见[服务端配置](server/README.md)。
 - **完整性** 核对包外 SHA256SUMS.txt 与 [测试记录](TESTS.md)。业务数据、旧数据库密码、SMTP 密钥、模型密钥和证书均不打包。

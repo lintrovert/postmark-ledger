@@ -188,7 +188,7 @@ func agentReadConfig(c *RequestContext) (agentConfig, error) {
 	var ciphertext []byte
 	err = c.DB.QueryRowContext(c.Context(), "SELECT encrypted_config FROM "+c.SharedTable("postmark_ai_settings")+" WHERE id=1").Scan(&ciphertext)
 	var dbErr *mysql.MySQLError
-	if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &dbErr) && dbErr.Number == 1146) {
+	if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &dbErr) && dbErr.Number == 1146) || postgresError(err, "42P01") {
 		return cfg, nil
 	}
 	if err != nil {
@@ -219,6 +219,10 @@ func agentSaveConfig(c *RequestContext, cfg agentConfig) error {
 	}
 	ciphertext := master.Seal(nil, nil, plain, []byte("postmark:agent:providers:v1"))
 	table := c.SharedTable("postmark_ai_settings")
+	if c.Server.postgres() {
+		_, err = c.DB.ExecContext(c.Context(), "INSERT INTO "+table+" (id,encrypted_config) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET encrypted_config=excluded.encrypted_config", ciphertext)
+		return err
+	}
 	if _, err = c.DB.ExecContext(c.Context(), "CREATE TABLE IF NOT EXISTS "+table+" (id TINYINT PRIMARY KEY,encrypted_config BLOB NOT NULL) ENGINE=InnoDB"); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 )
 
 var auditActions = map[string]string{
+	"site_database":     "数据库连接与迁移",
 	"site_hota":         "管理程序更新",
 	"site_tls":          "管理网站 HTTPS 证书",
 	"tracking_settings": "更新物流设置",

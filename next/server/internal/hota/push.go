@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Domain   = "letterota.npcteam.com"
+	Domain   = "otahelp.npcteam.com"
 	PushPath = "/api/hota/push"
 )
 

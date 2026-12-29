@@ -285,7 +285,7 @@ func (c *RequestContext) loginTarget(tx *sql.Tx, identity string) (User, error) 
 		err = tx.QueryRowContext(c.Context(), `SELECT MIN(owner),MIN(install_version) FROM qsl_recovery_directory
             WHERE email_hash=? HAVING COUNT(*)=1`, authDigest(strings.ToLower(identity))).Scan(&id, &version)
 	default:
-		err = tx.QueryRowContext(c.Context(), "SELECT id FROM qsl_platform_users WHERE username=?", identity).Scan(&id)
+		err = tx.QueryRowContext(c.Context(), "SELECT id FROM qsl_platform_users WHERE LOWER(username)=LOWER(?)", identity).Scan(&id)
 	}
 	if err == sql.ErrNoRows {
 		return User{}, wrongLogin

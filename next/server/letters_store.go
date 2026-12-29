@@ -76,11 +76,7 @@ func (t *letterStore) exec(q string, args ...any) error {
 }
 
 func (t *letterStore) insert(q string, args ...any) (int64, error) {
-	result, err := t.tx.ExecContext(t.c.Context(), q, args...)
-	if err != nil {
-		return 0, err
-	}
-	return result.LastInsertId()
+	return insertRecordID(t.c, t.tx, q, args...)
 }
 
 func (t *letterStore) one(q string, args ...any) *sql.Row {
@@ -105,14 +101,14 @@ func (t *letterStore) each(q string, scan func(*sql.Rows) error, args ...any) er
 func (t *letterStore) upsertPlan(table string, id int64, columns string, values ...any) error {
 	updates := []string{}
 	for _, col := range strings.Split(columns, ",") {
-		if t.c.Server.Demo {
+		if t.c.Server.Demo || t.c.Server.postgres() {
 			updates = append(updates, col+"=excluded."+col)
 		} else {
 			updates = append(updates, col+"=VALUES("+col+")")
 		}
 	}
 	action := " ON DUPLICATE KEY UPDATE "
-	if t.c.Server.Demo {
+	if t.c.Server.Demo || t.c.Server.postgres() {
 		action = " ON CONFLICT(letter_id) DO UPDATE SET "
 	}
 	return t.exec("INSERT INTO "+t.table(table)+"(letter_id,"+columns+") VALUES(?"+strings.Repeat(",?", len(values))+")"+action+strings.Join(updates, ","), append([]any{id}, values...)...)
@@ -145,7 +141,7 @@ func (t *letterStore) create(f letterFields, requestID string) (*letterPool, err
 	id, err := t.insert("INSERT INTO "+t.table("letters")+"("+letterColumns+",letter_no,public_token,visitor_message) VALUES(?"+strings.Repeat(",?", len(values)-1)+")", values...)
 	if err != nil {
 		var e *mysql.MySQLError
-		if requestID != "" && (errors.As(err, &e) && e.Number == 1062 || t.c.Server.Demo && strings.Contains(err.Error(), "UNIQUE constraint failed: postmark_letters.letter_no")) {
+		if requestID != "" && (errors.As(err, &e) && e.Number == 1062 || postgresError(err, "23505") || t.c.Server.Demo && strings.Contains(err.Error(), "UNIQUE constraint failed: postmark_letters.letter_no")) {
 			return nil, apiCode(409, "duplicate_letter", "此请求已建单 "+no+"，请在原单上继续修改。")
 		}
 		return nil, err

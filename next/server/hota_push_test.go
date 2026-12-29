@@ -46,7 +46,7 @@ func pushTestSite(t *testing.T) (*Server, *rsa.PrivateKey, hota.Config, hota.Man
 	s.updates.Close()
 	// 使用演示账号库和临时 RSA 发布公钥，仅测试手动接收。
 	s.updates = hota.New(cfg, true, false)
-	return s, key, cfg, hota.Manifest{Format: 1, App: "postmark-ledger", Domain: "letterota.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform, Build: hota.Build + 1, Minimum: hota.Build}
+	return s, key, cfg, hota.Manifest{Format: 1, App: "postmark-ledger", Domain: "otahelp.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform, Build: hota.Build + 1, Minimum: hota.Build}
 }
 func pushFixture(t *testing.T, key *rsa.PrivateKey, payload []byte) []byte {
 	t.Helper()
@@ -86,8 +86,8 @@ func TestPushProtocolTargetsAndIdempotence(t *testing.T) {
 	pushCall(t, s, "POST", hota.PushPath, "application/json", []byte(`{"payload":"aA==","signature":"bQ=="}`), 403)
 	for _, edit := range []func(*hota.Manifest){
 		func(n *hota.Manifest) { n.App = "73desk" },
-		func(n *hota.Manifest) { n.Domain = "deckota.npcteam.com" },
-		func(n *hota.Manifest) { n.Domain = "letterota.npcteam.com.evil.invalid" },
+		func(n *hota.Manifest) { n.Domain = "old.example.invalid" },
+		func(n *hota.Manifest) { n.Domain = "otahelp.npcteam.com.evil.invalid" },
 		func(n *hota.Manifest) { n.Domain = "" },
 		func(n *hota.Manifest) { n.Edition = "other" },
 		func(n *hota.Manifest) { n.Platform = "other" },
@@ -199,7 +199,7 @@ func TestPushPHPOpenSSLInterop(t *testing.T) {
 		msg := n
 		if app == "73desk" {
 			msg.App = app
-			msg.Domain = "deckota.npcteam.com"
+			msg.Domain = hota.Domain
 			msg.Edition = "standard"
 		}
 		raw, _ := json.Marshal(msg)

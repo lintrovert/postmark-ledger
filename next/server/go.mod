@@ -5,6 +5,7 @@ go 1.27.0
 require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/lib/pq v1.12.3
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.64.0

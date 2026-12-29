@@ -14,6 +14,18 @@ const normalize=(lang:string):Language=>{
 
 // 复用旧版公开词表中仍在使用的固定界面文案，按中文、英文、日文、法文、俄文排列。
 const phrases: [string,string,string,string,string][]=[
+  ["数据库","Database","データベース","Base de données","База данных"],
+  ["连接业务数据库","Connect to database","データベースに接続","Connexion à la base","Подключение к базе"],
+  ["数据库类型","Database engine","データベースの種類","Moteur","Тип базы данных"],
+  ["数据库名","Database name","データベース名","Nom de la base","Имя базы"],
+  ["数据库用户名","Database user","ユーザー名","Utilisateur","Пользователь БД"],
+  ["数据库密码","Database password","データベースのパスワード","Mot de passe","Пароль БД"],
+  ["迁移数据库","Migrate database","データベースを移行","Migrer la base","Перенести базу"],
+  ["迁移预检","Preview migration","移行前の確認","Vérifier","Проверить"],
+  ["测试并继续","Test and continue","テストして続行","Tester et continuer","Проверить и продолжить"],
+  ["复制并切换","Copy and switch","コピーして切替","Copier et basculer","Копировать и переключить"],
+  ["查看当前连接","View connection","接続を表示","Afficher la connexion","Показать подключение"],
+  ["完成安装","Finish setup","セットアップを完了","Terminer","Завершить установку"],
   ["系统更新","System updates","システム更新","Mises à jour","Обновления"],
   ["更新日志","Release notes","更新履歴","Notes de version","История изменений"],
   ["添加到主屏幕","Add to Home Screen","ホーム画面に追加","Sur l’écran d’accueil","На экран «Домой»"],
@@ -339,6 +351,7 @@ export function uiText(key:string,lang:string=selected.value){
 
 // 仅处理下列控件的直接文本节点，不遍历业务表格、用户输入、模型回答和联系人资料。
 const fixedText=[
+  '.db h2','.db-grid dt','.db label','.db .db-title',
   '.setting-path b','.site-access strong','.site-access small','.install-login span','.install-sheet li span','.install-sheet a',
   '.updates strong','.updates small','.updates .notes summary','.updates .details span','.updates .choice-strip button',
   '.cert-form .choice-strip button','.updates .strip-field>span','.cert-form .strip-field>span','.release-message small',

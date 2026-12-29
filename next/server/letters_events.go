@@ -295,7 +295,7 @@ func (t *letterStore) effectiveEvent(id int64, stage string) error {
 		return err
 	}
 	var delivered *string
-	if err = t.one("SELECT CASE WHEN SUM(u.recipient_status<>'received')=0 THEN MAX(u.delivered_date) END FROM "+t.table("units")+" u JOIN "+t.table("dispatch_entries")+" e ON e.unit_id=u.id WHERE e.batch_id=?", batch).Scan(&delivered); err != nil {
+	if err = t.one("SELECT CASE WHEN SUM(CASE WHEN u.recipient_status<>'received' THEN 1 ELSE 0 END)=0 THEN MAX(u.delivered_date) END FROM "+t.table("units")+" u JOIN "+t.table("dispatch_entries")+" e ON e.unit_id=u.id WHERE e.batch_id=?", batch).Scan(&delivered); err != nil {
 		return err
 	}
 	return t.exec("UPDATE "+t.table("dispatch_batches")+" SET delivered_date=? WHERE id=?", delivered, batch)

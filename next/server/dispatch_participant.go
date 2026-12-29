@@ -33,7 +33,7 @@ func claimParticipant(c *RequestContext) (string, error) {
 		}
 		var id string
 		var owner *string
-		if err := t.one("SELECT id,claimed_owner FROM "+table+" WHERE email=?"+t.lock(), email).Scan(&id, &owner); err != nil {
+		if err := t.one("SELECT id,claimed_owner FROM "+table+" WHERE LOWER(email)=LOWER(?)"+t.lock(), email).Scan(&id, &owner); err != nil {
 			return "", err
 		}
 		if owner != nil && *owner != c.User.ID {
@@ -229,11 +229,15 @@ func (t *letterStore) participantList(identity string, q url.Values, p dispatchP
 	quantity := "JSON_LENGTH(JSON_EXTRACT(payload,'$.units'))"
 	if t.c.Server.Demo {
 		quantity = "json_array_length(payload,'$.units')"
+	} else if t.c.Server.postgres() {
+		quantity = "jsonb_array_length(payload::jsonb->'units')"
 	}
 	if text := strings.TrimSpace(q.Get("q")); text != "" {
 		pattern := "%" + letterLike(text) + "%"
 		if t.c.Server.Demo {
 			where += " AND (json_extract(payload,'$.letter_no') LIKE ? ESCAPE '!' OR json_extract(payload,'$.requested_postmark') LIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM json_each(payload,'$.units') WHERE json_extract(value,'$.code') LIKE ? ESCAPE '!'))"
+		} else if t.c.Server.postgres() {
+			where += " AND (payload::jsonb->>'letter_no' ILIKE ? ESCAPE '!' OR payload::jsonb->>'requested_postmark' ILIKE ? ESCAPE '!' OR EXISTS(SELECT 1 FROM jsonb_array_elements(payload::jsonb->'units') AS part WHERE part->>'code' ILIKE ? ESCAPE '!'))"
 		} else {
 			where += " AND (JSON_UNQUOTE(JSON_EXTRACT(payload,'$.letter_no')) LIKE ? ESCAPE '!' OR JSON_UNQUOTE(JSON_EXTRACT(payload,'$.requested_postmark')) LIKE ? ESCAPE '!' OR JSON_SEARCH(payload,'one',?,'!','$.units[*].code') IS NOT NULL)"
 		}
@@ -245,6 +249,8 @@ func (t *letterStore) participantList(identity string, q url.Values, p dispatchP
 		}
 		if t.c.Server.Demo {
 			where += " AND EXISTS(SELECT 1 FROM json_each(payload,'$.units') WHERE json_extract(value,'$.state')=?)"
+		} else if t.c.Server.postgres() {
+			where += " AND EXISTS(SELECT 1 FROM jsonb_array_elements(payload::jsonb->'units') AS part WHERE part->>'state'=?)"
 		} else {
 			where += " AND JSON_SEARCH(payload,'one',?,NULL,'$.units[*].state') IS NOT NULL"
 		}

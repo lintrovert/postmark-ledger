@@ -166,7 +166,8 @@ func passwordReset(c *RequestContext) error {
 			} else {
 				// 公开接口对有效与无效账号均返回同一提示，避免通过 SMTP 时延暴露账号。
 				link := resetOrigin + "/password-reset#" + url.Values{"token": {code}, "account": {c.User.Username}}.Encode()
-				go c.Server.sendReset(c.User, code, link)
+				c.Server.data.mail.Add(1)
+				go func(s *Server, user User, secret string) { defer s.data.mail.Done(); s.sendReset(user, secret, link) }(c.Server, c.User, code)
 			}
 		}
 		return c.JSON(200, response)

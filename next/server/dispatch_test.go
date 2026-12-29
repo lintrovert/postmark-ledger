@@ -13,10 +13,10 @@ func testDispatchFlow(t *testing.T, a letterClient, db *sql.DB) {
 	if !a.server.Demo {
 		owner = "root"
 		a.call("GET", "my-pool?view=detail&owner=root&letter_id=1", nil, 403, nil)
-		if _, err := db.Exec("UPDATE qsl_admin_accounts SET email=? WHERE install_version='letters'", email); err != nil {
+		if _, err := db.Exec("UPDATE qsl_admin_accounts SET email=? WHERE install_version=?", email, a.server.rootVersion); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("INSERT INTO admin_email_verifications(install_version,verified_email_hash,verified_at) VALUES('letters',?,UTC_TIMESTAMP())", authDigest(email)); err != nil {
+		if _, err := db.Exec("INSERT INTO admin_email_verifications(install_version,verified_email_hash,verified_at) VALUES(?,?,CURRENT_TIMESTAMP)", a.server.rootVersion, authDigest(email)); err != nil {
 			t.Fatal(err)
 		}
 	}

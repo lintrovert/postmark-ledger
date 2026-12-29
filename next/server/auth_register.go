@@ -134,7 +134,7 @@ func (c *RequestContext) createMember(input registrationInput, admin bool) error
             VALUES(?,?,?,?,?,?,?)`, id, input.Username, string(hash), input.Email, input.DisplayName, sessionToken(), now)
 		if err != nil {
 			var e *mysql.MySQLError
-			if (errors.As(err, &e) && e.Number == 1062) || (c.Server.Demo && strings.Contains(err.Error(), "UNIQUE constraint failed")) {
+			if (errors.As(err, &e) && e.Number == 1062) || postgresError(err, "23505") || (c.Server.Demo && strings.Contains(err.Error(), "UNIQUE constraint failed")) {
 				return apiError(422, "账号不可用。")
 			}
 			return err

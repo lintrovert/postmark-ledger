@@ -121,7 +121,7 @@ func (t *letterStore) dispatchUsers(p dispatchPage, view, q string) (dispatchPag
 	}
 	if view == "batch_users" {
 		from = " FROM " + t.table("dispatch_batches") + " m WHERE 1=1"
-		extra = ",COUNT(*),SUM(m.status='draft')"
+		extra = ",COUNT(*),SUM(CASE WHEN m.status='draft' THEN 1 ELSE 0 END)"
 	}
 	args := []any{}
 	if q != "" {
@@ -227,7 +227,7 @@ func (t *letterStore) dispatchList(p dispatchPage, q url.Values) (dispatchPage, 
 	var letters, batches, missing, ready, sent int
 	query := "SELECT COUNT(*),COUNT(DISTINCT u.letter_id),COUNT(DISTINCT CASE WHEN b.status='draft' THEN b.id END)"
 	for _, state := range []string{"missing", "ready", "sent"} {
-		query += ",COALESCE(SUM((" + dispatchState + ")='" + state + "'),0)"
+		query += ",COALESCE(SUM(CASE WHEN (" + dispatchState + ")='" + state + "' THEN 1 ELSE 0 END),0)"
 	}
 	if err := t.one(query+t.dispatchFrom()+where, args...).Scan(&p.Total, &letters, &batches, &missing, &ready, &sent); err != nil {
 		return p, err

@@ -125,3 +125,7 @@ label,.stack{display:grid;gap:8px;min-width:0}label{font-weight:550;color:var(--
 @supports (-webkit-touch-callout:none){
  input:not([type=checkbox],[type=radio]),textarea,.agent textarea,.n-input .n-input__input-el,.n-input .n-input__textarea-el{font-size:16px}
 }
+
+main.auth.setup-shell{width:100%;max-width:none;padding:calc(24px + var(--safe-top)) calc(16px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(16px + var(--safe-left))}
+.setup-card{width:min(100%,548px);min-width:0;padding:26px 30px}.setup-card .brand{margin-bottom:24px}.setup-card .brand small{margin-left:auto}
+@media(max-width:520px){.setup-card{padding:20px}}

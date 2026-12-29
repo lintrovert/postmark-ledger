@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -293,7 +292,7 @@ func stampAtlasPost(c *RequestContext) error {
 			return apiError(422, "请明确是否开放访客浏览。")
 		}
 		q := "INSERT INTO " + c.SharedTable("postmark_atlas_policy") + "(id,guest_open) VALUES(1,?)"
-		if c.Server.Demo {
+		if c.Server.Demo || c.Server.postgres() {
 			q += " ON CONFLICT(id) DO UPDATE SET guest_open=excluded.guest_open"
 		} else {
 			q += " ON DUPLICATE KEY UPDATE guest_open=VALUES(guest_open)"
@@ -364,15 +363,12 @@ func atlasModerate(c *RequestContext, tx *sql.Tx, in *atlasCommand) (string, err
 	if in.Action != "approve" {
 		note = in.ReasonCode
 	}
-	return after, atlasAudit(c.Context(), tx, in, "root", "manual", in.Action, note)
+	return after, atlasAudit(c, tx, in, "root", "manual", in.Action, note)
 }
-func atlasAudit(ctx context.Context, tx *sql.Tx, in *atlasCommand, actor, source, decision, note string) error {
-	result, err := tx.ExecContext(ctx, "INSERT INTO postmark_atlas_reviews(stamp_id,revision,actor,review_source,decision,created_at) VALUES(?,?,?,?,?,?)", in.ID, in.Revision, actor, source, decision, dbTime(time.Now()))
+func atlasAudit(c *RequestContext, tx *sql.Tx, in *atlasCommand, actor, source, decision, note string) error {
+	ctx := c.Context()
+	id, err := insertRecordID(c, tx, "INSERT INTO postmark_atlas_reviews(stamp_id,revision,actor,review_source,decision,created_at) VALUES(?,?,?,?,?,?)", in.ID, in.Revision, actor, source, decision, dbTime(time.Now()))
 	if err != nil || note == "" {
-		return err
-	}
-	id, err := result.LastInsertId()
-	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO postmark_atlas_review_notes(review_id,reason_code) VALUES(?,?)", id, note)
@@ -385,7 +381,11 @@ func atlasWrite(c *RequestContext, tx *sql.Tx, in *atlasCommand, photo, thumb []
 	if in.ID != "" {
 		var revision int
 		var state sql.NullString
-		err := tx.QueryRowContext(ctx, "SELECT o.revision,p.visibility FROM "+mine+" o LEFT JOIN "+shared+" p ON p.id=o.id AND p.owner_id=o.owner_id AND p.revision=o.revision WHERE o.id=? AND o.owner_id=?"+c.Server.lock(), in.ID, owner).Scan(&revision, &state)
+		lock := c.Server.lock()
+		if c.Server.postgres() {
+			lock = " FOR UPDATE OF o"
+		}
+		err := tx.QueryRowContext(ctx, "SELECT o.revision,p.visibility FROM "+mine+" o LEFT JOIN "+shared+" p ON p.id=o.id AND p.owner_id=o.owner_id AND p.revision=o.revision WHERE o.id=? AND o.owner_id=?"+lock, in.ID, owner).Scan(&revision, &state)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && revision != in.Revision {
 			return "", atlasConflict()
 		}
@@ -406,7 +406,7 @@ func atlasWrite(c *RequestContext, tx *sql.Tx, in *atlasCommand, photo, thumb []
 			if _, err = tx.ExecContext(ctx, "UPDATE "+shared+" SET visibility='rejected' WHERE id=? AND owner_id=? AND revision=? AND visibility='pending'", in.ID, owner, in.Revision); err != nil {
 				return "", err
 			}
-			return "rejected", atlasAudit(ctx, tx, in, owner, "manual", "withdraw", "")
+			return "rejected", atlasAudit(c, tx, in, owner, "manual", "withdraw", "")
 		case "resubmit", "submit":
 			if state.String != "rejected" {
 				return "", atlasConflict()
@@ -443,5 +443,5 @@ func atlasWrite(c *RequestContext, tx *sql.Tx, in *atlasCommand, photo, thumb []
 	if _, err := tx.ExecContext(ctx, "INSERT INTO "+shared+"("+copyFields+",visibility) SELECT "+copyFields+",'pending' FROM "+mine+" WHERE id=? AND owner_id=?", in.ID, owner); err != nil {
 		return "", err
 	}
-	return "pending", atlasAudit(ctx, tx, in, "system", "system", "validated", "")
+	return "pending", atlasAudit(c, tx, in, "system", "system", "validated", "")
 }

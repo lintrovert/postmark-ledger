@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,10 +20,6 @@ type installOptions struct {
 }
 
 func initializeFromEnvironment() error {
-	dsn := os.Getenv("POSTMARK_MYSQL_DSN")
-	if dsn == "" {
-		return errors.New("安装必须通过 POSTMARK_MYSQL_DSN 指定专用空库")
-	}
 	host, err := configuredSiteHost()
 	if err != nil {
 		return err
@@ -36,7 +31,7 @@ func initializeFromEnvironment() error {
 	if host != "" {
 		cfg.origin = "https://" + host
 	}
-	db, err := configuredDatabase(dsn)
+	db, err := databaseFromEnvironment()
 	if err != nil {
 		return err
 	}
@@ -47,7 +42,7 @@ func initializeFromEnvironment() error {
 var installFailure = errors.New("未能安装，请核对数据库、建表权限及脚本。若已产生部分表，请改用新的专用空库")
 var installNotEmpty = errors.New("安装已停止，仅允许在专用空库中安装")
 
-// DDL 不能依赖事务回滚。持有连接级命名锁完成空库检查，独立建表且绝不清理已有对象。
+// 持有命名锁完成空库检查。PostgreSQL 在同一个事务内建表和初始化，MySQL 的 DDL 会隐式提交。
 func initializeDatabase(db *sql.DB, cfg installOptions) error {
 	if !usernameRE.MatchString(cfg.username) || strings.EqualFold(cfg.username, "demo") {
 		return errors.New("POSTMARK_ROOT_USERNAME 无效")
@@ -64,7 +59,8 @@ func initializeDatabase(db *sql.DB, cfg installOptions) error {
 	if len(cfg.origin) > 255 {
 		return errors.New("站点域名过长")
 	}
-	statements, err := projectSchema("")
+	pg := isPostgres(db)
+	statements, err := businessDDL(pg, "")
 	if err != nil {
 		return err
 	}
@@ -75,49 +71,46 @@ func initializeDatabase(db *sql.DB, cfg installOptions) error {
 		return installFailure
 	}
 	defer conn.Close()
-	var name string
-	if err = conn.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&name); err != nil || name == "" {
-		return installFailure
+	name, err := databaseName(ctx, conn, pg)
+	if err != nil {
+		return err
 	}
-	if slices.Contains([]string{"mysql", "sys", "information_schema", "performance_schema", "phpmyadmin"}, strings.ToLower(name)) || strings.HasPrefix(strings.ToLower(name), "postmark_u_") {
-		return installNotEmpty
+	release, err := acquireDBLock(ctx, conn, pg, "postmark-init-"+authDigest(name)[:32])
+	if err != nil {
+		return err
 	}
-	key := "postmark-init-" + authDigest(name)[:32]
-	var held int
-	if err = conn.QueryRowContext(ctx, "SELECT GET_LOCK(?,5)", key).Scan(&held); err != nil || held != 1 {
-		return installFailure
-	}
-	defer func() {
-		release, stop := context.WithTimeout(context.Background(), 3*time.Second)
-		defer stop()
-		_, _ = conn.ExecContext(release, "SELECT RELEASE_LOCK(?)", key)
-	}()
-	var objects int
-	if err = conn.QueryRowContext(ctx, `SELECT
-        (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE())+
-        (SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE())+
-        (SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE())`).Scan(&objects); err != nil {
-		return installFailure
-	}
-	if objects != 0 {
-		return installNotEmpty
+	defer release()
+	if err = databaseEmpty(ctx, conn, pg); err != nil {
+		return err
 	}
 	hashed, err := bcrypt.GenerateFromPassword([]byte(cfg.password), bcrypt.DefaultCost)
 	if err != nil {
 		return installFailure
 	}
-	for _, statement := range append(statements, preferencesDDL) {
+	var tx *sql.Tx
+	var ddl sqlExecutor = conn
+	if pg {
+		tx, err = conn.BeginTx(ctx, nil)
+		if err != nil {
+			return installFailure
+		}
+		defer tx.Rollback()
+		ddl = tx
+	}
+	for _, statement := range statements {
 		statement = strings.Replace(statement, "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1)
 		statement = strings.Replace(statement, "INSERT IGNORE INTO ", "INSERT INTO ", 1)
-		if _, err = conn.ExecContext(ctx, statement); err != nil {
+		if _, err = ddl.ExecContext(ctx, statement); err != nil {
 			return installFailure
 		}
 	}
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return installFailure
+	if !pg {
+		tx, err = conn.BeginTx(ctx, nil)
+		if err != nil {
+			return installFailure
+		}
+		defer tx.Rollback()
 	}
-	defer tx.Rollback()
 	if _, err = tx.ExecContext(ctx, "INSERT INTO qsl_admin_accounts(install_version,password_hash,email,auth_version) VALUES(?,?,?,?)", cfg.version, string(hashed), cfg.email, sessionToken()); err != nil {
 		return installFailure
 	}

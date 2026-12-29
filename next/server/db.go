@@ -65,6 +65,9 @@ func configuredDatabase(dsn string) (*sql.DB, error) {
 	if err != nil || cfg.DBName == "" || strings.HasPrefix(cfg.DBName, "postmark_u_") || cfg.MultiStatements || cfg.AllowAllFiles {
 		return nil, errors.New("MySQL 连接参数无效，请指定平台库并关闭多语句和本地文件导入")
 	}
+	return openMySQLConfig(cfg)
+}
+func openMySQLConfig(cfg *mysql.Config) (*sql.DB, error) {
 	cfg.ParseTime = false
 	cfg.Timeout = 5 * time.Second
 	cfg.ReadTimeout = 20 * time.Second
@@ -80,17 +83,50 @@ func configuredDatabase(dsn string) (*sql.DB, error) {
 	return db, nil
 }
 
-func openMySQL() (*Server, error) {
+func databaseFromEnvironment() (*sql.DB, error) {
+	engine := strings.ToLower(strings.TrimSpace(os.Getenv("POSTMARK_DB_DRIVER")))
+	switch engine {
+	case "", "mysql", "mariadb":
+		dsn := os.Getenv("POSTMARK_MYSQL_DSN")
+		if dsn == "" {
+			return nil, errors.New("请配置 POSTMARK_MYSQL_DSN 指定专用 MySQL 或 MariaDB 空库")
+		}
+		return configuredDatabase(dsn)
+	case "postgres", "postgresql":
+		return openPostgres(os.Getenv("POSTMARK_POSTGRES_DSN"))
+	}
+	return nil, errors.New("不支持的 POSTMARK_DB_DRIVER，可选 mysql、mariadb 或 postgresql")
+}
+func openBusiness(web string) (*Server, error) {
+	vault := environmentVault(web)
+	var stored databaseProfile
+	var readErr error
+	if vault.dir != "" {
+		stored, readErr = vault.load()
+	} else {
+		readErr = os.ErrNotExist
+	}
+	managed := readErr == nil
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return nil, dbStorageError
+	}
 	username, version := os.Getenv("POSTMARK_ROOT_USERNAME"), os.Getenv("POSTMARK_ROOT_VERSION")
-	dsn := os.Getenv("POSTMARK_MYSQL_DSN")
-	if username == "" || version == "" || len(version) > 64 || dsn == "" {
-		return nil, errors.New("请指定 -demo，或配置 POSTMARK_MYSQL_DSN、POSTMARK_ROOT_USERNAME、POSTMARK_ROOT_VERSION")
+	if managed {
+		username, version = stored.Root, stored.Version
+	}
+	if username == "" || version == "" || len(version) > 64 {
+		return nil, errors.New("请使用 -setup 安装、-demo 演示，或配置业务数据库与管理员环境变量")
 	}
 	siteHost, err := configuredSiteHost()
 	if err != nil {
 		return nil, err
 	}
-	db, err := configuredDatabase(dsn)
+	var db *sql.DB
+	if managed {
+		db, err = stored.Target.open()
+	} else {
+		db, err = databaseFromEnvironment()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +135,7 @@ func openMySQL() (*Server, error) {
 	var count int
 	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM qsl_admin_accounts WHERE install_version=?", version).Scan(&count); err != nil || count != 1 {
 		db.Close()
-		return nil, errors.New("无法确认 MySQL 平台库的管理员安装版本，请检查数据库和账号配置")
+		return nil, errors.New("无法确认平台库的管理员安装版本，请检查数据库和账号配置")
 	}
 	sender, err := configuredSender()
 	if err != nil {
@@ -109,6 +145,12 @@ func openMySQL() (*Server, error) {
 	s := newMySQLServer(db, username, version)
 	s.siteHost = siteHost
 	s.sender = sender
+	s.data.vault = vault
+	if managed {
+		s.data.address = stored.Target.address()
+	} else {
+		s.data.address = environmentAddress()
+	}
 	return s, nil
 }
 
