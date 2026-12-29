@@ -42,7 +42,7 @@ func pushTestSite(t *testing.T) (*Server, *rsa.PrivateKey, hota.Config, hota.Man
 	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(dir, "hota-publisher.pub"))
 	t.Setenv("POSTMARK_HOTA_DIR", dir)
 	t.Setenv("POSTMARK_HOTA_TOKEN", "isolated-header")
-	cfg := hota.Environment(hota.Edition)
+	cfg := hota.FixtureConfig(t, filepath.Join(dir, "hota-publisher.pub"))
 	s.updates.Close()
 	// 使用演示账号库和临时 RSA 发布公钥，仅测试手动接收。
 	s.updates = hota.New(cfg, true, false)

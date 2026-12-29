@@ -1,7 +1,7 @@
 package hota
 
-// NPCTeam 更新中心为邮迹社区版单独签发的 RSA 验签公钥。
-const communityPublisher = `-----BEGIN PUBLIC KEY-----
+// 本发行版只信任这个发布公钥。换钥必须更新源码并重新编译。
+const publisherPEM = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtpsJY2cm85hMJsViCVhl
 6Lt08TjV239iLIgMT+YqK6aYp/7AzKlFfT005KJFq7UlUuYVsciDNJwXnTjbQ2Bb
 +iBQYQzATfRPvQhaGOQBXQEZlrhfF0oDuZ9oaHZVuuVnb1Blkfq4rm1zzrdBMAau

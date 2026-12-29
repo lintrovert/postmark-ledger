@@ -27,14 +27,14 @@ import (
 const (
 	Source = "https://" + Domain
 	// 协议和程序标记只使用三段数字及通道，页面由同一版本生成展示名称。
-	Version     = "0.1.87.beta"
+	Version     = "0.1.88.beta"
 	ReleaseName = "V." + Version
 	Product     = "postmark-ledger"
 	Platform    = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle   = 64 << 20
 	maxManifest = 64 << 10
 )
-const CurrentNotes = ReleaseName + " · 社区版在线更新\n切换通道、保存手动检查或定期提醒、开关推送、关闭自动更新无需重复输入密码。开启自动更新或授权新的自动更新通道时仍需确认密码。手动安装只需确认目标版本。内置社区版验签公钥，数据库页面可查看当前连接的加密状态。"
+const CurrentNotes = ReleaseName + " · 固定更新来源\n本发行版只信任随程序编译的发布公钥。环境变量、外部文件和后台设置均无法替换它。手动更新仍需核对版本，自动更新由管理员单独授权。"
 
 type Config struct {
 	Dir, Edition string
@@ -48,17 +48,13 @@ func Environment(edition string) Config {
 	if edition != Edition {
 		return cfg
 	}
-	// 站长显式设置的公钥优先。路径无效时停止更新，避免意外切换信任来源。
-	if file, set := os.LookupEnv("POSTMARK_HOTA_PUBLIC_KEY"); set {
-		cfg.key = readPublisherKey(strings.TrimSpace(file))
-	} else if Edition == "community" {
-		cfg.key = parsePublisherKey([]byte(communityPublisher))
-	}
+	cfg.key = parsePublisherKey([]byte(publisherPEM))
+
 	return cfg
 }
 func (c Config) Problem() string {
 	if c.key == nil || c.key.N.BitLen() < 2048 {
-		return "更新源已预留。请先在服务器配置验签公钥。"
+		return "程序未包含有效的本版验签公钥，已停用更新。"
 	}
 	if !filepath.IsAbs(c.Dir) || filepath.Dir(filepath.Clean(c.Dir)) == filepath.Clean(c.Dir) {
 		return "请指定独立的更新目录 POSTMARK_HOTA_DIR。"

@@ -11,7 +11,7 @@ import (
 // 设置目录后，对独立本机更新中心签发的本版本原文做接收测试。
 // 没有夹具时只验证可执行文件内嵌标记和构建常量一致。
 func TestManagedBuild(t *testing.T) {
-	if !validVersion(Version, "beta") || compareVersion(Version, "0.1.86.beta") <= 0 || Version != "0.1.87.beta" || ReleaseName != "V.0.1.87.beta" {
+	if !validVersion(Version, "beta") || compareVersion(Version, "0.1.87.beta") <= 0 || Version != "0.1.88.beta" || ReleaseName != "V.0.1.88.beta" {
 		t.Fatal("发布标识或升级顺序有误")
 	}
 	m0 := New(Config{}, false, true)

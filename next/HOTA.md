@@ -2,7 +2,7 @@
 
 ## 产品名和协议版本
 
-页面统一显示 `V.0.1.87.beta` 或 `V.0.1.88.release`。程序标记、签名原文、安装确认、失败回退和版本比较统一使用 `0.1.87.beta` 这样的单一版本号。只有页面显示和发行标题加 `V.`，后缀之后不添加序号。比较时依次比较三段十进制数字，例如 `0.1.10.beta` 比 `0.1.9.release` 新。切换通道不产生升级，必须有更高的数字版本。
+页面显示 `V.0.1.88.beta` 或 `V.0.1.89.release`。签名清单、程序标记、安装确认和版本比较使用 `0.1.88.beta` 这样的单一版本号，后缀之后不添加序号。比较时依次比较三段十进制数字，例如 `0.1.10.beta` 比 `0.1.9.release` 新。切换通道不产生升级，必须有更高的数字版本。
 
 ## 使用更新页
 
@@ -42,11 +42,11 @@
 
 ## 在服务器上启用
 
-使用 V.0.1.83.beta 等旧格式的站点应先备份，停服后从完整安装包手动切换到本版，沿用原数据库和应用配置。请给新版指定新的更新目录，保留旧目录供回退。旧签名清单不能用于本版。
+使用 V.0.1.83.beta 等旧格式的站点应先备份，停服后从本版源码构建的完整安装包手动切换到本版，沿用原数据库和应用配置。请给新版指定新的更新目录，保留旧目录供回退。旧签名清单不能用于本版。
 
 1. 设置 `POSTMARK_HOTA_DIR` 为安装实例独占的绝对目录。须在网页与发行目录之外，重启后持久可用，允许服务账号读、写和启动已验签的程序。Unix 目录权限为 `0700`。Windows 只给运行账号及管理员访问权限。
-2. 社区版内置 NPCTeam 更新中心的独立 RSA 3072 位公钥，SPKI SHA-256 为 `09effbdba82153041f5e333d0b80aadb478579b94cb8ec6e7bc561afcfa119a7`。使用内置公钥时不要设置 `POSTMARK_HOTA_PUBLIC_KEY`。自行管理发布公钥时可显式指定 PEM 格式 `PUBLIC KEY` 文件的绝对路径，支持 2048 到 8192 位 RSA。指定的路径或密钥无效会停用更新，不会回退到内置公钥。
-3. 社区版仅接收 `postmark-ledger/community` 对应平台和当前通道的更新，无需下载令牌。更新目录与验签公钥就绪后，管理员仍需在系统更新页单独开启接收。
+2. 本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改对应发行版的源码并重新编译。本发行版的 SPKI SHA-256 为 `09effbdba82153041f5e333d0b80aadb478579b94cb8ec6e7bc561afcfa119a7`。旧变量 `POSTMARK_HOTA_PUBLIC_KEY` 已失效。签名私钥只由更新中心保管，严禁写入客户端。
+3. 社区版公开下载无需令牌。请在系统更新页单独选择是否接收推送。
 4. 使用固定回环端口和 `-web web` 启动正式程序。满足上述条件时，启动器托管服务并执行健康检查。Nginx 代理保留 `/api/hota/push` 并按[服务端说明](server/README.md)覆盖转发头。调整启动配置后先验证，接收和自动安装仍需管理员分别开启。
 
 ## 交给 NPCTeam 更新中心自动签名
@@ -59,18 +59,20 @@
 ./postmark-hota prepare /offline/candidate ./ linux-amd64
 ```
 
-该命令核对程序模块、系统、架构、发行版和嵌入版本，离线生成 `package.zip`、未签名 `spec.json` 和本地摘要记录 `build.json`。发布规格仅包含 `app`、`domain`、`edition`、`channel`、`platform`、`version` 和 `notes`。更新中心签发时添加标准时间、大小、摘要等公共信息。社区版程序标记示例为 `postmark-ledger-hota-v1/community/0.1.87.beta/linux-amd64/end`。升级前旧格式接收器要先在原机换为统一版本基线，保留现有配置和回退程序。新旧格式不混用。
+该命令核对程序模块、系统、架构、发行版和嵌入版本，离线生成 `package.zip`、未签名 `spec.json` 和本地摘要记录 `build.json`。发布规格仅包含 `app`、`domain`、`edition`、`channel`、`platform`、`version` 和 `notes`。更新中心签发时添加标准时间、大小、摘要等公共信息。社区版程序标记示例为 `postmark-ledger-hota-v1/community/0.1.88.beta/linux-amd64/end`。升级前旧格式接收器要先在原机换为统一版本基线，保留现有配置和回退程序。新旧格式不混用。
 
 如需联合验收，先将 `POSTMARK_TEST_HUB` 指向受信任的本机更新中心测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTMARK_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
 
-## 离线发布
+## 离线签名演练
+
+以下命令只用于隔离环境。临时密钥制作的签名不能通过正式客户端验签，不能用于替换程序内置公钥。正式发布使用更新中心托管签名。
 
 在离线发布机运行发行包的 `postmark-hota`。Windows 使用 `postmark-hota.exe`。使用源码时在 `next/server` 将命令替换为 `go run ./cmd/hota`。工具只生成文件，不联网、不推送。请把密钥目录放在仓库和网站之外，并单独保管备份。
 
 ```sh
 ./postmark-hota keys /offline/letter-keys
-./postmark-hota pack beta 0.1.87.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
-./postmark-hota pack beta 0.1.87.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
+./postmark-hota pack beta 0.1.88.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
+./postmark-hota pack beta 0.1.88.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
 ```
 
 `keys` 创建 3072 位 RSA 密钥对。仅分发 `hota-publisher.pub`，私钥 `publisher.pem` 永远留在离线发布机。`pack` 的参数依次是通道、版本、更新说明文件、签名私钥、输出目录、已解压的发行目录和目标平台。说明文件位置填 `-` 可使用内置更新日志。程序包的产品、发行版、版本和目标平台必须与发布工具匹配。使用新输出目录，避免覆盖已有文件。通道版本发布后禁止替换同版本的包。

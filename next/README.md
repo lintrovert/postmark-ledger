@@ -1,6 +1,6 @@
 # 邮迹 · 社区版使用指南
 
-[V.0.1.87.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.87.beta) · [当前待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
+当前源码 `V.0.1.88.beta` · [上次发布的安装包 V.0.1.83.beta](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) · [当前待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
 
 [首次安装](server/README.md) · [数据库迁移](DATABASE.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md)
 
@@ -77,7 +77,7 @@
 
 ## 在线更新
 
-NPCTeam 更新源为 `otahelp.npcteam.com`，按应用路径及独立信任公钥隔离。顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。社区版已内置独立的 RSA 发布公钥。启用 HOTA 时须配置更新目录。只有开启自动更新或为其他通道授权自动更新时，才需要额外输入密码。手动检查与 `POST /api/hota/push` 共用同一份 `latest.json`。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
+NPCTeam 更新源为 `otahelp.npcteam.com`。本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改对应发行版的源码并重新编译。社区版公开下载无需令牌。设置独立的 `POSTMARK_HOTA_DIR` 后，在「系统管理 → 系统更新」选择通道和检查方式。接收推送与自动安装默认关闭，授权自动更新时需要密码。手动检查与 `POST /api/hota/push` 使用同一份签名清单。参见 [HOTA 说明](HOTA.md)。
 
 ## 日常操作
 
