@@ -1,14 +1,45 @@
 # 邮迹 · Postmark Ledger
 
-邮迹帮助集邮者整理求戳信、明信片与合寄记录。可以从一段留言开始，查找可能保管指定邮戳的网点，核对每个人的数量，打印求戳信和标签，再跟踪寄出、回收与分寄。
+求戳信、明信片与多人合寄管理。把一段留言整理成草稿，核对盖戳网点和物品数量，打印求戳信，收到回信后按人分寄。
 
-前端使用 Vue 3、TypeScript 和 Naive UI。Go 与 Gin 提供接口，MySQL 存储业务数据，SQLite FTS5 提供本地网点检索。
+**社区版 · [2.0.0-beta.81](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.81)**　邮迹可以自行部署。演示模式使用合成数据，不需要数据库或模型密钥。
 
-[使用说明](next/README.md) · [正式安装](next/server/README.md) · [迁移与备份](next/ops/README.md) · [测试](next/TESTS.md)
+[使用指南](next/README.md) · [安装与配置](next/server/README.md) · [迁移与备份](next/ops/README.md) · [HOTA 更新](next/HOTA.md) · [测试记录](next/TESTS.md) · [待办](next/TODO.md)
+
+## 下载与试用
+
+| 下载 | 运行方式 |
+| --- | --- |
+| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.81/postmark-community-2.0.0-beta.81-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
+| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.81/postmark-community-2.0.0-beta.81-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
+| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.81/postmark-community-2.0.0-beta.81-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
+| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.81/SHA256SUMS.txt) | 按文件名核对下载内容 |
+
+```sh
+chmod +x postmark postmark-migrate postmark-hota
+./postmark -demo -addr 127.0.0.1:8094 -web web
+```
+
+打开 [本机工作台](http://localhost:8094/)，选择管理员或普通成员体验。演示服务只监听本机，重启清空数据。请勿开放到公网。
+
+## 从一条留言开始
+
+> 帮我寄两张明信片去南昌，一张盖风景日戳，一张盖普通日戳，收到后和上次的一起寄回来。
+
+1. **在工作台查戳**　可以按戳名查网点，也可以输入邮局名反查有哪些戳。查看出处和使用期限，核对网点地址。地图距离只能说明位置。
+2. **继续修改草稿**　补充「风景戳再加两张」或其他合寄人。默认参与人是本人。核对明细后点「确认新建求戳信」才会建单。
+3. **寄送与打印**　地址和二维码分开打印，二维码标明总包或单件。求戳信与清单共用一个入口，可用 A4 纸或标签纸，另有外封贴纸。
+4. **回收与分寄**　扫码核收，登记缺失或损坏。可将同一人的多封回信合并寄回，跟踪寄回批次和签收情况。
+
+## 2.0.0-beta.81 新增功能
+
+- **iPhone 主屏幕**　在 Safari 的共享菜单选择「添加到主屏幕」。从图标独立打开工作台，需要联网。
+- **站点地址与 SSL**　已配置的站点地址优先，留空跟随访问地址。支持外部反代和内置证书管理。开启内置 SSL 后锁定协议、主机与端口，关闭后才可修改。
+- **在线更新**　HOTA v1 使用同一份 RSA 签名清单检查和推送更新。稳定版与 Beta 分开，接收推送和自动安装默认关闭。更新失败可回退到上一可用版本。
 
 ## 从源码试用
 
-准备 Go 1.27、Node.js 22.12 或更高版本及 npm，在仓库根目录运行以下命令。
+准备 Go 1.27、Node.js 22.12 或更高版本及 npm。在仓库根目录运行以下命令。
 
 ```sh
 cd next/web
@@ -18,20 +49,12 @@ cd ../server
 go run . -demo -addr 127.0.0.1:8094 -web ../web/dist
 ```
 
-打开 [本机演示](http://localhost:8094/)，选择管理员或普通成员。演示使用合成数据，重启后清空，无需 MySQL 和模型密钥。请勿将演示服务对外开放。
+## 正式使用
 
-## 工作台
+正式站点使用 MySQL 保存业务数据，SQLite FTS5 检索邮局名录。个人设置管理回邮地址和账号安全，系统管理负责全站模型、物流、成员权限与更新。
 
-- **查戳**　输入城市、地标和戳种，先看网点与出处。公开资料可能过期，寄出前请向网点核实当前可盖的戳种与函寄条件。
-- **建单**　默认归本人，可追加合寄人。核对同一件加盖多种戳、分开盖戳或留作备用的数量，最后确认建单。
-- **打印**　地址和二维码分开打印。求戳信与清单可以选择 A4 纸或贴纸，也可单独打印外封提示。
-- **回收**　按总包或单件扫码核收，分配和跟踪寄回批次。
-- **配置**　个人设置与系统管理分开。管理员可选择百炼、DeepSeek 官方或小米 MiMo。默认使用本地规则，联网检索另行设置。
+社区版支持百炼、DeepSeek 官方和小米 MiMo。预选百炼 Qwen Flash，外部模型默认关闭。留言理解与联网查戳可以分开设置。测试连接或开启联网检索可能产生服务商费用。
 
-## 从 PHP 版升级
-
-[维护分支 legacy/php](https://github.com/lintrovert/postmark-ledger/tree/legacy/php) 保留 PHP 版源码和文档。[php-final](https://github.com/lintrovert/postmark-ledger/tree/php-final) 固定了切换前的版本。
-
-升级前先备份原有站点、数据库、名录和配置，在隔离副本上验证账号、网点和业务记录。请勿把新安装命令用于旧数据库，也不要让两套服务同时写入同一个业务库。
+[legacy/php 分支](https://github.com/lintrovert/postmark-ledger/tree/legacy/php) 和 [php-final 标签](https://github.com/lintrovert/postmark-ledger/tree/php-final) 保留原版程序与文档。已有数据请先[备份并在隔离副本上验证](next/ops/README.md)。`-init` 仅用于新建的空库。
 
 Powered By [NPCTeam](https://www.npcteam.com)

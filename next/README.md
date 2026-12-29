@@ -1,6 +1,10 @@
-# 邮迹 · Postmark Ledger 2.0.0-beta.81
+# 邮迹 · 社区版使用指南
 
-Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包含编译好的应用与数据迁移工具，不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
+[2.0.0-beta.81 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.81) · [当前待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
+
+[首次安装](server/README.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md)
+
+前端采用 Vue 3、TypeScript、Vite 和 Naive UI，后端采用 Go 与 Gin。发行包包含编译好的应用、迁移工具和离线签名工具，运行不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
 
 ## 先试用
 
@@ -14,12 +18,12 @@ Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包�
 
 管理员从「系统管理 → 站点与页脚」选择协议，填写域名或 IP 和可选端口。留空跟随当前访问地址。「使用当前地址」只读取协议、主机与端口。若配置地址与当前站点不同，按提示先在 Safari 打开目标站点再添加。图标从工作台启动，需要联网。不会把当前单号、登录参数或重置令牌写进启动入口。
 
-- Nginx 或其他面板负责证书时，选择 `https://` 并保存即可。此操作不会启动内置证书服务。
+- Nginx 或其他面板负责证书时，先按[反代配置](server/README.md)设置受信任的主机，再选择 `https://` 并保存。此操作不会启动内置证书服务。
 - 自行管理证书时，在正式版启用内置 SSL，可上传 PEM 证书和私钥，也可选择免费自动签发。成功后强制 HTTPS 并锁定协议、主机和端口。要修改地址，从「管理证书 → 关闭内置 SSL」恢复之前的设置。详见[配置说明](server/README.md)。
 
 ## 在线更新
 
-顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。部署时须显式指定可信的 RSA 发布公钥。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
+顶部铃铛显示当前版本的更新日志。站点管理员可在「系统管理 → 系统更新」选择稳定版或 Beta、手动检查、定期提醒或自动更新。推送接收和自动安装默认关闭。启用 HOTA 前须显式指定与本发行版匹配的 RSA 发布公钥，并设置更新目录。手动检查与 `POST /api/hota/push` 共用同一份 `latest.json`。查看 [HOTA 发布与接收说明](HOTA.md) 了解如何离线打包、验签及回退。
 
 ## 日常操作
 
@@ -30,7 +34,7 @@ Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包�
 3. 「找戳与地图」分开显示戳种线索与地图距离。输入城市「南昌」和地标「滕王阁」，可查找公开攻略中提到的胜利路邮政所，再用高德查附近。地标重名时先选位置，名录门牌的距离为估算值。图鉴、公开攻略和名录不保证当日营业或接受函寄。
 4. 在「系统管理 → AI 模型」中分别配置理解留言和网页查戳。选百炼联网搜索后，有明确公开地名和目标戳时先检索，再展示有出处的网点。相同账号重复追问同一戳会复用近期结果，数量修改和提交核对不另发搜索。百炼可能产生调用费用。仅发送公开地区、地标、网点名称及戳种，不发送参与人、私人记录或整段对话。点击「查看出处」可阅读可用的文章链接并打开小红书查询。
 5. 「合寄与寄回」按参与人装包，确认寄出并跟踪批次。「我的参与」按已验证邮箱查看本人分配。「寄送与打印」可选标签、信封与逐件码，批量勾选、导出和旋转。纸张规格请与打印驱动一致，打印前核对预览。
-6. 个人设置管理个人资料、默认回邮地址、登录安全、邮箱、语言和通知模板。系统管理仅供站长配置站点、用户权限、模型、物流、图鉴审核和操作日志。两侧导航互相独立。通过「返回工作台」回到业务菜单。
+6. 个人设置管理个人资料、默认回邮地址、登录安全、邮箱、语言和通知模板。系统管理仅供站长配置站点、用户权限、模型、物流、图鉴审核、系统更新和操作日志。两侧导航互相独立。通过「返回工作台」回到业务菜单。
 
 ## 连续查戳
 
@@ -108,10 +112,25 @@ Vue 3、TypeScript、Vite 和 Naive UI 前端，Go + Gin 后端。发行包包�
 
 - **新安装** 按 [服务端配置](server/README.md) 为专用空 MySQL 库设置环境变量，将 `POSTMARK_SCHEMA_DIR` 指向包内 `database` 的绝对路径。执行 `./postmark -init` 后移除初始密码变量，再以 `./postmark -web web` 启动。不要在已存在的业务库使用初始安装命令。
 - **原站迁移** 先看 [迁移预检、备份和比对](ops/README.md)。在隔离副本验证管理账号、各成员库、合寄记录、图片和图鉴。只在目标副本导入 `settings.sql` 中的偏好表，并独立配置新密钥。未自动恢复、连接或覆盖正式库，不包含原站账号和私人数据。
-- **网点名录** `database/postal-offices.ndjson.gz` 是公开版随附的名录源，共 54,653 行。可通过 `POSTMARK_OFFICES_SEED` 和 `POSTMARK_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
+- **网点名录** `database/postal-offices.ndjson.gz` 是随发行包提供的公开名录源，共 54,653 行。可通过 `POSTMARK_OFFICES_SEED` 和 `POSTMARK_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
 - **公开访问** 默认回环监听。可由同机反代提供 HTTPS，也可在正式版选择内置 SSL，详见[服务端配置](server/README.md)。
 - **完整性** 核对包外 SHA256SUMS.txt 与 [测试记录](TESTS.md)。业务数据、旧数据库密码、SMTP 密钥、模型密钥和证书均不打包。
 
 ## 从源码构建
 
-源码包保持 `database/` 和 `next/` 同级。使用 Go 1.27、Node.js 及 npm。Windows 上进入 `next/web` 运行 `npm ci`、`npm run build`，进入 `next/server` 运行 `go build -o postmark.exe .` 和 `go build -o postmark-migrate.exe ../ops/migrate.go`。从 server 目录运行 `./postmark.exe -demo -web ../web/dist`。Linux 去掉 .exe。源码中的 `npm run prototype` 生成单文件设计演示，`npm run models` 重新获取官方模型清单，更新目录后需重新构建前后端。
+保留 `database/` 和 `next/` 的同级关系。在项目根目录使用 Go 1.27、Node.js 22.12 或更高版本及 npm，先构建网页，再构建服务、迁移工具和 HOTA 离线发布工具。
+
+```sh
+cd next/web
+npm ci
+npm run build
+cd ../server
+go build -o postmark .
+go build -o postmark-migrate ../ops/migrate.go
+go build -o postmark-hota ./cmd/hota
+./postmark -demo -addr 127.0.0.1:8094 -web ../web/dist
+```
+
+Windows 下请将三条 `go build -o` 的输出文件名加上 `.exe`，启动时使用 `.\postmark.exe`。在 `next/web` 执行 `npm run prototype` 可生成单文件预览。
+
+如需复跑验收，请按[测试记录](TESTS.md)准备 Chrome、Playwright WebKit 及隔离测试依赖。演示模式不会连接正式数据库。
