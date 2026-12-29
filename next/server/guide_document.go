@@ -111,7 +111,7 @@ func scopedParagraphs(o stampOffice, title, article, kind, name string, district
 			continue
 		}
 		titleOffice := clearBranch(o, title) && !officeInArticle.MatchString(p) && hasMarkKind(p, kind) && name != "" && strings.Contains(p, name)
-		if !clearBranch(o, p) && !titleOffice || invalidAssociation.MatchString(p) {
+		if !clearBranch(o, p) && !titleOffice || invalidAssociation.MatchString(holdingText(p)) {
 			continue
 		}
 		header := title
@@ -125,7 +125,7 @@ func scopedParagraphs(o stampOffice, title, article, kind, name string, district
 		if district && !strings.Contains(p+title, area) {
 			continue
 		}
-		if i+1 < len(paras) && !officeInArticle.MatchString(paras[i+1]) && (strings.HasPrefix(paras[i+1], "该戳") || strings.HasPrefix(paras[i+1], "使用期限") || strings.HasPrefix(paras[i+1], "有效期至") || strings.HasPrefix(paras[i+1], "截止使用日期")) {
+		if i+1 < len(paras) && !officeInArticle.MatchString(paras[i+1]) && (mailSignal.MatchString(paras[i+1]) && !documentKind.MatchString(paras[i+1]) && len(quotedMark.FindAllString(paras[i+1], 1)) == 0 || strings.HasPrefix(paras[i+1], "该戳") || strings.HasPrefix(paras[i+1], "使用期限") || strings.HasPrefix(paras[i+1], "有效期至") || strings.HasPrefix(paras[i+1], "截止使用日期")) {
 			p += "。" + paras[i+1]
 		}
 		matches = append(matches, p)
@@ -273,7 +273,7 @@ func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative)
 	city, district := officeAreaNames(o)
 	r.attachCommonNotice(src, article)
 	for _, p := range strings.Split(article, "\n") {
-		if (clearBranch(o, p) || clearBranch(o, src.Title) && !officeInArticle.MatchString(strings.ReplaceAll(p, "该邮局", ""))) && !invalidAssociation.MatchString(p) && (!r.RequireDistrict || strings.Contains(src.Title+p, district)) {
+		if (clearBranch(o, p) || clearBranch(o, src.Title) && !officeInArticle.MatchString(strings.ReplaceAll(p, "该邮局", ""))) && !invalidAssociation.MatchString(holdingText(p)) && (!r.RequireDistrict || strings.Contains(src.Title+p, district)) {
 			if m := mixedMotifs.FindStringSubmatch(p); m != nil && strings.Contains(m[1], "、") && !agentPrivateRE.MatchString(m[1]) && len(r.Motifs) < 2 {
 				if !slices.ContainsFunc(r.Motifs, func(v designHint) bool { return v.Names == m[1] }) {
 					r.Motifs = append(r.Motifs, designHint{m[1], src})
@@ -282,7 +282,7 @@ func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative)
 		}
 		_, grade := canonicalSource(src.URL)
 		profile := grade >= 4 && clearBranch(o, src.Title) && !officeInArticle.MatchString(p) && strings.Contains(p, "枚")
-		if !clearBranch(o, p) && !profile || invalidAssociation.MatchString(p) || r.RequireDistrict && !strings.Contains(src.Title+p, district) {
+		if !clearBranch(o, p) && !profile || invalidAssociation.MatchString(holdingText(p)) || r.RequireDistrict && !strings.Contains(src.Title+p, district) {
 			continue
 		}
 		if agentHas(p, "邮资机", "纪念戳", "首日戳", "纪念章") {
@@ -293,7 +293,7 @@ func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative)
 				}
 			}
 		}
-		if !profile && !agentHas(p, "加盖", "盖销", "启用", "保管", "使用", "可盖", "提供", "投放", "实寄", "设有") || agentHas(p, "邮资机", "纪念戳", "首日戳", "纪念章", "临时邮局", "不接受", "不提供") {
+		if !profile && !agentHas(p, "加盖", "盖销", "启用", "保管", "使用", "可盖", "提供", "投放", "实寄", "设有") || agentHas(holdingText(p), "邮资机", "纪念戳", "首日戳", "纪念章", "临时邮局", "不接受", "不提供") {
 			continue
 		}
 		for _, it := range quotedMarks(p) {
@@ -301,6 +301,7 @@ func attachArticleMarks(r *officeStampResult, src guideSource, data guideNative)
 				continue
 			}
 			window, ok := periodFor(data, src, o, it.Kind, it.Name, p, "", "", r.RequireDistrict)
+			it.Mail = sourceMail(data, src, o, it.Kind, it.Name, r.RequireDistrict)
 			it.Source = "网页原文"
 			it.Link = &src
 			it.From = window.From

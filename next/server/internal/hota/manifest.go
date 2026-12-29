@@ -26,15 +26,18 @@ import (
 
 const (
 	Source             = "https://" + Domain
-	Version            = "2.0.0-beta.82"
-	Build        int64 = 20802
+	Version            = "2.0.0-beta.83"
+	Build        int64 = 20803
 	Product            = "postmark-ledger"
 	Platform           = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle          = 64 << 20
 	maxManifest        = 64 << 10
 	MinimumBuild int64 = 20801
 )
-const CurrentNotes = "数据库可在安装时选择 MySQL、MariaDB 或 PostgreSQL，管理员可预检并迁移到独立空库。\nHOTA 更新源统一为 otahelp.npcteam.com，按程序、发行版、版本和平台隔离。"
+const CurrentNotes = "查戳新增函寄条件、寄达与交寄截止提醒，同局多选可分别或同张加盖。支持个人集戳、订阅、公开攻略导入、按线索核收、装封检查、回信统计与邮费分摊。\n二维码优先使用站点地址，补齐筛选导出、可选内置查件、找回邮件队列、整站加密归档和更新中心制包。"
+
+// 在原有 HOTA v1 标记之外，供发行工具独立核对数字构建号。
+const BuildStamp = Stamp + "/build/20803/end"
 
 type Config struct {
 	Dir, Edition string

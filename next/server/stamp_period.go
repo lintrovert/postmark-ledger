@@ -62,7 +62,7 @@ func mergePeriod(a, b stampPeriod) (stampPeriod, bool) {
 }
 func stampValidity(text, declared string) (stampPeriod, bool) {
 	var p stampPeriod
-	text = compactPeriodText(text)
+	text = withoutMailDates(compactPeriodText(text))
 	valid := true
 	apply := func(d stampPeriod) { var ok bool; p, ok = mergePeriod(p, d); valid = valid && ok }
 	// 先移除完整范围，避免把范围中的“至”重复当作另一项截止说明。

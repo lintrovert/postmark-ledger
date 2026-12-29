@@ -302,6 +302,8 @@ func (s *Server) transferBusiness(ctx context.Context, target databaseTarget, se
 	dest = nil
 	d.address = target.address()
 	s.State.Delete("history.ready")
+	s.State.Delete("journal.ready")
+	s.State.Delete("tracking.health")
 	s.State.Range(func(k, v any) bool {
 		if str, ok := k.(string); ok && strings.HasPrefix(str, "guide.") {
 			s.State.Delete(k)

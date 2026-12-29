@@ -120,7 +120,7 @@ func claimRows(value any) ([]guideClaim, bool) {
 			evidence = rx.ReplaceAllString(evidence, "")
 		}
 		name = strings.Trim(strings.TrimSpace(name), "“”「」")
-		if conflicted || !officeText.MatchString(name) || !officeSuffix.MatchString(strings.TrimRight(name, "）)")) || !agentText(evidence, 320) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(evidence) {
+		if conflicted || !officeText.MatchString(name) || !officeSuffix.MatchString(strings.TrimRight(name, "）)")) || !agentText(evidence, 320) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(holdingText(evidence)) {
 			continue
 		}
 		for _, id := range ids {
@@ -290,7 +290,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			continue
 		}
 		for _, cl := range refs[:min(len(refs), 24)] {
-			if cl.Evidence == "" || invalidAssociation.MatchString(cl.Evidence) {
+			if cl.Evidence == "" || invalidAssociation.MatchString(holdingText(cl.Evidence)) {
 				continue
 			}
 			if _, ok := srcs[cl.Index]; !ok {
@@ -366,6 +366,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	known := map[string]bool{}
 	periods := map[string]stampPeriod{}
 	conflicts := map[string]bool{}
+	policies := map[string]*mailPolicy{}
 	for _, s := range queue {
 		ref := s.ref
 		rows := offices[ref.Name]
@@ -375,6 +376,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 		o := rows[0]
 		key := directoryID(o.Region, o.Name, o.Address)
 		p, valid := periodFor(data, srcs[ref.Index], o, r.StampKind, r.Keyword, ref.Evidence, "", "", false)
+		policies[key] = mergeMail(policies[key], sourceMail(data, srcs[ref.Index], o, r.StampKind, r.Keyword, false))
 		combined, agree := mergePeriod(periods[key], p)
 		if !valid || !agree {
 			conflicts[key] = true
@@ -414,6 +416,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 			r.excluded[key] = true
 			continue
 		}
+		row.Mail = policies[key]
 		row.ValidFrom = p.From
 		row.ValidUntil = p.Until
 		row.Citation = src.Index

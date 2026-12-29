@@ -7,10 +7,14 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
+	"io"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"strings"
 	"time"
@@ -85,25 +89,43 @@ func smtpSender(addr, host, user, pass, from string, roots *x509.CertPool, upgra
 		if err != nil {
 			return err
 		}
-		if _, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", from, to, mime.BEncoding.Encode("UTF-8", subject), time.Now().Format(time.RFC1123Z)); err != nil {
+		if err = writeMailParts(out, from, to, subject, body); err != nil {
 			return err
-		}
-		encoded := base64.StdEncoding.EncodeToString([]byte(body))
-		for len(encoded) > 0 {
-			n := min(len(encoded), 76)
-			if _, err = fmt.Fprintf(out, "%s\r\n", encoded[:n]); err != nil {
-				return err
-			}
-			encoded = encoded[n:]
 		}
 		if err = out.Close(); err != nil {
-			return err
+			var reply *textproto.Error
+			if errors.As(err, &reply) {
+				return err
+			}
+			return uncertainSMTP
 		}
 		_ = client.Quit()
 		return nil
 	}
 }
 
+func writeMailParts(out io.Writer, from, to, subject, body string) error {
+	parts := multipart.NewWriter(out)
+	if _, err := fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=%q\r\n\r\n", from, to, mime.BEncoding.Encode("UTF-8", subject), time.Now().Format(time.RFC1123Z), parts.Boundary()); err != nil {
+		return err
+	}
+	for i, content := range []string{body, "<div style=\"white-space:pre-wrap\">" + html.EscapeString(body) + "</div>"} {
+		typ := []string{"text/plain", "text/html"}[i]
+		p, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {typ + "; charset=utf-8"}, "Content-Transfer-Encoding": {"base64"}})
+		if err != nil {
+			return err
+		}
+		encoded := base64.StdEncoding.EncodeToString([]byte(content))
+		for len(encoded) > 0 {
+			n := min(len(encoded), 76)
+			if _, err = fmt.Fprintf(p, "%s\r\n", encoded[:n]); err != nil {
+				return err
+			}
+			encoded = encoded[n:]
+		}
+	}
+	return parts.Close()
+}
 func bareMailbox(value string) bool {
 	if len(value) > 254 || strings.ContainsAny(value, "\r\n") {
 		return false

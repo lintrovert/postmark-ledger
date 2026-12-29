@@ -44,14 +44,28 @@
 3. `personal` 发行版另需 `POSTMARK_HOTA_TOKEN`，由服务端向私有包源发送 Bearer 授权。此值不进前端、通知、公开包或日志。更新源必须在服务器侧限制私有目录访问。
 4. 使用固定回环端口和 `-web web` 启动正式程序。满足上述条件时，启动器托管服务并执行健康检查。Nginx 代理保留 `/api/hota/push` 并按[服务端说明](server/README.md)覆盖转发头。调整启动配置后先验证，接收和自动安装仍需管理员分别开启。
 
+## 交给 NPCTeam 更新中心自动签名
+
+使用本次发布中的 `*-hota-linux-amd64.zip` 或 `*-hota-windows-amd64.zip`。只可上传对应发行版和平台的更新 ZIP。完整安装包、源码包、`builds.json` 和 `SHA256SUMS.txt` 不可作为程序包上传。构建记录列出更新 ZIP、主程序摘要、版本、数字构建号、最低构建号、通道和更新说明，供发布者在可信的发行渠道核对。记录不能代替更新中心签名。
+
+从已经解压的正式发行目录自行制包可运行以下命令。输出目录必须是新路径。
+
+```sh
+./postmark-hota prepare /offline/candidate ./ linux-amd64
+```
+
+该命令检查编译模块、操作系统、架构、版本和内嵌构建号，生成 `package.zip` 与 `build.json`，不使用发布私钥、不联网、不创建 `latest.json`。选择更新中心的邮迹条目以及匹配的发行版和平台。按记录填写 `beta`、`2.0.0-beta.83`、`20803`、`20801`，上传更新包并核对摘要、日志和目标范围。管理员确认后由更新中心签署同一份 `latest.json`。站点通过独立可信渠道核对对应公钥及指纹，保持客户端对签名、来源、目标、降级和回滚的所有检查。
+
+如需联合验收，先将 `POSTMARK_TEST_HUB` 指向受信任的本机更新中心 v0.3.0 测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTMARK_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
+
 ## 离线发布
 
 在离线发布机运行发行包的 `postmark-hota`。Windows 使用 `postmark-hota.exe`。使用源码时在 `next/server` 将命令替换为 `go run ./cmd/hota`。工具只生成文件，不联网、不推送。请把密钥目录放在仓库和网站之外，并单独保管备份。
 
 ```sh
 ./postmark-hota keys /offline/letter-keys
-./postmark-hota pack beta 2.0.0-beta.82 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
-./postmark-hota pack beta 2.0.0-beta.82 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
+./postmark-hota pack beta 2.0.0-beta.83 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
+./postmark-hota pack beta 2.0.0-beta.83 /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
 ```
 
 `keys` 创建 3072 位 RSA 密钥对。仅分发 `hota-publisher.pub`，私钥 `publisher.pem` 永远留在离线发布机。`pack` 的参数依次是通道、版本、更新说明文件、签名私钥、输出目录、已解压的发行目录和目标平台。说明文件位置填 `-` 可使用内置更新日志。程序包的产品、发行版、版本和目标平台必须与发布工具匹配。使用新输出目录，避免覆盖已有文件。通道版本发布后禁止替换同版本的包。

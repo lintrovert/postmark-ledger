@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
-import {NButton} from 'naive-ui'
+import {pinStamp,eligible as bookAccess} from './stampBook'
+import {NButton,NCheckbox,NInputNumber} from 'naive-ui'
 import {ArrowUpRight,ChevronRight,MapPin,RefreshCw} from '@lucide/vue'
 import {api,preview,create,can,drawer,type Office,type Draft,type StampAtOffice,type OfficeInventory,type OfficeQuery} from './core'
-import {stampTime,canRequestStamp} from './stampTime'
+import ChoiceStrip from './ChoiceStrip.vue'
+import {stampTime,canRequestStamp,mailSummary} from './stampTime'
 import {fromAtlas} from './stampKinds'
 
 const props=defineProps<{initial?:OfficeInventory;query?:OfficeQuery;compact?:boolean}>()
@@ -35,10 +37,42 @@ function choose(row:Office){
  previous.value=result.value
  void load({...result.value.query,office_id:String(row.id),refresh:false})
 }
+const grouping=ref(false),picked=ref<StampAtOffice[]>([]),layout=ref(0),spare=ref(0),problem=ref('')
+const permitted=computed(()=>stamps.value.filter(s=>canRequestStamp(s)))
+function cancelGroup(){
+ grouping.value=false;picked.value=[];spare.value=layout.value=0;problem.value=''
+}
+watch(result,cancelGroup)
+function toggle(s:StampAtOffice,value:boolean){
+ picked.value=value?[...picked.value,s]:picked.value.filter(x=>x!==s)
+ problem.value=''
+}
+function labelOf(s:StampAtOffice){
+ const label=fromAtlas(s.stamp_name,s.stamp_kind)
+ return s.stamp_no?label+'（戳号 '+s.stamp_no+'）':label
+}
+function combine(){
+ const dest=office.value
+ const selection=picked.value
+ if(!dest||busy.value||drawer.value||!selection.length||!can('manage_records'))return
+ if(selection.some(s=>!stamps.value.includes(s)||!canRequestStamp(s))){problem.value='戳期已变，请重新选择。';return}
+ const labels=selection.map(labelOf)
+ const markRows=layout.value?[labels.join('／')]:labels
+ if(markRows.some(s=>Array.from(s).length>160)||Array.from([...markRows,...(spare.value?['备用（不盖戳）']:[])].join('、')).length>255){problem.value='戳名过长，请分开制作求戳信。';return}
+ const key=JSON.stringify([dest.id,dest.address,labels,layout.value,spare.value])
+ let d=drafts.get(key)
+ if(!d){
+  const items=markRows.map(stamp_name=>({participant:'本人',name:'明信片',quantity:1,stamp_name}))
+  if(spare.value)items.push({participant:'本人',name:'明信片',quantity:spare.value,stamp_name:'备用（不盖戳）'})
+  d={region:dest.region||'',keyword:selection[0].stamp_name.slice(0,64),nearby:false,total_quantity:null,return_request:'',warnings:[],items}
+  drafts.set(key,d)
+ }
+ create(d,[dest],false,dest,selection)
+}
 function requestMark(item:StampAtOffice){
  const dest=office.value
  if(!dest||busy.value||!canRequestStamp(item)||drawer.value||!can('manage_records'))return
- const key=JSON.stringify([dest.id,item.stamp_kind,item.stamp_name,item.stamp_no])
+ const key=JSON.stringify([dest.id,dest.address,item.stamp_kind,item.stamp_name,item.stamp_no,item.valid_from,item.valid_until])
  let draft=drafts.get(key)
  if(!draft){
   const stamp=fromAtlas(item.stamp_name,item.stamp_kind)
@@ -46,7 +80,7 @@ function requestMark(item:StampAtOffice){
     items:[{name:'明信片',quantity:1,participant:'本人',stamp_name:item.stamp_no?stamp+'（戳号 '+item.stamp_no+'）':stamp}]}
   drafts.set(key,draft)
  }
- create(draft,[dest],false,dest)
+ create(draft,[dest],false,dest,[item])
 }
 </script>
 <template>
@@ -65,6 +99,8 @@ function requestMark(item:StampAtOffice){
   <template v-else>
    <div class="row stamp-top"><b>{{compact?'本局邮戳':office.institution_name}}</b>
     <small>{{stamps.length}} 款 · {{status}}</small><span class="spacer"/>
+    <button v-if="bookAccess&&can('manage_records')" class="linky" @click="pinStamp(office)">关注本局</button>
+    <n-button v-if="permitted.length>1&&can('manage_records')" size="small" secondary @click="grouping?cancelGroup():grouping=true">{{grouping?'取消多选':'同局多选'}}</n-button>
     <button v-if="result.search_status!=='local'" type="button" title="重新联网查询" aria-label="重新联网查询" @click="load({...result.query,refresh:true})"><RefreshCw/></button>
    </div>
    <small v-if="!compact||!query?.office_id">{{office.address}}　{{office.postal_code}}</small>
@@ -81,10 +117,12 @@ function requestMark(item:StampAtOffice){
    </details>
    <small v-if="!stamps.length&&!office.edited&&!result.query.local_only"><a :href="xhs" target="_blank" rel="noopener noreferrer">在小红书查看相关笔记 <ArrowUpRight/></a></small>
    <div v-for="s in visible" :key="s.stamp_kind+s.stamp_name+s.stamp_no" class="office-mark">
-    <div>
+    <n-checkbox v-if="grouping" :disabled="!canRequestStamp(s)" :aria-label="'选择 '+s.stamp_name" :checked="picked.includes(s)" @update:checked="v=>toggle(s,v)"/>
+    <div class="mark-details">
      <div class="mark-title"><strong>{{s.stamp_name}}</strong>
       <span v-if="s.stamp_kind!==s.stamp_name" class="kind">{{s.stamp_kind}}</span>
       <span v-if="s.stamp_no" class="mark-number">戳号 {{s.stamp_no}}</span>
+      <button v-if="bookAccess&&can('manage_records')&&!grouping" class="linky" @click="pinStamp(office,s)">想求</button>
      </div>
      <small>
       <a v-if="s.link?.url?.startsWith('https://')" :href="s.link.url" target="_blank" rel="noopener noreferrer" :title="s.link.title">{{s.source}} <ArrowUpRight/></a>
@@ -93,10 +131,17 @@ function requestMark(item:StampAtOffice){
       <span class="stamp-time" :class="{uncertain:!canRequestStamp(s)}">{{stampTime(s)}}</span>
       <a v-if="s.period_source?.url?.startsWith('https://')&&s.period_source.url!==s.link?.url" :href="s.period_source.url" target="_blank" rel="noopener noreferrer">期限出处 <ArrowUpRight/></a>
      </small>
+     <small :class="{uncertain:!canRequestStamp(s)}">{{mailSummary(s)}}</small>
     </div>
-    <n-button v-if="canRequestStamp(s)&&can('manage_records')" size="small" type="primary" secondary @click="requestMark(s)">一键求戳</n-button>
+    <n-button v-if="!grouping&&canRequestStamp(s)&&can('manage_records')" size="small" type="primary" secondary @click="requestMark(s)">一键求戳</n-button>
    </div>
    <button v-if="stamps.length>4" class="linky expand" @click="more=!more">{{more?'收起':'查看全部 '+stamps.length+' 款'}}</button>
+   <div v-if="grouping&&picked.length" class="group-options">
+    <ChoiceStrip label="明信片安排" :options="['每枚一张','同张加盖']" :value="layout" @update:value="n=>layout=n"/>
+    <div class="row"><span>备用张数</span><n-input-number :style="{width:'118px'}" aria-label="备用张数" v-model:value="spare" :min="0" :max="100" :precision="0"/></div>
+    <div class="row"><b>共 {{(layout?1:picked.length)+(spare||0)}} 张 · 加盖 {{picked.length}} 次</b><span class="spacer"/><n-button size="small" type="primary" @click="combine" :disabled="busy">合成一封</n-button></div>
+    <p v-if="problem" role="alert" class="danger">{{problem}}</p>
+   </div>
    <details v-if="stamps.length&&result.unconfirmed_titles?.length" class="related">
     <summary>其他线索 · 待核对</summary>
     <small v-for="s in result.unconfirmed_titles" :key="s" class="hint-title">仅有标题 · {{s}}</small>
@@ -110,10 +155,10 @@ function requestMark(item:StampAtOffice){
 <style scoped>
 .office-stamps{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:16px 20px;margin:10px 0;overflow-wrap:anywhere;min-width:0}
 .agent .office-stamps,.office-stamps.compact{background:var(--soft);padding:13px 16px}
-.stamp-top,.mark-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
-.stamp-top button{display:flex;color:var(--muted)}
+.group-options{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--line)}.group-options .row{flex-wrap:wrap}.stamp-top,.mark-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.stamp-top button[title]{display:flex;color:var(--muted)}
 .office-mark,.office-pick{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0 4px;text-align:left;line-height:1.5}
-.office-mark>div,.office-pick span{display:grid;gap:4px;min-width:0;flex:1}
+.office-mark>.mark-details,.office-pick span{display:grid;gap:4px;min-width:0;flex:1}
 .office-pick:hover{color:var(--blue)}
 .office-mark small,.office-stamps small,.inventory-empty{font-size:12.5px}
 .office-mark a{display:inline-flex;align-items:center;gap:3px}

@@ -37,6 +37,17 @@ async function load(){
  try{fill(await api('agent/settings'))}catch(e){failed.value=true;msg.value=(e as Error).message}
  finally{busy.value=false}
 }
+async function testSearch(){
+ if(busy.value||searchSource.value!=='bailian')return
+ if(!mock.value&&!preview&&!confirm('仅发送固定公开词，测试将消耗百炼检索额度。继续吗？'))return
+ busy.value=true;msg.value='';failed.value=false;elapsed.value=''
+ try{
+  const result=preview?{mock:true,message:'演示模式 · 未进行联网检索。'}:await api('agent/search-test',{confirm:true,search_model:searchModel.value,search_key:(provider.value==='bailian'?key.value:searchKey.value).trim()})
+  msg.value=result.mock?result.message:'百炼返回 '+result.results+' 条来源，符合来源规则 '+result.usable+' 条，读到 '+result.articles+' 篇原文。'
+  if(!result.mock&&!result.usable){msg.value+=' 本次没有可核对来源。';failed.value=true}
+  elapsed.value=result.elapsed_ms?((result.elapsed_ms/1000).toFixed(2)+' 秒'):''
+ }catch(e){failed.value=true;msg.value=(e as Error).message}finally{busy.value=false}
+}
 async function submit(action:'test'|'save'|'clear'){
  if(busy.value)return
  confirmRemove.value=false;elapsed.value=''
@@ -80,7 +91,7 @@ onMounted(load)
   <small>密钥按服务商独立保存。测试连接只使用合成示例。</small>
   </section>
   <section class="model-section">
-   <h3>网页查戳</h3>
+   <div class="row"><h3>网页查戳</h3><span class="spacer"/><n-button v-if="searchSource==='bailian'" size="small" secondary :disabled="busy" @click="testSearch">测试联网检索</n-button></div>
    <div class="grid2"><label>检索来源<n-select v-model:value="searchSource" :disabled="busy" :options="[{label:'百炼联网搜索',value:'bailian'},{label:'仅查图鉴和本站线索',value:'off'}]" @update:value="msg='';searchKey=''"/></label>
     <label v-if="searchSource==='bailian'">搜索模型<n-select v-model:value="searchModel" :disabled="busy" :options="searchModels" @update:value="msg=''"/></label>
    </div>

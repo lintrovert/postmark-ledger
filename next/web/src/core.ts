@@ -1,3 +1,4 @@
+import {uiText} from './locale'
 import { ref, computed, reactive } from 'vue'
 
 export const preview=import.meta.env.MODE==='prototype'
@@ -10,9 +11,10 @@ export type Item={participant:string,name:string,stamp_name:string,quantity:numb
 export type StampTarget={stamp_name?:string;stamp_kind?:string;landmark?:string;office_area?:string}
 export type Draft=StampTarget&{stamp_count?:number;office_hint?:string,region:string,keyword:string,nearby:boolean,items:Item[],return_request:string,total_quantity:number|null,warnings:string[]}
 export type StampLead={office_name:string;reason:string;source:{index:number;title:string;url:string}}
-export type Office={valid_from?:string;valid_until?:string;id?:string|number;edited?:boolean;source_index?:number;institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
+export type PostalPolicy={status:'accepted'|'onsite'|'suspended'|'review'|'unknown';arrive_by?:string;send_by?:string;hours?:string;source_url?:string;address_review?:boolean}
+export type Office={period_review?:boolean;mail?:PostalPolicy;valid_from?:string;valid_until?:string;id?:string|number;edited?:boolean;source_index?:number;institution_name:string,address:string,postal_code:string,region?:string,source?:string,detail?:string,distance_m?:number}
 export type OfficeQuery={office:string;region?:string;office_id?:string;refresh?:boolean;local_only?:boolean}
-export type StampAtOffice={valid_from?:string;upcoming?:boolean;period_review?:boolean;period_source?:StampLead['source'];stamp_name:string;stamp_kind:string;stamp_no?:string;source:string;link?:StampLead['source'];valid_until?:string;expired?:boolean}
+export type StampAtOffice={mail?:PostalPolicy;valid_from?:string;upcoming?:boolean;period_review?:boolean;period_source?:StampLead['source'];stamp_name:string;stamp_kind:string;stamp_no?:string;source:string;link?:StampLead['source'];valid_until?:string;expired?:boolean}
 export type OfficeInventory={motifs?:{names:string;source:StampLead['source']}[];unconfirmed_titles?:string[];related?:StampLead['source'][];query:OfficeQuery;office?:Office;choices?:Office[];stamps:StampAtOffice[];search_status:string;note?:string}
 export type Intent='office_stamps'|'create'|'check'|'mail'|'receive'|'stamp'|'unknown'
 export interface Reply {office_stamps?:OfficeInventory;leads?:StampLead[];search_status?:string;intent:Intent,reply:string,mode?:string,mock?:boolean,sources?:{index?:number,title:string,url:string}[],draft?:Draft,letters?:RecordRow[],warnings?:string[],changes?:string[],
@@ -41,7 +43,7 @@ export function go(p:string) {
 window.onhashchange=()=>{route.value=location.hash.slice(1)||'home'; window.scrollTo({top:0})}
 export const toast=ref('')
 let timer:number
-export function flash(msg:string){toast.value=msg;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3500)}
+export function flash(msg:string){toast.value=uiText(msg);clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3500)}
 export async function api<T=any>(path:string,body?:unknown,method=body?'POST':'GET',signal?:AbortSignal):Promise<T>{
   if(preview) throw Error('原型仅使用本地示例数据。')
   const headers:Record<string,string>={}
@@ -53,7 +55,7 @@ export async function api<T=any>(path:string,body?:unknown,method=body?'POST':'G
   if(signal?.aborted)throw signal.reason
   if(res.status===401||path==='auth?action=logout'&&res.ok){user.value=null;sessionStorage.removeItem('postmark-browser')}
   const reply=await res.json()
-  if(!res.ok)throw Error(reply.error||'操作未完成，请重试。')
+  if(!res.ok)throw Error(uiText(reply.error||'操作未完成，请重试。'))
   if(path==='auth'&&reply.data?.browser_session)sessionStorage.setItem('postmark-browser',reply.data.browser_session)
   return reply.data
 }
@@ -114,7 +116,9 @@ export function show(r?:RecordRow,action:typeof mode.value='detail') {
 }
 export const printAfterCreate=ref(false)
 export const chosenDraftOffice=ref<Office>()
-export function create(d?:Draft,offices?:Office[],print=false,chosen?:Office){
+export const chosenStamps=ref<StampAtOffice[]>([])
+export function create(d?:Draft,offices?:Office[],print=false,chosen?:Office,stamps:StampAtOffice[]=[]){
+  chosenStamps.value=stamps
   chosenDraftOffice.value=chosen
   printAfterCreate.value=print
   draft.value=d||{keyword:'',region:'',nearby:false,total_quantity:null,warnings:[],return_request:'',items:[{name:'明信片',stamp_name:'',quantity:1,participant:'本人'}]}

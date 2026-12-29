@@ -211,6 +211,7 @@ func TestDatabaseRoundTrip(t *testing.T) {
 	exec(src, "INSERT INTO postmark_ai_settings VALUES(1,?)", photo)
 	exec(src, "CREATE TABLE postmark_agent_history(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner VARCHAR(32),install_version VARCHAR(64),conversation CHAR(32),created_at BIGINT,payload MEDIUMBLOB) ENGINE=InnoDB")
 	exec(src, "INSERT INTO postmark_agent_history VALUES(4,'root',?,?,123,?)", cfg.version, strings.Repeat("2", 32), photo)
+	coreRequest(t, s, a.cookie, "POST", "/api/stamp-book", `{"entry":{"type":"wish","region":"模拟城市","stamp_name":"测试跨库收藏","state":"wanted"}}`, 200)
 	request := databaseAction{Target: pg, Password: cfg.password, Action: "test"}
 	databaseCall(t, s, user, "database", request, 403)
 	databaseCall(t, s, a.cookie, "database", request, 200)
@@ -276,6 +277,10 @@ func TestDatabaseRoundTrip(t *testing.T) {
 			t.Fatal("迁移切换失败", state)
 		}
 		databaseCall(t, s, a.cookie, "database", request, 409)
+		restoredBook, _ := coreRequest(t, s, a.cookie, "GET", "/api/stamp-book", "", 200)
+		if len(restoredBook["records"].([]any)) != 1 {
+			t.Fatal("收藏记录未随迁移保留")
+		}
 		var copy []byte
 		for _, q := range []string{"SELECT image_data FROM postmark_images LIMIT 1", "SELECT encrypted_config FROM postmark_ai_settings WHERE id=1", "SELECT payload FROM postmark_agent_history WHERE id=4"} {
 			if err := s.DB.QueryRow(q).Scan(&copy); err != nil || !bytes.Equal(copy, photo) {

@@ -16,6 +16,7 @@ type officeStampQuery struct {
 	LocalOnly bool   `json:"local_only,omitempty"`
 }
 type stampOption struct {
+	Mail       *mailPolicy  `json:"mail,omitempty"`
 	From       string       `json:"valid_from,omitempty"`
 	Upcoming   bool         `json:"upcoming,omitempty"`
 	Review     bool         `json:"period_review,omitempty"`
@@ -341,6 +342,7 @@ func (r *officeStampResult) add(it stampOption) {
 		if prev.Kind != it.Kind || (!sameNotice && cleanTarget(prev.Name) != cleanTarget(it.Name)) || prev.Number != it.Number {
 			continue
 		}
+		r.Stamps[i].Mail = mergeMail(prev.Mail, it.Mail)
 		a, b := stampPeriod{prev.From, prev.Until}, stampPeriod{it.From, it.Until}
 		p, ok := mergePeriod(a, b)
 		if !ok {
@@ -569,7 +571,7 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 			continue
 		}
 		evidence := entry.Evidence
-		if !agentText(evidence, 300) || agentPrivateRE.MatchString(stampISODate.ReplaceAllString(evidence, "日期")) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(evidence) || invalidAssociation.MatchString(src.Title) {
+		if !agentText(evidence, 300) || agentPrivateRE.MatchString(stampISODate.ReplaceAllString(evidence, "日期")) || strings.ContainsAny(evidence, "<>") || invalidAssociation.MatchString(holdingText(evidence)) || invalidAssociation.MatchString(src.Title) {
 			continue
 		}
 		kind := markKind(entry.Kind)
@@ -614,13 +616,13 @@ func attachOfficeStamps(r *officeStampResult, data guideNative) {
 		} else if name != "" && (!guidePublicPlace(city, name) || !strings.Contains(text, cleanTarget(name))) || !hasMarkKind(text, kind) {
 			continue
 		}
-		if !agentHas(text, "加盖", "盖", "启用", "保管", "使用", "提供", "可求", "实寄", "投放", "放置", "受理") {
+		if !agentHas(holdingText(text), "加盖", "盖", "启用", "保管", "使用", "提供", "可求", "实寄", "投放", "放置", "受理") {
 			continue
 		}
 		period, ok := periodFor(data, src, *r.Office, kind, name, evidence, entry.Period, entry.Until, r.RequireDistrict)
 		if name == "" {
 			name = kind
 		}
-		r.add(stampOption{Name: name, Kind: kind, Source: "网页线索", Link: &src, From: period.From, Until: period.Until, Review: !ok})
+		r.add(stampOption{Mail: sourceMail(data, src, *r.Office, kind, name, r.RequireDistrict), Name: name, Kind: kind, Source: "网页线索", Link: &src, From: period.From, Until: period.Until, Review: !ok})
 	}
 }

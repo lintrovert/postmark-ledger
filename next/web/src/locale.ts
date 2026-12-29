@@ -345,12 +345,39 @@ const phrases: [string,string,string,string,string][]=[
   ["导出","Export","エクスポート","Exporter","Экспорт"]
 ]
 const catalog=new Map(phrases.map(([zh,en,ja,fr,ru])=>[zh,{zh,en,ja,fr,ru}]))
+const enriched=ref(false)
+let extended:Promise<void>|undefined
+function loadExtendedLocale(){
+ if(!extended)extended=import('./localeWork').then(({workPhrases})=>{
+  for(const [zh,en,ja,fr,ru] of workPhrases)catalog.set(zh,{zh,en,ja,fr,ru})
+  enriched.value=true
+  if(typeof document!=='undefined')refresh(document)
+ }).catch(()=>{extended=undefined})
+ return extended
+}
+export function uiCount(n:number,kind:'days'|'selected'|'late'|'total'|'fee'){
+  const templates={
+    days:['{n} 天','{n} d','{n} 日','{n} j','{n} дн.'],
+    selected:['已选 {n} 条','{n} selected','{n} 件選択','{n} sélectionnées','Выбрано {n}'],
+    total:['共 {n} 条','{n} records','計 {n} 件','{n} fiches','Всего {n}'],
+    late:['寄出满 {n} 天','Sent {n}+ days ago','発送後 {n} 日以上','Depuis {n} j ou plus','От {n} дней'],
+    fee:['合计相差 {n} 元','Difference ¥{n}','差額 {n} 元','Écart {n} ¥','Разница {n} юаней']
+  }
+  return templates[kind][['zh','en','ja','fr','ru'].indexOf(selected.value)].replace('{n}',kind==='fee'?n.toFixed(2):String(n))
+}
 export function uiText(key:string,lang:string=selected.value){
+  void enriched.value
   return catalog.get(key)?.[normalize(lang)]??key
 }
 
 // 仅处理下列控件的直接文本节点，不遍历业务表格、用户输入、模型回答和联系人资料。
 const fixedText=[
+  '.book-tabs button','.stamp-book>small','.stamp-book .stack>small','.matrix>div','.notebook summary',
+  '.check-pack summary','.pack-body .n-checkbox__label','.by-hint summary','.by-hint .actions>small',
+  '.stamp-top strong','.group-options .row>span','.strip-field>span','.choice-strip button',
+  '.model-panel h3','.form-panel h3','.form-panel .row:has(>.n-switch)','.mail-plan summary',
+  '.print-tools h3','.preview-heading h3','.print-types button','.print-tools .row>span','.print-footer b',
+  '.expander summary','.scanner-panel h2','.task-panel>.row>span','.form-panel label','.settings .n-checkbox__label',
   '.db h2','.db-grid dt','.db label','.db .db-title',
   '.setting-path b','.site-access strong','.site-access small','.install-login span','.install-sheet li span','.install-sheet a',
   '.updates strong','.updates small','.updates .notes summary','.updates .details span','.updates .choice-strip button',
@@ -365,7 +392,7 @@ const fixedText=[
   '.metric>small','.ledger-head>h2','.ledger>p.empty','.task-panel>.row>h2',
   'table thead th','.badge','.n-button__content','.n-dropdown-option-body__label',
   '.n-drawer-header__main','.n-card-header__main','.n-collapse-item__header-main',
-  '.n-input__placeholder','.dispatch .switcher>button','.dispatch .subhead>strong',
+  '.n-input__placeholder','.n-input__placeholder span','.dispatch .switcher>button','.dispatch .subhead>strong',
   'label:not(.row):not(.n-checkbox)','.receipt-head>b','.receipt dt','[data-ui-label]'
 ].join(',')
 const fixedAttrs='input[placeholder],textarea[placeholder],.sidebar button[title],button[aria-label],textarea[aria-label],nav[aria-label]'
@@ -412,6 +439,7 @@ function refresh(root:Document|Element){
 let observer:MutationObserver|undefined
 export function applyLocale(lang:string){
   selected.value=normalize(lang)
+  if(selected.value!=='zh')void loadExtendedLocale()
   if(typeof document==='undefined')return
   document.documentElement.lang=selected.value==='zh'?'zh-CN':selected.value
   refresh(document)

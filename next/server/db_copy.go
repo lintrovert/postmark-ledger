@@ -140,7 +140,7 @@ func makeDatabasePlan(ctx context.Context, db schemaReader, pg bool) (databasePl
 			if !available[origin] {
 				continue
 			}
-			if to != "" && (d.name == "postmark_preferences" || d.name == "postmark_agent_history" || d.name == "postmark_ai_settings") {
+			if to != "" && (d.name == "postmark_journal" || d.name == "postmark_preferences" || d.name == "postmark_agent_history" || d.name == "postmark_ai_settings") {
 				return copyUnsupported
 			}
 			q := quoteTable(origin)
@@ -317,7 +317,7 @@ func sealValue(h hash.Hash, value any) {
 	h.Write(length[:])
 	h.Write(data)
 }
-func readCopyTable(ctx context.Context, src schemaReader, pg bool, table copyTable, cols []string, output *sql.Tx) (tableSeal, error) {
+func readCopyTable(ctx context.Context, src schemaReader, pg bool, table copyTable, cols []string, output *sql.Tx, sink ...func([]any) error) (tableSeal, error) {
 	seal := tableSeal{cols: cols}
 	names := orderedColumns(cols)
 	query := "SELECT " + names + " FROM " + table.Source + migrationOrder(table.Keys, pg)
@@ -367,6 +367,11 @@ func readCopyTable(ctx context.Context, src schemaReader, pg bool, table copyTab
 			}
 			sealValue(digest, v)
 			data[i] = v
+		}
+		if len(sink) > 0 {
+			if err = sink[0](data); err != nil {
+				return seal, err
+			}
 		}
 		if output != nil {
 			if ins == nil {

@@ -9,6 +9,9 @@ import { PanelsTopLeft, Mails, Send, Images, MapPinned, Printer, Inbox, BookOpen
 import { api, siteName, preview, user, demoSession, admin, page, go, flash, refresh, records, show, toast, can, lastRow,drawer,draft,choices,selected } from './core'
 import HomeScreen from './HomeScreen.vue'
 import ReleaseNotes from './ReleaseNotes.vue'
+import {eligible as bookAccess,opened as bookOpened} from './stampBook'
+const StampBook=defineAsyncComponent(()=>import('./StampBook.vue'))
+watch(drawer,visible=>{if(visible)bookOpened.value=false})
 const Desk=defineAsyncComponent(()=>import('./Desk.vue'))
 const Settings=defineAsyncComponent(()=>import('./Settings.vue'))
 const RecordDrawer=defineAsyncComponent(()=>import('./RecordDrawer.vue'))
@@ -154,6 +157,7 @@ onMounted(()=>{
       <div v-else class="panel empty"><p>无法访问此页面</p><n-button @click="navigate('home')">返回工作台</n-button></div>
     </main>
   </div>
+  <StampBook v-if="bookAccess" :key="user?.username"/>
   <RecordDrawer v-if="drawer"/>
   <n-modal v-model:show="searchOpen" preset="card" title="搜索" style="width:min(560px,94vw)">
     <n-input v-model:value="search" clearable autofocus placeholder="输入信件编号、网点或戳名"/>

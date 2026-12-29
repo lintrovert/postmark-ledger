@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LetterNotes from './LetterNotes.vue'
+import {user as currentViewer} from './core'
 import {ref,computed,reactive} from 'vue'
 import {NButton,NInput,NSelect,NPopconfirm,NAlert} from 'naive-ui'
 import {api,preview,can,go,drawer,flash,refresh,dateISO,records,mode} from './core'
@@ -73,7 +75,7 @@ async function deliver(){
   <div class="grid2"><label>邮编<n-input v-model:value="form.postal_code"/></label><label v-if="!card">寄递范围<n-select v-model:value="form.destination_scope" :options="[{value:'domestic',label:'中国大陆'},{value:'international',label:'其他国家或地区'}]"/></label></div>
   <label v-if="form.destination_scope==='international'">国家或地区<n-input v-model:value="form.destination_country"/></label>
   <label>收件地址<n-input type="textarea" :rows="2" v-model:value="form.address"/></label>
-  <div v-if="!card" class="grid2"><template v-if="row.requested_postmark?.includes('、')"><label>邮戳明细<n-input v-model:value="form.requested_postmark"/></label><label>所求日期<input type="date" v-model="form.postmark_date"/></label></template><StampFields v-else v-model:value="form.requested_postmark"><label>所求日期<input type="date" v-model="form.postmark_date"/></label></StampFields></div>
+  <div v-if="!card" class="grid2"><template v-if="row.requested_postmark?.match(/[、／]/)"><label>邮戳明细<n-input v-model:value="form.requested_postmark"/></label><label>所求日期<input type="date" v-model="form.postmark_date"/></label></template><StampFields v-else v-model:value="form.requested_postmark"><label>所求日期<input type="date" v-model="form.postmark_date"/></label></StampFields></div>
   <div v-else class="grid2"><label>明信片主题<n-input v-model:value="form.postcard_subject"/></label><label>通知邮箱<n-input v-model:value="form.notification_email"/></label></div>
   <div class="grid2"><label>物流公司<n-select :options="carriers" v-model:value="form.outbound_carrier"/></label><label>寄出单号<n-input v-model:value="form.tracking_number"/></label></div>
   <div class="grid2" v-if="!card"><label>回邮公司<n-select :options="carriers" v-model:value="form.return_carrier"/></label><label>回邮单号<n-input v-model:value="form.return_tracking_number"/></label></div>
@@ -81,6 +83,7 @@ async function deliver(){
   <n-button type="primary" :loading="busy" attr-type="submit">保存信件</n-button>
  </form>
  <n-alert v-if="err" type="warning">{{err}}</n-alert>
+ <LetterNotes v-if="pool&&!edit&&!card&&!preview&&!currentViewer?.read_only_demo" :key="row.letter_no+':'+row.revision" :row="row"/>
  <PoolEdit v-if="pool&&!edit" :pool="pool" @saved="emit('saved')"/>
  <details v-if="row.sent_date&&!card" class="expander"><summary>物流进度</summary><div class="stack">
    <div class="actions"><n-select v-model:value="leg" style="width:110px" :options="[{value:'outbound',label:'寄出'},{value:'return',label:'回邮'}]" @update:value="tracking=null"/>

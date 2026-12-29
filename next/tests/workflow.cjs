@@ -124,7 +124,7 @@ async function run(){
    checked(['未查到明确期限','已过期','未启用','使用期限待核对','2020-01-01 至 2099-12-31'].every(t=>periods.includes(t)),'逐枚显示期限和缺失提示')
    checked(await get('.office-mark').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth+1)),'时间与按钮排列不溢出')
    await snap('多枚戳和使用期限')
-   await get('.office-mark').filter({hasText:'芦花'}).getByRole('button').click()
+   await get('.office-mark').filter({hasText:'芦花'}).getByRole('button',{name:'一键求戳',exact:true}).click()
    await get('.detail .stamp-fields input:not([type=checkbox])').first().waitFor()
    checked(await get('.detail .stamp-fields input:not([type=checkbox])').first().inputValue()==='芦花'&&requests.filter(x=>x[1]==='/api/letters').length===countBefore,'展开后所选戳种正确且没有提交')
    await button('取消').last().click()

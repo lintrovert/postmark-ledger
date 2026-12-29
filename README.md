@@ -2,7 +2,7 @@
 
 求戳信、明信片与多人合寄管理。把一段留言整理成草稿，核对盖戳网点和物品数量，打印求戳信，收到回信后按人分寄。
 
-**社区版 · [2.0.0-beta.82](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.82)**　邮迹可以自行部署。演示模式使用合成数据，不需要数据库或模型密钥。
+**社区版 · [2.0.0-beta.83](https://github.com/lintrovert/postmark-ledger/releases/tag/v2.0.0-beta.83)**　邮迹可以自行部署。演示模式使用合成数据，不需要数据库或模型密钥。
 
 [使用指南](next/README.md) · [安装与配置](next/server/README.md) · [数据库](next/DATABASE.md) · [迁移与备份](next/ops/README.md) · [HOTA 更新](next/HOTA.md) · [测试记录](next/TESTS.md) · [待办](next/TODO.md)
 
@@ -10,10 +10,10 @@
 
 | 下载 | 运行方式 |
 | --- | --- |
-| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.82/postmark-community-2.0.0-beta.82-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
-| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.82/postmark-community-2.0.0-beta.82-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
-| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.82/postmark-community-2.0.0-beta.82-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
-| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.82/SHA256SUMS.txt) | 按文件名核对下载内容 |
+| [Windows x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-windows-x64.zip) | 解压到独立目录，双击 `start-demo.cmd` |
+| [Linux x64](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-linux-x64.tar.gz) | 解压后在发行目录运行下方命令 |
+| [源码包](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/postmark-community-2.0.0-beta.83-source.zip) | 前端使用 Vue 3、TypeScript 和 Naive UI，后端使用 Go 和 Gin |
+| [SHA-256 校验文件](https://github.com/lintrovert/postmark-ledger/releases/download/v2.0.0-beta.83/SHA256SUMS.txt) | 按文件名核对下载内容 |
 
 ```sh
 chmod +x postmark postmark-migrate postmark-hota
@@ -21,6 +21,8 @@ chmod +x postmark postmark-migrate postmark-hota
 ```
 
 打开 [本机工作台](http://localhost:8094/)，选择管理员或普通成员体验。演示服务只监听本机，重启清空数据。请勿开放到公网。
+
+文件名含 `-hota-` 的 ZIP 仅供更新中心上传，`builds.json` 供核验版本与摘要。新安装请用上方完整包。
 
 ## 从一条留言开始
 
@@ -31,7 +33,16 @@ chmod +x postmark postmark-migrate postmark-hota
 3. **寄送与打印**　地址和二维码分开打印，二维码标明总包或单件。求戳信与清单共用一个入口，可用 A4 纸或标签纸，另有外封贴纸。
 4. **回收与分寄**　扫码核收，登记缺失或损坏。可将同一人的多封回信合并寄回，跟踪寄回批次和签收情况。
 
-## 2.0.0-beta.82 新增功能
+## 2.0.0-beta.83 新增功能
+
+- 在原有查戳结果中区分使用期、函寄受理和截止条件。同局可多选，分别或同张加盖，备用件单独统计。
+- 从工作台或图鉴进入「我的集戳」，查看收藏、订阅、成功率和往返时间，导入公开攻略。核收时可按文字线索找回没有清晰二维码的信件。
+- 打印与寄出前核对装封。二维码优先使用站点设置。导出可选择简表、明细和按条件导出。详情页可记录求戳反馈和分摊三段邮费。
+- 管理员可独立测试网页搜索，选择内置物流查询。新增加密归档、恢复、找回邮件队列和单独的更新中心程序包。
+
+[本版使用方法](next/README.md) · [加密备份与恢复](next/ops/README.md) · [更新中心上传](next/HOTA.md)
+
+## 安装和数据库
 
 - **首装向导**　在完整发行目录运行 `./postmark -setup -addr 127.0.0.1:8091 -web web`。Windows 使用 `.\postmark.exe`。按本机控制台的一次性地址创建管理员。
 - **数据库迁移**　支持 MySQL、MariaDB 与 PostgreSQL。已有站点可从「系统管理 → 数据库」连接独立空库，预检范围、确认库名、复制并校验，成功后切换，保留原库。详见[数据库说明](next/DATABASE.md)。
