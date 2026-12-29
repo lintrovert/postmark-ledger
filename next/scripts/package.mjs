@@ -68,7 +68,7 @@ for(const platform of ['windows','linux','source']){
  writeFileSync(path.join(dir,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n---------------\n\n')+'\n')
  if(platform==='source'){
   for(const [sub,pattern] of [
-   ['server',/^(?:[\w-]+\.go|go\.(mod|sum)|model_catalog\.json|(?:settings|postgres)\.sql|nginx\.conf\.example)$/],
+   ['server',/^(?:[\w-]+\.go|go\.(mod|sum)|model_catalog\.json|visit_places\.json|(?:settings|postgres)\.sql|nginx\.conf\.example)$/],
    ['ops',/^(?:migrate(?:_test)?\.go|\.gitignore)$/],
    ['web',/^(?:package(?:-lock)?\.json|tsconfig\.json|index\.html|vite\.config\.ts|\.gitignore)$/],
    ['web/src',/^[A-Za-z0-9_-]+\.(?:ts|css|vue)$/],

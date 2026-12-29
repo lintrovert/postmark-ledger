@@ -9,11 +9,12 @@ import (
 )
 
 type officeStampQuery struct {
-	Office    string `json:"office"`
-	Region    string `json:"region,omitempty"`
-	ID        string `json:"office_id,omitempty"`
-	Refresh   bool   `json:"refresh,omitempty"`
-	LocalOnly bool   `json:"local_only,omitempty"`
+	LocationType string `json:"location_type,omitempty"`
+	Office       string `json:"office"`
+	Region       string `json:"region,omitempty"`
+	ID           string `json:"office_id,omitempty"`
+	Refresh      bool   `json:"refresh,omitempty"`
+	LocalOnly    bool   `json:"local_only,omitempty"`
 }
 type stampOption struct {
 	Mail       *mailPolicy  `json:"mail,omitempty"`
@@ -34,9 +35,10 @@ type designHint struct {
 	Source guideSource `json:"source"`
 }
 type officeStampResult struct {
-	Reusable        bool         `json:"reusable,omitempty"`
-	Motifs          []designHint `json:"motifs,omitempty"`
-	Hints           []string     `json:"unconfirmed_titles,omitempty"`
+	Locations       []locationHit `json:"locations,omitempty"`
+	Reusable        bool          `json:"reusable,omitempty"`
+	Motifs          []designHint  `json:"motifs,omitempty"`
+	Hints           []string      `json:"unconfirmed_titles,omitempty"`
 	followUp        *guidePlan
 	Related         []guideSource    `json:"related,omitempty"`
 	Query           officeStampQuery `json:"query"`
@@ -87,6 +89,10 @@ func officeQuestion(in agentInput) (officeStampQuery, bool) {
 
 func (r officeStampResult) summary() string {
 	switch {
+	case r.Note != "" && r.Office == nil && len(r.Choices) == 0:
+		return r.Note
+	case r.Office == nil && len(r.Locations) > 0:
+		return locationSummary(r.Locations)
 	case r.Office == nil && len(r.Choices) > 0:
 		return "有多家同名或相似网点，请先选定一家。"
 	case r.Office == nil:
@@ -155,6 +161,32 @@ func lookupOfficeStamps(c *RequestContext, q officeStampQuery) (officeStampResul
 	q.Office = strings.TrimSpace(q.Office)
 	q.Region = strings.TrimSpace(q.Region)
 	result := officeStampResult{Query: q, Stamps: []stampOption{}, Status: "local"}
+	if q.LocationType != "" && (!placeFilter(q.LocationType) || q.ID != "" || q.Region != "" && (!officeArea.MatchString(q.Region) || guideSensitiveRE.MatchString(q.Region)) || q.Office != "" && (!locationNameRE.MatchString(q.Office) || locationNoise.MatchString(q.Office))) {
+		return result, apiError(422, "请核对城市、地点类别与公开名称。")
+	}
+	result.Locations = matchingLocations(c, q)
+	if q.LocationType != "" {
+		result.Reusable = len(result.Locations) > 0
+		if !result.Reusable {
+			result.Note = "该范围暂无已收录的地点，请换一个类别或补充名称。"
+		} else if len(result.Locations) >= 60 {
+			result.Note = "仅显示前 60 条，请缩小地区或输入具体名称。"
+		}
+		return result, nil
+	}
+	if q.ID == "" && digitsOnly.MatchString(q.Office) && len(q.Office) >= 3 && len(q.Office) <= 6 && (q.Region == "" || officeArea.MatchString(q.Region) && !guideSensitiveRE.MatchString(q.Region)) {
+		result.Reusable = len(result.Locations) > 0
+		if !result.Reusable {
+			result.Note = "未找到相应地点，请补充场馆名和所在城市。"
+		}
+		return result, nil
+	}
+	if len(result.Locations) > 0 && (!officeSuffix.MatchString(q.Office) || themeOfficeRE.MatchString(q.Office) || slices.ContainsFunc(result.Locations, func(v locationHit) bool {
+		return strings.HasSuffix(compactOffice(q.Office), compactOffice(v.LocationName))
+	})) {
+		result.Reusable = true
+		return result, nil
+	}
 	rows, exact, err := locateOffices(c, q)
 	if err != nil {
 		return result, err
@@ -186,6 +218,9 @@ func lookupOfficeStamps(c *RequestContext, q officeStampQuery) (officeStampResul
 		result.Note = "已审核图鉴暂不可用。"
 	}
 	for _, ref := range guideReferenceList(c) {
+		if ref.LocationType != "" {
+			continue
+		}
 		if !areaAgrees(office.Region, ref.Region) || len(ref.Keywords) == 0 || !guidePublicPlace(ref.Region, ref.Keywords[0]) {
 			continue
 		}

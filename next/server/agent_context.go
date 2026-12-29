@@ -11,6 +11,7 @@ import (
 
 // 历史记录以账号、安装版本和会话三者定位。对外只提供查戳、建单所需的内容，不传信件、地址或网页正文。
 type conversationContext struct {
+	place         *officeStampQuery
 	messages      []agentMessage
 	notes         []json.RawMessage
 	bytes         int
@@ -43,6 +44,14 @@ func previousTurn(a agentResponse) *agentDraft {
 
 func (h *conversationContext) add(turn conversationTurn) {
 	a := turn.Answer
+	h.place = nil
+	if p := a.OfficeStamps; p != nil && p.Office == nil && len(p.Locations) > 0 {
+		q := p.Query
+		h.place = &q
+	} else if a.Intent == "stamp" && len(a.Locations) == 1 && len(a.Candidates) == 0 {
+		p := a.Locations[0]
+		h.place = &officeStampQuery{Region: p.Region, Office: p.LocationName, LocalOnly: true}
+	}
 	d := previousTurn(a)
 	if d != nil {
 		h.legacyKeyword = ""

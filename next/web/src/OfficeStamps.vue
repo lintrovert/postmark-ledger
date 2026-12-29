@@ -5,6 +5,7 @@ import {NButton,NCheckbox,NInputNumber} from 'naive-ui'
 import {ArrowUpRight,ChevronRight,MapPin,RefreshCw} from '@lucide/vue'
 import {api,preview,create,can,drawer,type Office,type Draft,type StampAtOffice,type OfficeInventory,type OfficeQuery} from './core'
 import ChoiceStrip from './ChoiceStrip.vue'
+import StampLocations from './StampLocations.vue'
 import {stampTime,canRequestStamp,mailSummary} from './stampTime'
 import {fromAtlas} from './stampKinds'
 
@@ -84,19 +85,21 @@ function requestMark(item:StampAtOffice){
 }
 </script>
 <template>
-<section :class="['office-stamps',{compact}]" aria-label="网点邮戳" :aria-busy="busy">
+<section  :class="['office-stamps',{compact,'only-places':result?.locations?.length&&!office&&!result.choices?.length}]" aria-label="网点邮戳" :aria-busy="busy">
  <button v-if="previous&&!busy" class="linky expand" type="button" @click="result=previous;previous=undefined;error=''">重新选择网点</button>
  <p v-if="busy" role="status">正在核对网点和可盖的邮戳…</p>
  <p v-else-if="error" class="danger" role="alert">{{error}}</p>
  <template v-else-if="result">
-  <template v-if="!office">
-   <b>{{result.choices?.length?'请先选定邮局':'没有找到匹配的网点'}}</b>
-   <small>{{result.note||(result.choices?.length?'请按所在区县和地址区分。':'请补充城市或网点全名。')}}</small>
+  <small v-if="result.note&&result.locations?.length">{{result.note}}</small>
+  <StampLocations :places="result.locations"/>
+  <template v-if="!office&&(!result.locations?.length||result.choices?.length)">
+   <b>{{result.choices?.length?'请先选定邮局':'没有找到匹配的邮局或盖戳点'}}</b>
+   <small>{{result.note||(result.choices?.length?'请按所在区县和地址区分。':'请补充城市、场馆或地点全名。')}}</small>
    <button v-for="o in result.choices" :key="o.id" class="office-pick" @click="choose(o)">
     <MapPin/><span><strong>{{o.institution_name}}</strong><small>{{o.address}}　{{o.postal_code}}</small></span><ChevronRight/>
    </button>
   </template>
-  <template v-else>
+  <template v-else-if="office">
    <div class="row stamp-top"><b>{{compact?'本局邮戳':office.institution_name}}</b>
     <small>{{stamps.length}} 款 · {{status}}</small><span class="spacer"/>
     <button v-if="bookAccess&&can('manage_records')" class="linky" @click="pinStamp(office)">关注本局</button>
@@ -169,4 +172,5 @@ function requestMark(item:StampAtOffice){
 .uncertain{color:var(--sub);font-weight:550}.hint-title,.related small{display:block;margin-top:6px}.office-mark :deep(.n-button){flex-shrink:0}
 .expand{justify-self:start}.motif{display:grid;gap:4px;line-height:1.7}.motif a{display:inline-flex;align-items:center}.stamp-time{display:inline-block;max-width:100%;text-wrap:balance}.stamp-time::before{content:" · ";white-space:pre}.office-mark small{line-height:1.65}
 @media(max-width:550px){.stamp-time{display:block}.stamp-time::before{content:none}.office-stamps,.agent .office-stamps,.office-stamps.compact{padding:13px}.office-mark{gap:8px}.stamp-top{gap:5px}}
+.office-stamps.only-places,.agent .office-stamps.only-places{background:transparent;border:0;padding:0}
 </style>

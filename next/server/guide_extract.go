@@ -100,6 +100,12 @@ func claimRows(value any) ([]guideClaim, bool) {
 		if !ok {
 			continue
 		}
+		if t, _ := row["location_type"].(string); t != "" && t != "post_office" {
+			continue
+		}
+		if place, _ := row["location_name"].(string); place != "" {
+			continue
+		}
 		name, _ := row["office_name"].(string)
 		evidence, _ := row["evidence"].(string)
 		if period, _ := row["period"].(string); period != "" && agentText(period, 120) && !otherPostmark.MatchString(period) {
@@ -266,6 +272,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	parsed := false
 	if err == nil {
 		refs, parsed = parseGuideClaims(body)
+		attachLocationSources(c, r, body, data, srcs)
 	}
 	var items []guideSource
 	for _, s := range srcs {
@@ -448,7 +455,7 @@ func guideAttach(c *RequestContext, r *guideResult, data guideNative) {
 	}
 	sortedSources(r.Sources, r.guidePlan)
 	r.Candidates, _ = stampMerge(r.Candidates)
-	if len(r.Candidates) == before && len(r.Leads) == 0 {
+	if len(r.Candidates) == before && len(r.Leads) == 0 && len(r.Locations) == 0 {
 		warning := "没有可与网点名录交叉核对的新增盖戳线索。"
 		if len(srcs) == 0 {
 			warning = "未返回可核实的公开文章链接。"

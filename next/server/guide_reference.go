@@ -10,6 +10,7 @@ import (
 
 // 可选的站点线索是名录以外的资料，只记录戳与网点的关联。地址、邮编一律回查名录。
 type guideReference struct {
+	stampLocation
 	Region   string   `json:"region"`
 	Keywords []string `json:"keywords"`
 	Kind     string   `json:"stamp_kind"`
@@ -61,7 +62,13 @@ func inferReferenceCity(c *RequestContext, keyword string) string {
 func guideLocal(c *RequestContext, plan *guidePlan) guideResult {
 	result := guideResult{guidePlan: *plan, Warnings: []string{}, Sources: []guideSource{}, Candidates: []stampOffice{}}
 	signalGuides(c, &result)
-	for i, ref := range guideReferenceList(c) {
+	for i, ref := range placeReferences(c) {
+		if ref.LocationType != "" {
+			if v, ok := referenceLocation(ref); ok {
+				result.addPlace(c, v)
+			}
+			continue
+		}
 		if ref.Kind != plan.StampKind || !slices.Contains(ref.Keywords, plan.Keyword) || !guidePublicPlace(ref.Region, plan.Keyword) || !officeText.MatchString(ref.Office) {
 			continue
 		}

@@ -3,7 +3,8 @@ import {stampTime,canRequestStamp,mailSummary} from './stampTime'
 import {computed,ref} from 'vue'
 import {NModal,NButton,NInput} from 'naive-ui'
 import {ArrowRight,ExternalLink,FileText,ChevronDown} from '@lucide/vue'
-import {api,create,flash,can,preview,type Reply,type Office,type StampLead,type Draft} from './core'
+import StampLocations from './StampLocations.vue'
+import {api,create,flash,can,preview,type Reply,type Office,type StampLead,type StampLocation,type Draft} from './core'
 import {stampLabel,unitFor,greeting} from './printText'
 const props=defineProps<{answer:Reply;searchable:boolean}>()
 const draft=computed(()=>props.answer.draft)
@@ -12,6 +13,8 @@ const manual=ref(false),showLetter=ref(false),more=ref(false),looking=ref(false)
 const custom=ref<Office>({institution_name:'',address:'',postal_code:''})
 const extra=ref<Office[]>([]),links=ref<{url:string;title:string;index?:number}[]>([])
 const newLeads=ref<StampLead[]>([])
+const newPlaces=ref<StampLocation[]>()
+const places=computed(()=>newPlaces.value||props.answer.locations||[])
 const leads=computed(()=>[...new Map([...newLeads.value,...(props.answer.leads||[])].filter(x=>x.source&&(x.source.url===''||x.source.url?.startsWith('https://'))).map(x=>[x.office_name,x])).values()])
 const lead=computed(()=>leads.value[0])
 const selected=ref<Office|undefined>(props.answer.candidates?.find(o=>o.institution_name===props.answer.draft?.office_hint))
@@ -83,18 +86,20 @@ async function lookup(){
   extra.value=result.candidates||[]
   links.value=result.sources||[]
   newLeads.value=result.leads||[]
-  if(!links.value.length)flash('没有找到可核对的网页来源。')
+  newPlaces.value=result.locations||[]
+  if(!links.value.length&&!newPlaces.value?.length)flash('没有找到可核对的网页来源。')
  }catch(e){flash((e as Error).message)}finally{looking.value=false}
 }
 </script>
 <template>
-<section class="draft-answer">
+<section class="draft-answer" :class="{located:places.length&&!first}">
  <template v-if="!selected||!draft">
   <div class="row lookup-head" v-if="guide">
    <strong>{{[guide.region,guide.stamp_name||(guide.landmark?'':guide.keyword),guide.stamp_kind].filter(Boolean).join(' · ')}}</strong>
    <small>{{sourceInfo}}</small>
   </div>
   <div v-if="hints.length" class="lookup-hints"><small v-for="hint in hints" :key="hint">{{hint}}</small></div>
+  <StampLocations :places="places" :draft="draft" @select="choose"/>
   <div v-if="first" class="found-office">
    <div><b>{{first.institution_name}}</b><p>{{first.address}}　{{first.postal_code}}</p>
     <small>{{first.source}}<template v-if="first.source_index"> · {{stampTime(first)}}</template> · {{first.source_index||first.mail?mailSummary(first):'持戳及函寄待核实'}}</small>
@@ -109,10 +114,10 @@ async function lookup(){
     <a v-if="lead.source.url" class="lead-source" :href="lead.source.url" target="_blank" rel="noopener noreferrer">{{lead.source.title}} <ExternalLink/></a>
     <small v-else>{{lead.source.title}}</small>
   </div></div>
-  <p v-else>{{question}}</p>
+  <p v-else-if="!places.length">{{question}}</p>
   <div class="actions small-tools">
-   <button v-if="guide||sources.length||offices.length>1" class="linky" @click="more=!more">{{more?'收起':offices.length>1?'其他网点和出处':'查看出处'}}<ChevronDown/></button>
-   <button v-if="draft" @click="manual=!manual">{{manual?'取消填写':'手动填写网点'}}</button>
+   <button v-if="guide&&(!places.length||searchable)||sources.length||offices.length>1" class="linky" @click="more=!more">{{more?'收起':offices.length>1?'其他网点和出处':'查看出处'}}<ChevronDown/></button>
+   <button v-if="draft" @click="manual=!manual">{{manual?'取消填写':places.length?'另填已核实的收件邮局':'手动填写网点'}}</button>
   </div>
   <div v-if="more" class="source-sheet">
    <small v-if="first">{{first.detail}}</small>
@@ -165,7 +170,7 @@ async function lookup(){
 </n-modal>
 </template>
 <style scoped>
-.lookup-hints{display:flex;gap:4px 16px;flex-wrap:wrap}.lookup-hints small{font-size:12px}
+.draft-answer.located{background:transparent;padding:0;border:0}.lookup-hints{display:flex;gap:4px 16px;flex-wrap:wrap}.lookup-hints small{font-size:12px}
 .lead-source{font-size:12px}.lead-source .lucide{width:13px;height:13px}
 .draft-answer{display:grid;gap:10px;padding:15px 17px;margin:9px 0 12px;background:var(--soft);border:1px solid var(--line);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .draft-lines,.source-sheet{display:grid;gap:6px}
