@@ -7,6 +7,8 @@ import {applyLocale,uiLocale,uiDateLocale} from './locale'
 import { NConfigProvider,NButton,NInput,NModal,NPopconfirm,darkTheme,zhCN,dateZhCN } from 'naive-ui'
 import { PanelsTopLeft, Mails, Send, Images, MapPinned, Printer, Inbox, BookOpen, Shell, LogOut, SlidersHorizontal, PanelLeft, Search, Moon, Sun, ArrowRight, UserRound, ExternalLink, Stamp, LayoutGrid, Globe, X, ChevronRight } from '@lucide/vue'
 import { api, siteName, preview, user, demoSession, admin, page, go, flash, refresh, records, show, toast, can, lastRow,drawer,draft,choices,selected } from './core'
+import HomeScreen from './HomeScreen.vue'
+import ReleaseNotes from './ReleaseNotes.vue'
 const Desk=defineAsyncComponent(()=>import('./Desk.vue'))
 const Settings=defineAsyncComponent(()=>import('./Settings.vue'))
 const RecordDrawer=defineAsyncComponent(()=>import('./RecordDrawer.vue'))
@@ -57,7 +59,10 @@ async function menu(key:string){
   if(key==='switch'){user.value=demoSession(!admin.value);navigate('home');flash(admin.value?'管理员视角':'普通用户视角');return}
   navigate(key)
 }
-watch(dark,()=>document.documentElement.dataset.theme=dark.value?'dark':'light')
+watch(dark,()=>{
+  document.documentElement.dataset.theme=dark.value?'dark':'light'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark.value?'#20232e':'#ffffff')
+})
 watch(user,u=>{
  if(u?.site_name)siteName.value=u.site_name
  if(u?.language)applyLocale(u.language)
@@ -67,6 +72,7 @@ watch(user,u=>{
  }else if(u.theme)dark.value=u.theme==='dark'||u.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches
 })
 watch([title,siteName,user,activeSettings],()=>{
+ document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',siteName.value)
  if(!publicPage)document.title=user.value?(inSettings.value?activeSettings.value[1]:title.value)+' · '+siteName.value:siteName.value+' · Postmark Ledger'
 },{immediate:true})
 onMounted(()=>{
@@ -111,6 +117,7 @@ onMounted(()=>{
       </button>
     </div></nav>
     <div class="navbottom">
+      <HomeScreen @open="mobileOpen=false"/>
       <button v-if="admin && page!=='admin'" title="系统管理" @click="navigate('admin')"><SlidersHorizontal/><span>系统管理</span></button>
       <button v-if="preview" @click="menu('switch')" title="切换预览账号"><UserRound/><span>{{admin?'预览普通用户视角':'预览管理员视角'}}</span></button>
       <div class="user-bar">
@@ -133,6 +140,7 @@ onMounted(()=>{
       </nav>
       <div class="spacer"></div>
       <button class="global-search" aria-label="搜索" @click="searchOpen=true"><Search/><span>搜索信件、网点</span><kbd>Ctrl K</kbd></button>
+      <ReleaseNotes/>
       <button class="square" aria-label="切换外观" @click="dark=!dark"><Sun v-if="dark"/><Moon v-else/></button>
       <span v-if="preview" class="sample">设计预览</span>
     </header>

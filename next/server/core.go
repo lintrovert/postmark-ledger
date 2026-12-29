@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lintrovert/postmark-ledger/server/internal/hota"
 )
 
 // 每个进程实例各自持有模块状态。演示数据不得与 MySQL 连接共存。
@@ -27,6 +28,9 @@ type Server struct {
 	accounts                  *sql.DB
 	sender                    accountSender
 	siteHost                  string
+	siteEdit                  sync.Mutex
+	direct                    *siteTLS
+	updates                   *hota.Manager
 	localOnly                 bool
 	rootUsername, rootVersion string
 }
@@ -70,7 +74,8 @@ func newServer(accounts *sql.DB, demo bool, rootUsername, rootVersion string) *S
 	s.router.HandleMethodNotAllowed = true
 	s.router.NoMethod(func(g *gin.Context) { g.JSON(405, gin.H{"error": "不支持的请求方法。"}) })
 	s.router.NoRoute(func(g *gin.Context) { g.JSON(404, gin.H{"error": "没有找到该接口。"}) })
-	s.Public("GET /api/health", func(c *RequestContext) error { return c.JSON(200, gin.H{"ok": true, "demo": s.Demo}) })
+	s.Public("GET /api/health", health)
+	s.registerUpdates()
 	s.Public("POST /api/auth", auth)
 	s.Public("GET /api/site", site)
 	registerSettings(s)
@@ -81,6 +86,12 @@ func newServer(accounts *sql.DB, demo bool, rootUsername, rootVersion string) *S
 }
 
 func (s *Server) Close() error {
+	if s.updates != nil {
+		s.updates.Close()
+	}
+	if s.direct != nil {
+		s.direct.shutdown()
+	}
 	var err error
 	s.State.Range(func(_, v any) bool {
 		if closer, ok := v.(io.Closer); ok {

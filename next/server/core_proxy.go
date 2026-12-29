@@ -41,6 +41,9 @@ func configuredSiteHost() (string, error) {
 // 仅信任本机直连反代，不能从 X-Forwarded-Host 或客户端自报地址决定站点。
 func (s *Server) validateSource(r *http.Request) bool {
 	if s.siteHost == "" {
+		if r.TLS != nil && s.direct != nil {
+			return s.direct.acceptHost(r)
+		}
 		return !s.localOnly || localAddress(r.Host)
 	}
 	remote, port, err := net.SplitHostPort(r.RemoteAddr)

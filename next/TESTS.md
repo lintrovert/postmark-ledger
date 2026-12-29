@@ -1,5 +1,7 @@
 # 独立版验收记录
 
+2.0.0-beta.81 增加 iPhone 主屏幕、访问地址、内置 HTTPS、托管证书和 HOTA v1。测试覆盖本机 HTTPS 握手、地址锁、反代隔离、模拟签发与续期、推送与主动检查共用一份签名清单、错误域名和发行版拒收、重复通知、同版本替包拦截，以及真实子进程启动失败后的回滚。
+
 RC8 增加跨城市连续查询、分字段修正、回到早期目标、历史恢复、长对话和账号隔离测试。浏览器用合成地点验证查戳、补充网点所在地、补充地标、切换查戳页面、恢复历史、改地点和补数量，检查整个过程不会提前提交信件。
 
 RC7.4 增加首页发送、等待和停止测试，覆盖网络请求中断、迟到的回复、按 Esc 取消、切换对话、长按回车、长留言滚动、离开首页、失败重试和减少动态效果。
@@ -12,7 +14,7 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 
 ## 本机实测范围
 
-- Go + Gin 的 73 组顶层测试，包括独立 MariaDB 空库初始化、原有管理员密码格式、分表成员与独立成员库、角色权限、登录安全、邮件确认和密码找回、信件事务回滚、并发防重、批次与参与者隔离、公开扫码、图库与收藏。
+- Go + Gin 的 93 组顶层测试，包括独立 MariaDB 空库初始化、原有管理员密码格式、分表成员与独立成员库、角色权限、登录安全、邮件确认和密码找回、信件事务回滚、并发防重、批次与参与者隔离、公开扫码、图库与收藏。
 - 2 组独立迁移测试覆盖 SQLite WAL 快照和 MySQL 模拟客户端，另执行 go vet 及 go mod verify。
 - 支持百炼、DeepSeek 官方和小米 MiMo。使用本地模拟的 HTTP 服务验证模型参数、结构化响应、服务商密钥隔离和网页检索。
 - 已在隔离环境核对先查戳、默认本人、数量分歧、对话历史读取与删除隔离、广场支局简称、胜利路邮政所候选优先级、门牌定位估算、重名地点、来源校验、合寄数量变化和否定寄回要求。
@@ -26,6 +28,8 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 
 ```powershell
 $env:POSTMARK_TEST_MYSQL_HOME = 'D:\xampp\mysql'
+$env:POSTMARK_TEST_PHP = 'D:\xampp\php\php.exe'
+$env:POSTMARK_TEST_73DESK = 'D:\fixtures\73desk'
 go test -v -count=1 ./...
 go vet ./...
 go mod verify
@@ -34,11 +38,12 @@ go vet ../ops/migrate.go ../ops/migrate_test.go
 go build -o postmark.exe .
 Set-Location ../web
 npm ci
+npx playwright install webkit
 npm run build
 npm test
 ```
 
-浏览器测试需要本机 Chrome。Linux 可用不带 .exe 的后端程序，MariaDB 集成夹具按 Windows 工具路径实现。
+浏览器测试需要本机 Chrome 和 Playwright WebKit。主屏幕、站点地址和在线更新另有 62 项浏览器断言。WebKit 采用 iPhone 视口和独立启动标记，未操作实体 iPhone。自动证书签发、安装包服务器及浏览器内的升级交互使用隔离替身。真实切换和回滚由 Go 测试中启动的隔离进程验证。指定 PHP 和不含运行数据的 73Desk 源码测试副本时，验收还会在回环端口运行实际的 PHP 接收器，使用临时 SQLite 库和测试密钥。未设置这两项时会跳过相应互操作测试。正式运行不依赖 PHP。Linux 可用不带 .exe 的后端程序，MariaDB 集成夹具按 Windows 工具路径实现。
 
 ## 上线前仍需核验
 

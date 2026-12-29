@@ -27,7 +27,7 @@ func newDemoServer() *Server {
 	mustExec(`
 PRAGMA foreign_keys=ON;
 CREATE TABLE qsl_platform_users(id TEXT PRIMARY KEY,username TEXT COLLATE NOCASE UNIQUE,password_hash TEXT,email TEXT,display_name TEXT,status TEXT DEFAULT 'pending',can_invite INT DEFAULT 0,ban_until TEXT,permissions TEXT,database_name TEXT,install_version TEXT,created_at TEXT,approved_at TEXT);
-CREATE TABLE qsl_platform_settings(id INT PRIMARY KEY,registration_open INT DEFAULT 0,invites_enabled INT DEFAULT 0,invite_days INT DEFAULT 7,site_url TEXT DEFAULT 'http://127.0.0.1:8091');
+CREATE TABLE qsl_platform_settings(id INT PRIMARY KEY,registration_open INT DEFAULT 0,invites_enabled INT DEFAULT 0,invite_days INT DEFAULT 7,site_url TEXT DEFAULT '');
 CREATE TABLE qsl_platform_audit(id INTEGER PRIMARY KEY,actor TEXT,action TEXT,target TEXT,details TEXT,created_at TEXT);
 CREATE TABLE qsl_platform_invites(token_hash TEXT PRIMARY KEY,issuer TEXT,expires_at TEXT,used_by TEXT,revoked INT DEFAULT 0,created_at TEXT,banned INT DEFAULT 0,deleted INT DEFAULT 0);
 CREATE TABLE postmark_request_limits(client_hash TEXT PRIMARY KEY,window_start INT,attempts INT DEFAULT 0);

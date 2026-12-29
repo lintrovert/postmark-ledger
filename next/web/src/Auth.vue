@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HomeScreen from './HomeScreen.vue'
 import { computed, onMounted, ref } from 'vue'
 import { NButton, NCheckbox, NInput } from 'naive-ui'
 import { ArrowLeft, Stamp } from '@lucide/vue'
@@ -148,6 +149,7 @@ async function submit() {
         <template v-if="step === 'login'">还没有账号？<button type="button" :disabled="busy" @click="change('register')">注册账号</button></template>
         <button v-else type="button" :disabled="busy" @click="change('login')"><ArrowLeft /> 返回登录</button>
       </div>
+      <HomeScreen v-if="step==='login'" login/>
       <div v-if="local" class="examples">
         <small>{{ preview ? '仅预览页面，不会提交数据。' : '服务重启后演示数据清空。' }}请勿填写真实资料。</small>
         <div v-if="step === 'login'" class="samples">

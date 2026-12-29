@@ -1,0 +1,445 @@
+package hota
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func reply(code int, data []byte) *http.Response {
+	return &http.Response{StatusCode: code, Body: io.NopCloser(bytes.NewReader(data)), Header: make(http.Header), ContentLength: int64(len(data))}
+}
+func testConfig(t *testing.T) (Config, *rsa.PrivateKey) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Dir: filepath.Join(t.TempDir(), "hota"), Edition: "community", key: &key.PublicKey}
+	if err = cfg.Prepare(""); err != nil {
+		t.Fatal(err)
+	}
+	return cfg, key
+}
+func testZIP(t *testing.T, bin []byte, build int64, extra ...string) []byte {
+	t.Helper()
+	var output bytes.Buffer
+	w := zip.NewWriter(&output)
+	put := func(name string, data []byte) {
+		file, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = file.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(executable(), bin)
+	put("web/index.html", []byte(`<div id="app"></div><script src="/assets/build.js"></script>`))
+	put("web/assets/build.js", []byte(strconv.FormatInt(build, 10)))
+	for _, name := range extra {
+		if name == "link" {
+			h := &zip.FileHeader{Name: "web/assets/link.js"}
+			h.SetMode(os.ModeSymlink | 0600)
+			f, err := w.CreateHeader(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = io.WriteString(f, "../../secret")
+		} else {
+			put(name, []byte("test"))
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return output.Bytes()
+}
+func manifestFor(data []byte, build int64) Manifest {
+	sum := sha256.Sum256(data)
+	return Manifest{Format: 1, App: Product, Domain: Domain, Edition: "community", Channel: "release", Platform: Platform, Version: fmt.Sprintf("2.0.%d", build-Build), Build: build, Minimum: Build, Published: time.Now().Unix() - 2, Expires: time.Now().Unix() + 3600, Notes: "修正站点设置\n测试内容仅作纯文本显示。", Bytes: int64(len(data)), Hash: hex.EncodeToString(sum[:])}
+}
+func signFor(m Manifest, key *rsa.PrivateKey) envelope {
+	raw, _ := json.Marshal(m)
+	sum := sha256.Sum256(raw)
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	if err != nil {
+		panic(err)
+	}
+	return envelope{Payload: raw, Signature: sig}
+}
+func useFeed(c *Config, m Manifest, key *rsa.PrivateKey, data []byte) {
+	signed, _ := json.Marshal(signFor(m, key))
+	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		prefix := Source + "/" + Product + "/v1/" + c.Edition + "/" + m.Channel + "/" + Platform + "/"
+		if r.Method != "GET" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			return reply(403, nil), nil
+		}
+		switch r.URL.String() {
+		case prefix + "latest.json":
+			return reply(200, signed), nil
+		case prefix + m.Hash + ".zip":
+			return reply(200, data), nil
+		}
+		return reply(404, nil), nil
+	})
+}
+func TestSignedManifestBoundaries(t *testing.T) {
+	c, key := testConfig(t)
+	original := manifestFor([]byte("demo"), Build+1)
+	signed := signFor(original, key)
+	if _, err := c.verify(signed, "release", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.verify(signed, "beta", true); err == nil {
+		t.Fatal("禁止跨通道")
+	}
+	signed.Payload[10] ^= 1
+	if _, err := c.verify(signed, "release", true); err == nil {
+		t.Fatal("接受篡改的清单")
+	}
+	for name, edit := range map[string]func(*Manifest){
+		"发行版":      func(m *Manifest) { m.Edition = "personal" },
+		"平台":       func(m *Manifest) { m.Platform = "unsupported" },
+		"产品":       func(m *Manifest) { m.App = "another" },
+		"更新域名":     func(m *Manifest) { m.Domain = "deckota.npcteam.com" },
+		"协议":       func(m *Manifest) { m.Format = 2 },
+		"测试版混入稳定版": func(m *Manifest) { m.Version = "2.0-beta1" },
+		"过期":       func(m *Manifest) { m.Published -= 86400; m.Expires = m.Published + 60 },
+		"未来时间":     func(m *Manifest) { m.Published += 600 },
+		"错误摘要":     func(m *Manifest) { m.Hash = "../private" },
+		"无版本":      func(m *Manifest) { m.Build = 0 },
+		"压缩包超限":    func(m *Manifest) { m.Bytes = maxBundle + 1 },
+	} {
+		m := original
+		edit(&m)
+		if _, err := c.verify(signFor(m, key), "release", true); err == nil {
+			t.Error("未拦截", name)
+		}
+	}
+	c.Edition = "personal"
+	if c.Problem() == "" {
+		t.Fatal("独立授权缺失时不能更新")
+	}
+	c.token = "isolated-fixture"
+	hits := 0
+	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		hits++
+		if r.Header.Get("Authorization") != "Bearer isolated-fixture" {
+			t.Error("缺少独立授权")
+		}
+		resp := reply(302, nil)
+		resp.Header.Set("Location", "https://other.example.invalid/")
+		return resp, nil
+	})
+	if _, err := c.latest(t.Context(), "beta"); err == nil || hits != 1 {
+		t.Fatal("更新请求不应跟随重定向")
+	}
+}
+
+func TestBundlePolicy(t *testing.T) {
+	c, key := testConfig(t)
+	for _, extra := range []string{"../outside", "/absolute", "C:/test", "postmark.key", "web/assets/config.json", "web/assets/build.js", "web/assets/BUILD.JS", "database/init.sql", "web/assets/a:b.js", "link"} {
+		b := testZIP(t, []byte("sample"), Build+1, extra)
+		r, err := c.verify(signFor(manifestFor(b, Build+1), key), "release", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inspectBundle(b, r, "") == nil {
+			t.Error("非法更新内容被允许", extra)
+		}
+	}
+	b := testZIP(t, []byte("sample"), Build+1)
+	r, err := c.verify(signFor(manifestFor(b, Build+1), key), "release", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b[4] ^= 1
+	if inspectBundle(b, r, "") == nil {
+		t.Fatal("摘要异常应在解压前失败")
+	}
+	if err := c.Prepare(filepath.Dir(c.Dir)); err == nil {
+		t.Fatal("不得放在静态目录")
+	}
+}
+func TestSelectionAutomaticAndReplay(t *testing.T) {
+	c, key := testConfig(t)
+	b := testZIP(t, []byte("example"), Build+10)
+	m := manifestFor(b, Build+10)
+	useFeed(&c, m, key, b)
+	service := New(c, true, false)
+	defer service.Close()
+	if got := service.Status(); got.Automatic || got.Channel != "release" || !got.Ready {
+		t.Fatalf("默认偏好异常 %+v", got)
+	}
+	ctx := t.Context()
+	if err := service.Check(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if service.Status().Installing || service.News(true).Available == nil || service.News(false).Available != nil {
+		t.Fatal("手动模式不能自动安装或向成员暴露未发布版本")
+	}
+	if service.Install(m.Build, "wrong") == nil {
+		t.Fatal("安装前必须确认具体构建摘要")
+	}
+	if service.Defer(m.Hash) != nil || service.News(true).Available != nil {
+		t.Fatal("暂缓后不应继续通知")
+	}
+	if service.Configure("beta", "auto", false) != nil || service.Status().Available != nil {
+		t.Fatal("切换通道须清除旧提示")
+	}
+	if service.Configure("release", "manual", false) != nil {
+		t.Fatal("切回稳定版失败")
+	}
+	old := m
+	old.Build--
+	useFeed(&service.config, old, key, b)
+	if service.Check(ctx, false) == nil || service.Status().Available != nil {
+		t.Fatal("旧清单回放")
+	}
+	changed := m
+	changed.Hash = strings.Repeat("a", 64)
+	useFeed(&service.config, changed, key, b)
+	if service.Check(ctx, false) == nil {
+		t.Fatal("同一构建被替换")
+	}
+	b = testZIP(t, []byte("example-beta"), Build+11)
+	m = manifestFor(b, Build+11)
+	m.Channel = "beta"
+	m.Version = "2.1.0-beta.1"
+	useFeed(&service.config, m, key, b)
+	if service.Configure("beta", "auto", false) != nil {
+		t.Fatal("启用自动更新失败")
+	}
+	if service.Check(ctx, true) != nil {
+		t.Fatal("定时检查失败")
+	}
+	select {
+	case <-service.Restart():
+	case <-time.After(5 * time.Second):
+		t.Fatalf("未准备自动更新 %+v", service.Status())
+	}
+	if _, err := c.pending(Build); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.saveSlot(slot{Failed: m.Build, Result: "rolled_back"}); err != nil {
+		t.Fatal(err)
+	}
+	retry := New(service.config, true, false)
+	defer retry.Close()
+	if err := retry.Check(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := retry.Status(); !s.Automatic || s.Channel != "beta" || !s.Deferred || s.Installing || s.Result != "rolled_back" {
+		t.Fatalf("相同失败版本不得自动循环更新 %+v", s)
+	}
+}
+func TestTamperedDownloadPreservesProgram(t *testing.T) {
+	c, key := testConfig(t)
+	b := testZIP(t, []byte("example"), Build+20)
+	m := manifestFor(b, Build+20)
+	b[12] ^= 1
+	useFeed(&c, m, key, b)
+	service := New(c, true, false)
+	defer service.Close()
+	if err := service.Check(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Install(m.Build, m.Hash); err != nil {
+		t.Fatal(err)
+	}
+	waitTest(t, func() bool { return !service.Status().Installing })
+	if service.Status().Problem == "" {
+		t.Fatal("下载被修改时需要提示原因")
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "pending.json")); !os.IsNotExist(err) {
+		t.Fatal("不应进入切换流程")
+	}
+	select {
+	case <-service.Restart():
+		t.Fatal("不能重启")
+	default:
+	}
+}
+
+func waitTest(t *testing.T, fn func() bool) {
+	t.Helper()
+	timeout := time.Now().Add(15 * time.Second)
+	for time.Now().Before(timeout) {
+		if fn() {
+			return
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	t.Fatal("等待隔离更新测试超时")
+}
+
+// 在隔离子进程中模拟同一产品的不同构建，不启动业务库或真实更新源。
+func TestMain(m *testing.M) {
+	if dir := os.Getenv("POSTMARK_TEST_HOTA_PROCESS"); dir != "" && IsWorker() {
+		if len(os.Args) != 5 || os.Args[1] != "-addr" || os.Args[3] != "-web" {
+			os.Exit(2)
+		}
+		b, err := os.ReadFile(filepath.Join(os.Args[4], "assets", "build.js"))
+		if err != nil {
+			os.Exit(3)
+		}
+		build, _ := strconv.ParseInt(string(b), 10, 64)
+		if build == Build+2 {
+			os.Exit(4)
+		}
+		version := Version
+		if build != Build {
+			version = fmt.Sprintf("2.0.%d", build-Build)
+		}
+		ready := 0
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/health":
+				if !IsProbe(r) {
+					http.Error(w, "forbidden", 403)
+					return
+				}
+				fmt.Fprintf(w, `{"data":{"ok":true,"build":%d,"version":%q,"identity":%q}}`, build, version, "postmark-ledger-hota-v1/"+Edition+"/"+version+"/"+Platform+"/end")
+			case "/api/site":
+				io.WriteString(w, `{"data":{"product":"postmark"}}`)
+			case "/":
+				io.WriteString(w, `<div id="app"></div>`)
+				ready++
+				if ready == 3 {
+					_ = writeAtomic(dir, "healthy", b)
+				}
+			case "/test-version":
+				w.Write(b)
+			}
+		})
+		go func() {
+			for {
+				trigger := filepath.Join(dir, "restart-test")
+				if os.Remove(trigger) == nil {
+					os.Exit(RestartCode)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}()
+		_ = http.ListenAndServe(os.Args[2], handler)
+		os.Exit(5)
+	}
+	os.Exit(m.Run())
+}
+func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("短测不切换子进程")
+	}
+	cfg, key := testConfig(t)
+	t.Setenv("POSTMARK_TEST_HOTA_PROCESS", cfg.Dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := t.TempDir()
+	if err = os.Mkdir(filepath.Join(web, "assets"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = writeAtomic(filepath.Join(web, "assets"), "build.js", []byte(strconv.FormatInt(Build, 10))); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- cfg.Supervise(ctx, addr, "internal.example.org", web) }()
+	defer func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Error("隔离进程未结束")
+		}
+	}()
+	waitBuild := func(id int64) {
+		waitTest(t, func() bool {
+			b, _ := os.ReadFile(filepath.Join(cfg.Dir, "healthy"))
+			return string(b) == strconv.FormatInt(id, 10)
+		})
+		if err := os.Remove(filepath.Join(cfg.Dir, "healthy")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitBuild(Build)
+	for _, id := range []int64{Build + 1, Build + 2} {
+		data := testZIP(t, bin, id)
+		m := manifestFor(data, id)
+		feed := cfg
+		useFeed(&feed, m, key, data)
+		svc := New(feed, true, false)
+		if err := svc.Check(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Install(m.Build, m.Hash); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-svc.Restart():
+		case <-time.After(10 * time.Second):
+			t.Fatalf("未切换 %+v", svc.Status())
+		}
+		svc.Close()
+		if err := writeAtomic(cfg.Dir, "restart-test", []byte("test")); err != nil {
+			t.Fatal(err)
+		}
+		waitBuild(Build + 1)
+		expected := "installed"
+		if id == Build+2 {
+			expected = "rolled_back"
+		}
+		waitTest(t, func() bool { s, e := cfg.loadSlot(); return e == nil && s.Result == expected })
+		s, _ := cfg.loadSlot()
+		if s.Active == nil {
+			t.Fatal("缺少活动版本")
+		}
+		installed, e := cfg.verify(*s.Active, "release", false)
+		if e != nil || installed.Build != Build+1 {
+			t.Fatal("没有保留最后一个可用版本")
+		}
+		response, err := http.Get("http://" + addr + "/test-version")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if string(got) != strconv.FormatInt(Build+1, 10) {
+			t.Fatal("运行版本与安装记录不符")
+		}
+	}
+}

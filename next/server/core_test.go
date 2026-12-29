@@ -152,7 +152,7 @@ func TestCoreAccountAndPermissions(t *testing.T) {
 		t.Fatal("个人设置跨账号泄露")
 	}
 	coreRequest(t, s, member, "PUT", "/api/appearance", `{"copyright_text":"无权限"}`, 403)
-	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"http://foo.invalid"}`, 422)
+	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"http://foo.invalid/unsafe-path"}`, 422)
 	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"https://postmark.example.invalid/","copyright_text":"演示页脚"}`, 200)
 	public, _ := coreRequest(t, s, nil, "GET", "/api/site", "", 200)
 	footer := public["footer"].(map[string]any)
@@ -227,7 +227,7 @@ func TestCoreWeb(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for file, body := range map[string]string{"index.html": "<p>演示入口</p>", "assets/app.js": "export{}", "secret.txt": "private", "assets/.env": "private"} {
+	for file, body := range map[string]string{"index.html": "<p>演示入口</p>", "assets/app.js": "export{}", "secret.txt": "private", "assets/.env": "private", "assets/key.pem": "private", "assets/https.json": "private", "assets/.ssl-secret": "private"} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -237,7 +237,7 @@ func TestCoreWeb(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	for path, code := range map[string]int{"/": 200, "/letters/1": 200, "/api/unknown": 404, "/assets/app.js": 200, "/assets/unknown.js": 404, "/secret.txt": 404, "/assets/.env": 404, "/assets/%2e%2e/secret.txt": 404, "/assets/%5csecret.txt": 404} {
+	for path, code := range map[string]int{"/": 200, "/letters/1": 200, "/api/unknown": 404, "/assets/app.js": 200, "/assets/unknown.js": 404, "/secret.txt": 404, "/assets/.env": 404, "/assets/key.pem": 404, "/assets/https.json": 404, "/assets/.ssl-secret": 404, "/assets/%2e%2e/secret.txt": 404, "/assets/%5csecret.txt": 404} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != code || strings.Contains(w.Body.String(), "private") {

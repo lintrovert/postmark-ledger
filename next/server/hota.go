@@ -1,0 +1,101 @@
+package main
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+)
+
+func (s *Server) registerUpdates() {
+	s.updates = hota.New(hota.Config{Edition: hota.Edition}, false, s.Demo)
+	receive := func(g *gin.Context) { s.updates.ServePush(g.Writer, g.Request) }
+	s.router.Any(hota.PushPath, receive)
+	s.Handle("GET /api/changelog", func(c *RequestContext) error {
+		return c.JSON(200, s.updates.News(c.User.Root))
+	})
+	s.Handle("GET /api/hota", func(c *RequestContext) error { return updateStatus(c, 200) }, "root")
+	s.Handle("POST /api/hota", manageUpdates, "root")
+}
+func updateStatus(c *RequestContext, code int) error {
+	status := c.Server.updates.Status()
+	if base, err := c.Server.effectiveSiteURL(c.R); err == nil {
+		status.PushURL = base + hota.PushPath
+	}
+	return c.JSON(code, status)
+}
+func health(c *RequestContext) error {
+	info := map[string]any{"ok": true, "demo": c.Server.Demo}
+	if hota.IsProbe(c.R) {
+		tls := c.Server.tlsStatus()
+		if tls.Enabled && !tls.Active {
+			return apiError(503, "内置 HTTPS 尚未就绪。")
+		}
+		info["build"] = hota.Build
+		info["version"] = hota.Version
+		info["identity"] = hota.Stamp
+	}
+	return c.JSON(200, info)
+}
+func manageUpdates(c *RequestContext) error {
+	var in struct {
+		Action     string `json:"action"`
+		Channel    string `json:"channel"`
+		Policy     string `json:"policy"`
+		AcceptPush *bool  `json:"accept_push"`
+		Consent    bool   `json:"consent"`
+		Password   string `json:"current_password"`
+		Build      int64  `json:"build"`
+		Hash       string `json:"sha256"`
+	}
+	if err := c.DecodeStrict(&in); err != nil {
+		return err
+	}
+	m := c.Server.updates
+	if c.Server.Demo || c.User.Demo {
+		return apiError(403, "演示环境不能执行在线更新。")
+	}
+	if !m.Status().Ready {
+		return apiError(409, "请在服务器完成更新源配置后重试。")
+	}
+	var err error
+	switch in.Action {
+	case "check":
+		err = m.Check(c.Context(), false)
+	case "defer":
+		err = m.Defer(in.Hash)
+	case "settings", "install":
+		if c.R.TLS == nil && c.Server.siteHost == "" && (!localAddress(c.R.Host) || !localAddress(c.R.RemoteAddr)) {
+			return apiError(403, "仅允许从本机管理入口或 HTTPS 操作。")
+		}
+		if in.Action == "settings" && (in.AcceptPush == nil || in.Policy == "" || in.Policy == "auto" && !in.Consent || in.Channel != "release" && in.Channel != "beta") {
+			return apiError(422, "请明确选择更新通道和更新方式。")
+		}
+		if in.Action == "install" && (in.Build <= hota.Build || len(in.Hash) != 64) {
+			return apiError(422, "请确认要安装的更新。")
+		}
+		c.Server.siteEdit.Lock()
+		defer c.Server.siteEdit.Unlock()
+		if c.Server.tlsStatus().Busy {
+			return apiError(409, "正在签发证书，请稍后再试。")
+		}
+		if err = c.confirmSystemChange(in.Password, "site_hota", in.Action); err != nil {
+			return err
+		}
+		if in.Action == "settings" {
+			err = m.Configure(in.Channel, in.Policy, *in.AcceptPush)
+		} else {
+			err = m.Install(in.Build, in.Hash)
+		}
+	default:
+		return apiError(422, "未知的更新操作。")
+	}
+	if err != nil {
+		return apiError(409, err.Error())
+	}
+	code := http.StatusOK
+	if in.Action == "install" {
+		code = http.StatusAccepted
+	}
+	return updateStatus(c, code)
+}

@@ -101,3 +101,27 @@ label,.stack{display:grid;gap:8px;min-width:0}label{font-weight:550;color:var(--
  .grid2{grid-template-columns:minmax(0,1fr)}.row-link{font-size:12px}.toast{width:max-content}.page-head .n-button .lucide{width:16px}
 }
 @media(max-width:370px){.page-head .n-button{font-size:12px;padding-inline:7px}.page-head .n-button__icon{display:none}.page-head h1{font-size:19px}.agent-head small{font-size:10px}.agent{padding:12px}.composer{grid-template-columns:1fr 1fr 34px}.send{width:33px;height:34px}.example svg.lucide{display:none}}
+
+
+/* 刘海、横屏及主屏幕独立窗口的安全区。抽屉由组件库挂在 body 下。 */
+@media screen{
+ :root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px)}
+ .workspace{padding-inline:var(--safe-left) var(--safe-right);padding-bottom:var(--safe-bottom)}
+ .sidebar{width:calc(var(--nav) + var(--safe-left));padding-top:var(--safe-top);padding-left:calc(14px + var(--safe-left));padding-bottom:calc(14px + var(--safe-bottom))}
+ .topbar{padding-top:var(--safe-top);height:calc(60px + var(--safe-top))}
+ main.auth{padding:calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left))}
+ .toast{bottom:calc(30px + var(--safe-bottom))}
+ .n-drawer .n-drawer-header{padding-top:calc(16px + var(--safe-top))}
+ .n-drawer .n-drawer-footer{padding-bottom:calc(16px + var(--safe-bottom))}
+ .n-drawer .n-drawer-content{padding-inline:var(--safe-left) var(--safe-right);box-sizing:border-box}
+}
+@media screen and (max-width:850px){
+ .mobileOpen .sidebar{width:calc(228px + var(--safe-left))}
+}
+@media screen and (max-width:680px){
+ .topbar{height:calc(52px + var(--safe-top))}
+}
+@media (pointer:coarse) and (max-height:500px){.sidebar{overflow-y:auto}.sidebar nav{flex:none;overflow:visible}}
+@supports (-webkit-touch-callout:none){
+ input:not([type=checkbox],[type=radio]),textarea,.agent textarea,.n-input .n-input__input-el,.n-input .n-input__textarea-el{font-size:16px}
+}

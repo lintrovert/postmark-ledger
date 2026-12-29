@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import {computed,ref,reactive,watch,defineAsyncComponent} from 'vue'
+const Updates=defineAsyncComponent(()=>import('./Updates.vue'))
 const Models=defineAsyncComponent(()=>import('./Models.vue'))
 import { NButton,NInput,NSelect,NSwitch,NPopconfirm,NInputNumber } from 'naive-ui'
 import { MapPin,ChevronRight } from '@lucide/vue'
 import { activeSettings as active } from './navigation'
 import { api,user,go,preview,can } from './core'
+import SiteAccess from './SiteAccess.vue'
+const savedURL=ref('')
 import { applyLocale } from './locale'
 const Users=defineAsyncComponent(()=>import('./Users.vue'))
 const Atlas=defineAsyncComponent(()=>import('./Atlas.vue'))
@@ -13,7 +16,7 @@ const emit=defineEmits<{theme:[dark:boolean]}>()
 const matchMedia=window.matchMedia.bind(window)
 const tab=computed(()=>active.value[0])
 const s=reactive<any>({display_name:user.value?.display_name,username:user.value?.username,email:preview?'lin@example.test':'',return_address:'',
-  theme:'light',language:'zh-CN',site_url:preview?'https://example.test':'',copyright_text:'',icp_number:'',police_number:'',police_url:'',
+  theme:'light',language:'zh-CN',site_url:'',tls:{demo:preview,enabled:false,busy:false,proxy:false},copyright_text:'',icp_number:'',police_number:'',police_url:'',
   current_password:'',new_password:'',confirmation:'',code:'',interval_minutes:360,auto_enabled:false,participant_refresh:false,plain_prefixes:'',provider:''})
 const loading=ref(false),busy=ref(false),failure=ref(''),message=ref(''),problem=ref('')
 const sessions=ref<any[]>([]),events=ref<any[]>([]),audit=ref<any[]>([]),auditNames=ref<Record<string,string>>({})
@@ -43,7 +46,7 @@ async function load(){
   s.current_password=s.new_password=s.confirmation=s.code=''
   failure.value=message.value=problem.value=filter.value=cursor.value=''
   sessions.value=[];events.value=[];audit.value=[];loading.value=false
-  if(['ai','review','users'].includes(current))return
+  if(['ai','review','users','updates'].includes(current))return
   if(preview){
     sessions.value=[{id:'1',current:true,user_agent:'Chrome · Windows',last_seen_at:new Date().toISOString()}]
     audit.value=[{action:'示例 · 审核通过',target_name:'胜利路邮政所',created_at:new Date().toISOString()}]
@@ -62,6 +65,7 @@ async function load(){
     const info=await api(props.isSystem?current==='site'?'appearance':'tracking-settings':'account')
     if(version!==generation)return
     Object.assign(s,info)
+    if(current==='site')savedURL.value=s.site_url
     if(current==='security'){
       const [devices]=await Promise.all([api('account-sessions'),logs()])
       if(version===generation)sessions.value=devices.sessions
@@ -88,7 +92,16 @@ const save=()=>run(async()=>{
   if(!preview){
     if(current==='site'){
       const {site_url,copyright_text,icp_number,police_number,police_url}=s
-      await api('appearance',{site_url,copyright_text,icp_number,police_number,police_url},'PUT')
+      const fields={copyright_text,icp_number,police_number,police_url}
+      const updated=await api('appearance',s.tls.enabled||s.tls.busy?fields:{...fields,site_url},'PUT').catch(async err=>{
+        // 其他管理窗口可能已经启用证书。保留未保存的页脚，重新读取地址锁。
+        const latest=await api('appearance').catch(()=>null)
+        if(tab.value===current&&(latest?.tls?.enabled||latest?.tls?.busy)){
+          s.tls=latest.tls;s.site_url=savedURL.value=latest.site_url
+        }
+        throw err
+      })
+      if(tab.value===current){Object.assign(s,updated);savedURL.value=s.site_url}
     }else if(current==='templates'){
       const selected=kind.value
       const result=await api('letter-mail-settings?kind='+selected,template.value,'PUT')
@@ -161,6 +174,7 @@ function readMore(append:boolean){void run(async()=>{await logs(append);return '
   <section v-else class="panel form-panel">
     <Models v-if="tab==='ai'"/>
     <Users v-else-if="tab==='users'"/>
+    <Updates v-else-if="tab==='updates'"/>
     <small v-else-if="loading">正在读取设置…</small>
     <div v-else-if="failure" class="row"><p class="danger">{{failure}}</p><n-button size="small" @click="load">重试</n-button></div>
     <form v-else class="stack" @submit.prevent="save()">
@@ -218,7 +232,9 @@ function readMore(append:boolean){void run(async()=>{await logs(append);return '
         <label>语言偏好<n-select v-model:value="s.language" :options="['zh-CN','en','ja','fr','ru'].map((value,i)=>({value,label:['简体中文','English','日本語','Français','Русский'][i]}))"/></label>
       </template>
       <template v-else-if="tab==='site'">
-        <label>站点地址<n-input v-model:value="s.site_url" placeholder="https://"/></label>
+        <SiteAccess v-model:value="s.site_url" :saved="savedURL" :tls="s.tls" :saving="busy"
+          @sync="info=>{s.tls=info.tls;s.site_url=savedURL=info.site_url;message=problem=''}"/>
+        <h3 class="split">页脚</h3>
         <label>页脚文字<n-input v-model:value="s.copyright_text" placeholder="填写版权信息"/></label>
         <div class="grid2"><label>ICP备案号<n-input v-model:value="s.icp_number"/></label><label>公安备案号<n-input v-model:value="s.police_number"/></label></div>
         <label>公安备案链接<n-input v-model:value="s.police_url" placeholder="https://"/></label>
