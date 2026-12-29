@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import {ref} from 'vue'
+import {ref,onMounted} from 'vue'
+import {CalendarClock} from '@lucide/vue'
+import AISection from './AISection.vue'
 import {NButton,NInput,NInputNumber,NSwitch,NCheckbox} from 'naive-ui'
 import {uiFill,uiText} from './locale'
 import {api,flash} from './core'
+const savedOn=ref<boolean|null>(null)
 const settings=ref<any>(),password=ref(''),consent=ref(false),busy=ref(false),error=ref('')
 async function run(save=false){
  if(busy.value)return
@@ -10,13 +13,18 @@ async function run(save=false){
  busy.value=true;error.value=''
  try{
   settings.value=await api('search-schedule',save?{...d.policy,current_password:password.value,consent:consent.value,revision:d.revision}:undefined,save?'PUT':'GET')
+  savedOn.value=settings.value.policy.enabled
   if(save)flash('定期检索设置已保存')
  }catch(e){error.value=(e as Error).message}finally{busy.value=false;password.value='';consent.value=false}
 }
+function toggle(open:boolean){
+ password.value='';consent.value=false
+ if(open&&!busy.value)void run()
+}
+onMounted(()=>void run())
 </script>
 <template>
-<details class="schedule" @toggle="e=>{password='';if((e.target as HTMLDetailsElement).open)run()}">
- <summary>定期联网查戳</summary>
+<AISection class="schedule" :icon="CalendarClock" title="定期联网查戳" :enabled="savedOn" :detail="uiText('定时检索已订阅的公开选题')" @toggle="toggle">
  <div class="stack" v-if="settings" :inert="busy">
   <div class="row">允许成员订阅定期检索<span class="spacer"/><n-switch v-model:value="settings.policy.enabled" aria-label="允许定期检索"/></div>
   <small>默认关闭。只有成员主动勾选的公开选题才使用百炼，按站点统一限制次数。已有的本站提醒不收费。</small>
@@ -33,6 +41,5 @@ async function run(save=false){
   <div class="actions"><n-button type="primary" :disabled="!password||settings.policy.enabled&&!consent" @click="run(true)">保存定期检索</n-button><n-button @click="run()">刷新状态</n-button></div>
  </div>
  <p role="alert" class="danger" v-if="error">{{error}}</p>
-</details>
+</AISection>
 </template>
-<style scoped>.schedule{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}summary{font-weight:550;cursor:pointer}.stack{margin-top:16px}</style>

@@ -574,5 +574,8 @@ export const workPhrases:[string,string,string,string,string][]=[
  ["清除计划将保留当前信件地址。继续吗？","Keep the address and clear this plan?","宛先を保持して計画を解除しますか？","Effacer le plan en gardant l’adresse ?","Снять план и сохранить адрес?"],
  ["收件地址已改变，请重新核对函寄条件。","The address changed. Check mail-in terms.","宛先変更のため郵頼条件をご確認ください。","Adresse modifiée. Vérifiez les conditions.","Адрес изменён. Уточните условия."],
  ["网点地址","Office address","局住所","Adresse du bureau","Адрес отделения"],
- ["待核对","Review needed","要確認","À vérifier","Проверить"]
+ ["待核对","Review needed","要確認","À vérifier","Проверить"],
+ ["仅查图鉴和本站线索","Local atlas and verified leads","図鑑とサイト内資料のみ","Atlas et pistes du site","Атлас и данные сайта"],
+ ["定时检索已订阅的公开选题","Look up subscribed public topics","登録した公開テーマを定期検索","Suivre les sujets publics choisis","Поиск тем из подписок"],
+ ["未保存","Unsaved","未保存","Non enregistré","Не сохранено"]
 ]
