@@ -5,6 +5,9 @@ const locales={zh:zhCN,en:enUS,ja:jaJP,fr:frFR,ru:ruRU}
 const dates={zh:dateZhCN,en:dateEnUS,ja:dateJaJP,fr:dateFrFR,ru:dateRuRU}
 type Language=keyof typeof locales
 const selected=ref<Language>('zh')
+export const uiLanguage=computed(()=>selected.value)
+// 中文界面用中文名，其他语言用英文名。
+export const productName=computed(()=>selected.value==='zh'?'邮迹':'Postrace')
 export const uiLocale=computed(()=>locales[selected.value])
 export const uiDateLocale=computed(()=>dates[selected.value])
 const normalize=(lang:string):Language=>{
@@ -451,12 +454,12 @@ export function applyLocale(lang:string){
   if(typeof document==='undefined')return
   document.documentElement.lang=selected.value==='zh'?'zh-CN':selected.value
   refresh(document)
-  try{localStorage.setItem('postmark_workspace_locale',selected.value)}catch{}
+  try{localStorage.setItem('postrace_workspace_locale',selected.value)}catch{}
 }
 export function installLocale(){
   if(observer||typeof document==='undefined')return
   let lang='zh'
-  try{lang=localStorage.getItem('postmark_workspace_locale')||lang}catch{}
+  try{lang=localStorage.getItem('postrace_workspace_locale')||lang}catch{}
   applyLocale(lang)
   observer=new MutationObserver(changes=>{
     const changed=new Set<Element>()

@@ -156,6 +156,10 @@ async function run(){
      await btn(calendars[lang]).first().click()
      await get('.stamp-month').waitFor()
      check((await get('.stamp-month>span').count())>=7,'星期行 '+lang)
+     const name=lang==='zh-CN'?'邮迹':'Postrace'
+     check((await get('.sidebar .brand b').textContent())===name&&(await page.title()).endsWith(' · '+name),'产品名随语言显示 '+lang)
+     const manifest=await page.evaluate(()=>fetch(document.querySelector('link[rel=manifest]').href).then(r=>r.json()))
+     check(manifest.name===name,'桌面名称随语言显示 '+lang)
      await snap('日历-'+lang)
      await leave()
      await btn(book).first().click();await btn(stats).waitFor()

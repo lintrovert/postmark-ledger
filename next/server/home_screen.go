@@ -156,9 +156,14 @@ func registerHomeScreen(s *Server) {
 
 func appManifest(c *RequestContext) error {
 	// 不在清单中固化某台服务器的地址。每次从桌面启动时解析当前设置。
-	name := siteName()
+	lang := "zh-Hans"
+	switch value := c.R.URL.Query().Get("lang"); value {
+	case "en", "ja", "fr", "ru":
+		lang = value
+	}
+	name := siteNameFor(lang)
 	data, err := json.Marshal(map[string]any{
-		"id": "/", "name": name, "short_name": name, "lang": "zh-Hans",
+		"id": "/", "name": name, "short_name": name, "lang": lang,
 		"start_url": "/app-launch", "scope": "/", "display": "standalone",
 		"background_color": "#f7f8fa", "theme_color": "#ffffff",
 		"icons": []map[string]string{

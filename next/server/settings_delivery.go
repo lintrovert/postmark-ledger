@@ -134,7 +134,7 @@ func (t *letterStore) previewNotice(letterID, memberID int64) (deliveryNotice, e
 	}
 	l := pool.Letter
 	n.Revision = l.Revision
-	vars := map[string]string{"letter_no": l.LetterNo, "site_name": siteName()}
+	vars := map[string]string{"letter_no": l.LetterNo}
 	kind := "postcard"
 	var units []letterUnit
 	if l.RecordKind == "postcard" {
@@ -200,7 +200,7 @@ func (t *letterStore) previewNotice(letterID, memberID int64) (deliveryNotice, e
 	}
 	if err == sql.ErrNoRows || n.Status == "draft" {
 		expand := func(part, lang string) string {
-			vars["items"] = receiptLines(units, lang)
+			vars["items"], vars["site_name"] = receiptLines(units, lang), siteNameFor(lang)
 			return mailVariable.ReplaceAllStringFunc(settings[part+"_"+lang].(string), func(match string) string { return vars[match[1:len(match)-1]] })
 		}
 		n.Subject, n.Body = expand("subject", n.Language), expand("body", n.Language)

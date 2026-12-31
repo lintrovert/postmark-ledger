@@ -46,7 +46,7 @@ async function run(){
    await page.reload()
    await get('.brand-title').waitFor()
    checked(await page.evaluate(()=>[localStorage.getItem('postrace.late.sample'),localStorage.getItem('postrace.late.both'),localStorage.getItem('postmark.late.sample')].join('/'))==='45/2/','沿用改名前的浏览器设置')
-   checked((await get('.brand-title').innerText()).includes('邮迹')&&await page.title()==='邮迹 · Postrace','登录页品牌')
+   checked((await get('.brand-title').innerText()).trim()==='邮迹'&&await page.title()==='邮迹','登录页品牌')
    await button(width===1440?'填入管理员账号':'填入成员账号').click()
    await button('登录').click()
    await get('.ledger tbody tr').first().waitFor()

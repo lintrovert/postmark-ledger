@@ -3,7 +3,7 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
 echo.
-echo   邮迹  Postrace  ·  本机演示
+echo   邮迹  ·  本机演示
 echo.
 echo   请在浏览器打开 http://localhost:8094/
 echo   登录页提供管理员和普通成员两组演示账号。

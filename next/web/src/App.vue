@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import {numberFor} from './printText'
 import { ArrowLeft } from '@lucide/vue'
 import { navItems,activeSettings,inSettings } from './navigation'
-import {applyLocale,uiLocale,uiDateLocale} from './locale'
+import {applyLocale,uiLocale,uiDateLocale,uiText,uiLanguage,productName} from './locale'
 import { NConfigProvider,NButton,NInput,NModal,NPopconfirm,darkTheme,zhCN,dateZhCN } from 'naive-ui'
 import { PanelsTopLeft, Mails, Send, Images, MapPinned, Printer, Inbox, BookOpen, Shell, LogOut, SlidersHorizontal, PanelLeft, Search, Moon, Sun, ArrowRight, UserRound, ExternalLink, Stamp, LayoutGrid, Globe, X, ChevronRight } from '@lucide/vue'
 import { api, siteName, preview, user, demoSession, admin, page, go, flash, refresh, records, show, toast, can, lastRow,drawer,draft,choices,selected } from './core'
@@ -89,9 +89,10 @@ watch(user,u=>{
    drawer.value=false;lastRow.value=undefined;selected.value=undefined;draft.value=undefined;choices.value=[];search.value='';sessionStorage.removeItem('guide')
  }else if(u.theme)dark.value=u.theme==='dark'||u.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches
 })
-watch([title,siteName,user,activeSettings],()=>{
+watch([title,siteName,user,activeSettings,uiLanguage],()=>{
  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',siteName.value)
- if(!publicPage)document.title=user.value?(inSettings.value?activeSettings.value[1]:title.value)+' · '+siteName.value:siteName.value+' · Postrace'
+ document.querySelector('link[rel=manifest]')?.setAttribute('href','/manifest.webmanifest'+(uiLanguage.value==='zh'?'':'?lang='+uiLanguage.value))
+ if(!publicPage)document.title=user.value?uiText(inSettings.value?activeSettings.value[1]:title.value)+' · '+siteName.value:siteName.value
 },{immediate:true})
 onMounted(()=>{
   void identify()
@@ -112,7 +113,7 @@ onMounted(()=>{
 </script>
 <template>
 <n-config-provider :theme="dark?darkTheme:null" :theme-overrides="vars" :locale="uiLocale" :date-locale="uiDateLocale">
-<main v-if="setupPage" class="auth setup-shell"><section class="panel setup-card"><div class="brand"><span class="brandmark"><Stamp/></span><b>邮迹</b><small>首次安装</small></div><Setup setup/></section></main>
+<main v-if="setupPage" class="auth setup-shell"><section class="panel setup-card"><div class="brand"><span class="brandmark"><Stamp/></span><b>{{productName}}</b><small>首次安装</small></div><Setup setup/></section></main>
 <main v-else-if="mapPage"><PublicAtlas :review="false"/></main>
 <PublicReceipt v-else-if="publicPage"/>
 <template v-else-if="!user"><Auth v-if="!busy" @signed-in="signedIn"/><div class="auth" v-else>正在读取工作空间…</div></template>

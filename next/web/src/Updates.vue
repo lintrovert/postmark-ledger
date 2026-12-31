@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { productName } from './locale'
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {NButton,NInput,NModal,NSwitch,NCheckbox} from 'naive-ui'
 import {CheckCircle2,RefreshCw,Download,ChevronDown} from '@lucide/vue'
@@ -97,7 +98,7 @@ async function send(action:'check'|'install'|'settings'|'defer'){
   <small v-if="preview">离线预览不连接更新服务。</small>
   <template v-else-if="status">
    <div class="version-line">
-    <div><small>当前版本</small><h2>邮迹 {{displayVersion(status.current.version)}}</h2></div>
+    <div><small>当前版本</small><h2>{{productName}} {{displayVersion(status.current.version)}}</h2></div>
     <n-button :loading="!!status.checking||pending&&!dialog" :disabled="disabled||changed||!status.accept" @click="send('check')"><template #icon><RefreshCw/></template>检查更新</n-button>
    </div>
    <div v-if="status.installing||status.checking" class="activity" role="status"><RefreshCw class="turn"/>{{status.installing?'正在校验更新包并切换服务…':'正在检查更新…'}}</div>

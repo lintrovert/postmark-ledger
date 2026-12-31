@@ -47,6 +47,15 @@ func siteName() string {
 	return name
 }
 
+// siteNameFor 在非中文内容中把默认名称换成英文名，自定义名称不变。
+func siteNameFor(lang string) string {
+	name := siteName()
+	if name == "邮迹" && lang != "" && !strings.HasPrefix(lang, "zh") {
+		return "Postrace"
+	}
+	return name
+}
+
 func (c *RequestContext) siteData() map[string]any {
 	var tenant any
 	if !c.User.Root && c.User.ID != "" {

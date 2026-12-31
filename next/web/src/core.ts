@@ -1,14 +1,16 @@
-import {uiText} from './locale'
+import {uiText,productName} from './locale'
 import { ref, computed, reactive } from 'vue'
 // 沿用改名前保存在浏览器里的打印、提醒和已读设置。
-try{for(const old of Object.keys(localStorage).filter(k=>/^postmark[.-]/.test(k))){
+try{for(const old of Object.keys(localStorage).filter(k=>/^postmark[._-]/.test(k))){
   const name=old.replace('postmark','postrace'),value=localStorage.getItem(old)
   if(value!==null&&localStorage.getItem(name)===null)localStorage.setItem(name,value)
   localStorage.removeItem(old)
 }}catch{}
 
 export const preview=import.meta.env.MODE==='prototype'
-export const siteName=ref('邮迹')
+// 站长自定义的名称原样显示，默认名称随界面语言变化。
+const savedName=ref('邮迹')
+export const siteName=computed({get:()=>savedName.value==='邮迹'?productName.value:savedName.value,set:(name:string)=>{savedName.value=name}})
 export type Session={site_name?:string,username:string,display_name?:string,is_admin:boolean,email?:string,permissions?:Record<string,boolean>,demo?:boolean,theme?:string,language?:string,read_only_demo?:boolean}
 export type RecordRow={items?:import('./printText').PrintItem[],id:number,letter_no:string,institution_name:string,address:string,requested_postmark:string,
   unit_count:number,status:string,sent_date?:string,returned_date?:string,created_at?:string,public_token?:string,

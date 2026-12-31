@@ -106,7 +106,7 @@ async function submit() {
 <template>
   <main class="auth">
     <form class="panel auth-card" @submit.prevent="submit">
-      <div class="brand"><span class="brandmark"><Stamp /></span><div class="brand-title"><b>{{siteName}}</b><small>Postrace</small></div>
+      <div class="brand"><span class="brandmark"><Stamp /></span><div class="brand-title"><b>{{siteName}}</b></div>
         <small v-if="local" class="environment">{{ preview ? '离线预览' : '本机演示' }}</small>
       </div>
       <div class="heading">
@@ -168,7 +168,6 @@ async function submit() {
 .fields{gap:15px}
 .brand-title{display:grid;gap:2px;line-height:1.2;min-width:0}
 .brand-title b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:1px}
-.brand-title small{font-size:11px;letter-spacing:.3px;line-height:1.2}
 .environment{flex-shrink:0;margin-left:auto;padding:2px 9px;background:var(--tint);border-radius:6px;color:var(--blue);font-size:12px}
 .options,.samples,.switch{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
 .switch{justify-content:center;color:var(--muted)}
