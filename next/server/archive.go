@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"filippo.io/age"
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 // CLI 专用。归档中只存表描述和数据，没有可执行 SQL 或任意输出路径。
@@ -132,8 +132,8 @@ func (a archiveOptions) run() error {
 			return e
 		}
 		defer s.Close()
-		settings := map[string]string{"POSTMARK_ROOT_USERNAME": s.rootUsername, "POSTMARK_ROOT_VERSION": s.rootVersion}
-		for _, name := range []string{"POSTMARK_SITE_HOST", "POSTMARK_SITE_NAME", "POSTMARK_AI_MASTER_KEY"} {
+		settings := map[string]string{"POSTRACE_ROOT_USERNAME": s.rootUsername, "POSTRACE_ROOT_VERSION": s.rootVersion}
+		for _, name := range []string{"POSTRACE_SITE_HOST", "POSTRACE_SITE_NAME", "POSTRACE_AI_MASTER_KEY"} {
 			if x := os.Getenv(name); x != "" {
 				settings[name] = x
 			}
@@ -142,11 +142,11 @@ func (a archiveOptions) run() error {
 		if a.Config != "" {
 			extra["site.env"] = a.Config
 		}
-		if ref := os.Getenv("POSTMARK_GUIDE_REFERENCES"); ref != "" {
+		if ref := os.Getenv("POSTRACE_GUIDE_REFERENCES"); ref != "" {
 			extra["references.json"] = ref
 		}
-		if path := os.Getenv("POSTMARK_OFFICES_DB"); path != "" {
-			dir, e := os.MkdirTemp(filepath.Dir(a.File), ".postmark-catalog-")
+		if path := os.Getenv("POSTRACE_OFFICES_DB"); path != "" {
+			dir, e := os.MkdirTemp(filepath.Dir(a.File), ".postrace-catalog-")
 			if e != nil {
 				return e
 			}
@@ -181,11 +181,11 @@ func (a archiveOptions) run() error {
 			return e
 		}
 		var db *sql.DB
-		switch os.Getenv("POSTMARK_RESTORE_DRIVER") {
+		switch os.Getenv("POSTRACE_RESTORE_DRIVER") {
 		case "mysql", "mariadb":
-			db, e = configuredDatabase(os.Getenv("POSTMARK_RESTORE_DSN"))
+			db, e = configuredDatabase(os.Getenv("POSTRACE_RESTORE_DSN"))
 		case "postgresql":
-			db, e = openPostgres(os.Getenv("POSTMARK_RESTORE_DSN"))
+			db, e = openPostgres(os.Getenv("POSTRACE_RESTORE_DSN"))
 		default:
 			return archiveInvalid
 		}
@@ -263,7 +263,7 @@ func writeArchive(ctx context.Context, db *sql.DB, out io.Writer, pass string, s
 		return err
 	}
 	enc := json.NewEncoder(cipher)
-	h := archiveHeader{Format: "postmark-archive-v1", Edition: hota.Edition, Version: hota.Version, Prefixes: plan.prefixes, Tables: append([]copyTable{}, plan.tables...)}
+	h := archiveHeader{Format: "postrace-archive-v1", Edition: hota.Edition, Version: hota.Version, Prefixes: plan.prefixes, Tables: append([]copyTable{}, plan.tables...)}
 	for i := range h.Tables {
 		h.Tables[i].Source = ""
 	}

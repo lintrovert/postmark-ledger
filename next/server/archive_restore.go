@@ -7,7 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"filippo.io/age"
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,7 +18,7 @@ import (
 
 func (h archiveHeader) plan() (databasePlan, error) {
 	p := databasePlan{tables: h.Tables, prefixes: h.Prefixes}
-	if h.Format != "postmark-archive-v1" || h.Version != hota.Version || h.Edition != hota.Edition || len(h.Tables) == 0 || len(h.Files) > 3 {
+	if h.Format != "postrace-archive-v1" || h.Version != hota.Version || h.Edition != hota.Edition || len(h.Tables) == 0 || len(h.Files) > 3 {
 		return p, archiveInvalid
 	}
 	defs, e := tableDefinitions()
@@ -87,7 +87,7 @@ func readArchive(ctx context.Context, src io.Reader, pass string, db *sql.DB, co
 		return e
 	}
 	for key := range settings {
-		if !slices.Contains([]string{"POSTMARK_ROOT_USERNAME", "POSTMARK_ROOT_VERSION", "POSTMARK_SITE_HOST", "POSTMARK_SITE_NAME", "POSTMARK_AI_MASTER_KEY"}, key) {
+		if !slices.Contains([]string{"POSTRACE_ROOT_USERNAME", "POSTRACE_ROOT_VERSION", "POSTRACE_SITE_HOST", "POSTRACE_SITE_NAME", "POSTRACE_AI_MASTER_KEY"}, key) {
 			return archiveInvalid
 		}
 	}
@@ -103,7 +103,7 @@ func readArchive(ctx context.Context, src io.Reader, pass string, db *sql.DB, co
 		if e != nil || confirm == "" || name != confirm {
 			return archiveInvalid
 		}
-		release, e := acquireDBLock(ctx, conn, pg, "postmark-init-"+authDigest(name)[:32])
+		release, e := acquireDBLock(ctx, conn, pg, "postrace-init-"+authDigest(name)[:32])
 		if e != nil {
 			return e
 		}

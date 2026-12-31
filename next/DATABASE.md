@@ -6,18 +6,18 @@
 
 先在数据库服务器上创建站点专用的空库，并准备仅限该库的账号。安装和开通成员需要建表、建索引及读写权限，PostgreSQL 还须能在 `public` 模式创建对象并读写自增序列。请使用 UTF-8，MySQL 系列使用 `utf8mb4`。
 
-在完整发行目录运行以下命令。Windows 用 `.\postmark.exe`，Linux 用 `./postmark`。
+在完整发行目录运行以下命令。Windows 用 `.\postrace.exe`，Linux 用 `./postrace`。
 
 ```sh
-./postmark -setup -addr 127.0.0.1:8091 -web web
+./postrace -setup -addr 127.0.0.1:8091 -web web
 ```
 
 1. 在本机打开控制台显示的一次性地址。该入口只在本机安装进程中有效。不要将安装地址或令牌发给他人。
 2. 选择数据库类型，输入主机、端口、库名和数据库账号。MySQL 与 MariaDB 默认使用 3306，PostgreSQL 默认使用 5432。远程连接建议启用 TLS，配置服务端信任的 CA。
 3. 点「测试并继续」。确认空库后，另设站点管理员账号及密码。系统会生成独立的安装标识，默认关闭公开注册和邀请。
-4. 点「完成安装」。向导关闭，程序自动进入正常服务。下次只需 `./postmark -addr 127.0.0.1:8091 -web web`。请沿用同一系统账号和持久配置目录。
+4. 点「完成安装」。向导关闭，程序自动进入正常服务。下次只需 `./postrace -addr 127.0.0.1:8091 -web web`。请沿用同一系统账号和持久配置目录。
 
-源码运行时先构建前端。从 `next/server` 目录运行 `go run . -setup -addr 127.0.0.1:8091 -web ../web/dist`。使用 MySQL 系列时，先将 `POSTMARK_SCHEMA_DIR` 设置为项目 `database` 的绝对路径。完整发行版可自动找到程序旁的 `database/`。
+源码运行时先构建前端。从 `next/server` 目录运行 `go run . -setup -addr 127.0.0.1:8091 -web ../web/dist`。使用 MySQL 系列时，先将 `POSTRACE_SCHEMA_DIR` 设置为项目 `database` 的绝对路径。完整发行版可自动找到程序旁的 `database/`。
 
 ## 已有站点迁移
 
@@ -27,7 +27,7 @@
 2. 填写目标连接与当前站点管理员密码。可先点「测试连接」，再点「迁移预检」。同库、非空库、系统库和无法确定归属的表不会通过迁移检查。
 3. 检查目标主机、库名、业务表数、预计记录数和成员数。预检有效期十分钟，连接信息变化后需重新预检。期间新增的审计记录会计入复制时的实际总数。
 4. 输入完整目标库名并点击「复制并切换」。本站暂时暂停业务请求，等待在途写入完成，再从只读快照按表复制，复核源库和目标库的行数与内容摘要。后台显示进度。请勿重复提交或重启服务。
-5. 成功后保存目标连接并切换，保留原库。核对管理员和普通账号、信件、合寄分配、图片、对话、图鉴及重启后的连接。旧版分库成员会按原账号 ID 转换为隔离表。保留原站 `POSTMARK_AI_MASTER_KEY` 等独立密钥，否则无法读取旧的加密内容。
+5. 成功后保存目标连接并切换，保留原库。核对管理员和普通账号、信件、合寄分配、图片、对话、图鉴及重启后的连接。旧版分库成员会按原账号 ID 转换为隔离表。保留原站 `POSTRACE_AI_MASTER_KEY` 等独立密钥，否则无法读取旧的加密内容。
 
 ### 失败与恢复
 
@@ -39,22 +39,22 @@
 
 | 项目 | 用途 |
 | --- | --- |
-| `POSTMARK_DB_DIR` | 建议显式指定实例独占、位于网页和发行目录以外的持久绝对路径。默认使用运行账号配置目录下按程序和安装范围区分的目录。Unix 权限为 0700，Windows 限制目录 ACL。 |
+| `POSTRACE_DB_DIR` | 建议显式指定实例独占、位于网页和发行目录以外的持久绝对路径。默认使用运行账号配置目录下按程序和安装范围区分的目录。Unix 权限为 0700，Windows 限制目录 ACL。 |
 | `active.bin` | 当前加密连接配置。存在时优先加载。认证失败或内容损坏时停止启动，避免误用旧连接。 |
 | `database.key` | 本机生成的加密密钥。与密文在同一私有目录，取得整个目录即可解密。限制访问并妥善备份，勿随源码、网页或 HOTA 分发。 |
 | `previous.bin` | 上一次通过向导或后台管理的连接配置。原先由环境变量配置的连接仍应自行妥善保存。 |
-| `POSTMARK_DB_CA_FILE` | 向导、后台及 MySQL 环境连接使用的可信 CA 证书路径。标准 TLS 模式校验证书链和主机名。 |
-| `POSTMARK_DB_DRIVER` | 环境变量方式可选 `mysql`、`mariadb`、`postgresql`。保留旧 MySQL 配置时可以省略。 |
-| `POSTMARK_MYSQL_DSN` | MySQL 系列驱动连接串。启用 TLS 用 `tls=true`。 |
-| `POSTMARK_MYSQL_TLS_PIN` | 仅限通过环境变量连接的业务库。端点与证书绑定格式为 `主机:端口@叶证书的64位SHA256十六进制摘要`。要求专用 CA 和 `tls=true`，禁止回退。无 SAN 的证书按绑定身份验证，有 SAN 时额外验证主机名。轮换证书后须更新。 |
-| `POSTMARK_POSTGRES_DSN` | PostgreSQL 连接 URI。缺省 TLS 模式为 `verify-full`。仅为隔离的本机连接显式使用 `sslmode=disable`。 |
+| `POSTRACE_DB_CA_FILE` | 向导、后台及 MySQL 环境连接使用的可信 CA 证书路径。标准 TLS 模式校验证书链和主机名。 |
+| `POSTRACE_DB_DRIVER` | 环境变量方式可选 `mysql`、`mariadb`、`postgresql`。保留旧 MySQL 配置时可以省略。 |
+| `POSTRACE_MYSQL_DSN` | MySQL 系列驱动连接串。启用 TLS 用 `tls=true`。 |
+| `POSTRACE_MYSQL_TLS_PIN` | 仅限通过环境变量连接的业务库。端点与证书绑定格式为 `主机:端口@叶证书的64位SHA256十六进制摘要`。要求专用 CA 和 `tls=true`，禁止回退。无 SAN 的证书按绑定身份验证，有 SAN 时额外验证主机名。轮换证书后须更新。 |
+| `POSTRACE_POSTGRES_DSN` | PostgreSQL 连接 URI。缺省 TLS 模式为 `verify-full`。仅为隔离的本机连接显式使用 `sslmode=disable`。 |
 
 环境变量方式的初始化还需要管理员身份和一次性安装密码，见[服务端说明](server/README.md)。配置目录、数据库、图片和密钥都应按敏感数据保护。网站入口 HTTPS 与业务数据库 TLS 独立设置。
 
 ## 备份边界
 
-`postmark-migrate` 继续处理 MySQL 系列和 SQLite 名录的预检、备份、校验与比对。PostgreSQL 请使用 [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) 备份，并在独立库使用 [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) 验证可恢复性。后台迁移不替代备份。
+`postrace-migrate` 继续处理 MySQL 系列和 SQLite 名录的预检、备份、校验与比对。PostgreSQL 请使用 [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) 备份，并在独立库使用 [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) 验证可恢复性。后台迁移不替代备份。
 
 ## V.0.1.83.beta 的升级与恢复
 
-新装和跨库迁移会创建 `postmark_journal`。旧站首次使用相关功能会按需建表，无需重新初始化。该表按账号与安装版本保存收藏、订阅、反馈、跨信邮费、交寄计划、查戳线索和检索用量，变更带版本号。升级前请先[备份并在隔离实例验证](ops/README.md)。账号必须有建立新增表的权限。恢复到空库的命令行工具使用单独的 `POSTMARK_RESTORE_DRIVER` 和 `POSTMARK_RESTORE_DSN`，不会接管线上站点。
+新装和跨库迁移会创建 `postmark_journal`。旧站首次使用相关功能会按需建表，无需重新初始化。该表按账号与安装版本保存收藏、订阅、反馈、跨信邮费、交寄计划、查戳线索和检索用量，变更带版本号。升级前请先[备份并在隔离实例验证](ops/README.md)。账号必须有建立新增表的权限。恢复到空库的命令行工具使用单独的 `POSTRACE_RESTORE_DRIVER` 和 `POSTRACE_RESTORE_DSN`，不会接管线上站点。

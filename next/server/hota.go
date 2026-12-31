@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 func (s *Server) registerUpdates() {

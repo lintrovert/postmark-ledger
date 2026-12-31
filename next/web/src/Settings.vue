@@ -121,7 +121,7 @@ const save=()=>run(async()=>{
     }else if(current==='security'){
       if(!s.new_password||s.new_password!==s.confirmation)throw Error('请核对新密码和确认密码。')
       await api('account-security',{action:'password',current_password:s.current_password,new_password:s.new_password,new_password_confirm:s.confirmation})
-      sessionStorage.removeItem('postmark-browser')
+      sessionStorage.removeItem('postrace-browser')
       user.value=null;go('home')
       return ''
     }else{

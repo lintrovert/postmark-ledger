@@ -83,9 +83,9 @@ func browserID(credential string) string {
 
 func (s *Server) cookieName() string {
 	if s.Demo {
-		return "postmark_go_demo"
+		return "postrace_go_demo"
 	}
-	return "postmark_browser_session"
+	return "postrace_browser_session"
 }
 
 func (c *RequestContext) setCookie(credential string, age int) {

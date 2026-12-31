@@ -25,8 +25,8 @@ func initializeFromEnvironment() error {
 		return err
 	}
 	cfg := installOptions{
-		username: os.Getenv("POSTMARK_ROOT_USERNAME"), version: os.Getenv("POSTMARK_ROOT_VERSION"),
-		password: os.Getenv("POSTMARK_ROOT_PASSWORD"), email: os.Getenv("POSTMARK_ROOT_EMAIL"),
+		username: os.Getenv("POSTRACE_ROOT_USERNAME"), version: os.Getenv("POSTRACE_ROOT_VERSION"),
+		password: os.Getenv("POSTRACE_ROOT_PASSWORD"), email: os.Getenv("POSTRACE_ROOT_EMAIL"),
 	}
 	if host != "" {
 		cfg.origin = "https://" + host
@@ -45,16 +45,16 @@ var installNotEmpty = errors.New("安装已停止，仅允许在专用空库中�
 // 持有命名锁完成空库检查。PostgreSQL 在同一个事务内建表和初始化，MySQL 的 DDL 会隐式提交。
 func initializeDatabase(db *sql.DB, cfg installOptions) error {
 	if !usernameRE.MatchString(cfg.username) || strings.EqualFold(cfg.username, "demo") {
-		return errors.New("POSTMARK_ROOT_USERNAME 无效")
+		return errors.New("POSTRACE_ROOT_USERNAME 无效")
 	}
 	if !inviteHashRE.MatchString(cfg.version) {
-		return errors.New("POSTMARK_ROOT_VERSION 应为 64 位小写十六进制安装版本")
+		return errors.New("POSTRACE_ROOT_VERSION 应为 64 位小写十六进制安装版本")
 	}
 	if !validPassword(cfg.password) {
-		return errors.New("POSTMARK_ROOT_PASSWORD 至少 8 位，须包含两类字符，最多 72 字节")
+		return errors.New("POSTRACE_ROOT_PASSWORD 至少 8 位，须包含两类字符，最多 72 字节")
 	}
 	if cfg.email != "" && !bareMailbox(cfg.email) {
-		return errors.New("POSTMARK_ROOT_EMAIL 邮箱格式无效")
+		return errors.New("POSTRACE_ROOT_EMAIL 邮箱格式无效")
 	}
 	if len(cfg.origin) > 255 {
 		return errors.New("站点域名过长")
@@ -75,7 +75,7 @@ func initializeDatabase(db *sql.DB, cfg installOptions) error {
 	if err != nil {
 		return err
 	}
-	release, err := acquireDBLock(ctx, conn, pg, "postmark-init-"+authDigest(name)[:32])
+	release, err := acquireDBLock(ctx, conn, pg, "postrace-init-"+authDigest(name)[:32])
 	if err != nil {
 		return err
 	}

@@ -5,14 +5,14 @@ const assert=require('node:assert/strict')
 const delay=n=>new Promise(r=>setTimeout(r,n))
 const sum=b=>crypto.createHash('sha256').update(b).digest('hex')
 async function main(){
- const tool=process.env.POSTMARK_TEST_HUB,folders=process.argv.slice(2)
- if(!tool||!path.isAbsolute(tool)||!folders.length)throw Error('请设置 POSTMARK_TEST_HUB，并指定一个或多个 prepare 输出目录。')
+ const tool=process.env.POSTRACE_TEST_HUB,folders=process.argv.slice(2)
+ if(!tool||!path.isAbsolute(tool)||!folders.length)throw Error('请设置 POSTRACE_TEST_HUB，并指定一个或多个 prepare 输出目录。')
  const server=net.createServer()
  server.listen(0,'127.0.0.1')
  await once(server,'listening')
  const port=String(server.address().port)
  server.close();await once(server,'close')
- const sandbox=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postmark-localhub-'))
+ const sandbox=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postrace-localhub-'))
  const data=path.join(sandbox,'data')
  const child=spawn(tool,['-port',port,'-data',data,'-demo=false','-setup-link'],{cwd:sandbox,windowsHide:true,stdio:['ignore','pipe','ignore']})
  const stopped=once(child,'exit')
@@ -44,12 +44,12 @@ async function main(){
   token=(await call('POST','/session',{actor:'admin',password})).value.token
   assert(token)
   const apps=(await call('GET','/apps')).value.items
-  const cfg=apps.find(x=>x.app==='postmark-ledger'||x.id==='postmark-ledger')?.configs
+  const cfg=apps.find(x=>x.app==='postrace'||x.id==='postrace')?.configs
   if(!cfg)throw Error('当前更新中心未配置邮迹')
   for(const folder of folders){
    const meta=JSON.parse(fs.readFileSync(path.join(folder,'build.json')))
    const {app,domain,edition,version,platform,channel,notes,sha256,bytes}=meta
-   assert.equal(app,'postmark-ledger')
+   assert.equal(app,'postrace')
    assert.equal(domain,'otahelp.npcteam.com')
    assert(edition==='community'&&['windows-amd64','linux-amd64'].includes(platform))
    assert(['beta','release'].includes(channel))
@@ -59,7 +59,7 @@ async function main(){
    assert(draft.value.id)
    const route='/releases/'+draft.value.id
    const form=new FormData()
-   form.set('file',new Blob([zip],{type:'application/zip'}),'postmark-'+platform+'.zip')
+   form.set('file',new Blob([zip],{type:'application/zip'}),'postrace-'+platform+'.zip')
    form.set('sha256',sha256)
    const uploaded=await call('PUT',route+'/package',form,draft.tag)
    const updated=await call('PATCH',route,{notes},uploaded.tag)
@@ -84,8 +84,8 @@ async function main(){
    const pkg=await request(dir+sha256+'.zip')
    assert.equal(pkg.status,200)
    assert.equal(sum(Buffer.from(await pkg.arrayBuffer())),sha256)
-   if(process.env.POSTMARK_TEST_SIGNED){
-    const dest=path.join(process.env.POSTMARK_TEST_SIGNED,edition,platform)
+   if(process.env.POSTRACE_TEST_SIGNED){
+    const dest=path.join(process.env.POSTRACE_TEST_SIGNED,edition,platform)
     fs.mkdirSync(dest,{recursive:true})
     fs.writeFileSync(path.join(dest,'latest.json'),raw,{flag:'wx'})
     fs.writeFileSync(path.join(dest,'public.pem'),key,{flag:'wx'})
@@ -94,7 +94,7 @@ async function main(){
   }
  } finally{
   if(child.exitCode===null){child.kill();await stopped}
-  if(path.dirname(sandbox)===fs.realpathSync(os.tmpdir())&&path.basename(sandbox).startsWith('postmark-localhub-'))fs.rmSync(sandbox,{recursive:true,force:true,maxRetries:4,retryDelay:300})
+  if(path.dirname(sandbox)===fs.realpathSync(os.tmpdir())&&path.basename(sandbox).startsWith('postrace-localhub-'))fs.rmSync(sandbox,{recursive:true,force:true,maxRetries:4,retryDelay:300})
  }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1})

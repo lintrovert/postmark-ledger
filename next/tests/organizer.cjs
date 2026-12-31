@@ -7,7 +7,7 @@ const assert=require('node:assert/strict')
 const root=path.resolve(__dirname,'..'),modules=process.env.QSL_NODE_MODULES||path.join(root,'web/node_modules')
 const {chromium}=require(path.join(modules,'playwright'))
 const decode=require(path.join(modules,'jsqr'))
-const bin=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postmark.exe':'postmark')
+const bin=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postrace.exe':'postrace')
 const capture=process.env.LEDGER_SHOTS
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 let checks=0
@@ -148,7 +148,7 @@ async function run(){
    if(width===1440){
     for(const [lang,book,stats] of [['en','My postmarks','Return stats'],['ja','私の郵便印','返信統計'],['fr','Mes oblitérations','Statistiques'],['ru','Мои штемпели','Статистика'],['zh-CN','我的集戳','回信统计']]){
      await page.evaluate(async code=>{
-      const res=await fetch('/api/account',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Admin-Token':sessionStorage.getItem('postmark-browser')||''},body:JSON.stringify({language:code,theme:'light'})})
+      const res=await fetch('/api/account',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Admin-Token':sessionStorage.getItem('postrace-browser')||''},body:JSON.stringify({language:code,theme:'light'})})
       if(!res.ok)throw Error('语言保存失败 '+res.status)
      },lang)
      await to('home');await page.reload();await get('.ledger tbody tr').first().waitFor()

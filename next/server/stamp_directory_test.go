@@ -48,8 +48,8 @@ func TestStampDirectoryImport(t *testing.T) {
 	if err != nil || len(result.Rows) != 1 || result.Rows[0].Postal != "000001" || result.Rows[0].Address != "示例市东区样例路1号" {
 		t.Fatalf("生成的名录不可用 %+v %v", result, err)
 	}
-	t.Setenv("POSTMARK_OFFICES_DB", target)
-	t.Setenv("POSTMARK_OFFICES_READONLY", "1")
+	t.Setenv("POSTRACE_OFFICES_DB", target)
+	t.Setenv("POSTRACE_OFFICES_READONLY", "1")
 	c := &RequestContext{Server: &Server{}, User: User{Root: true}, R: httptest.NewRequest("GET", "/api/office-directory?areas=1", nil), W: httptest.NewRecorder()}
 	if err = directoryGet(c); err != nil {
 		t.Fatalf("只读名录不可用 %v", err)

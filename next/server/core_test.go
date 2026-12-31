@@ -153,7 +153,7 @@ func TestCoreAccountAndPermissions(t *testing.T) {
 	}
 	coreRequest(t, s, member, "PUT", "/api/appearance", `{"copyright_text":"无权限"}`, 403)
 	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"http://foo.invalid/unsafe-path"}`, 422)
-	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"https://postmark.example.invalid/","copyright_text":"演示页脚"}`, 200)
+	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"https://postrace.example.invalid/","copyright_text":"演示页脚"}`, 200)
 	public, _ := coreRequest(t, s, nil, "GET", "/api/site", "", 200)
 	footer := public["footer"].(map[string]any)
 	if footer["copyright_text"] != "演示页脚" || footer["site_url"] != nil {

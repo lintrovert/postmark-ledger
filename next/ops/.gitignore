@@ -11,5 +11,5 @@
 *.gz
 *.exe
 migrate
-postmark-migrate
+postrace-migrate
 backup*/

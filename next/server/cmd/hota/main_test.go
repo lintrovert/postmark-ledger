@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 func TestSingleSignedManifestToHandler(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(root, "hota-publisher.pub"))
-	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "state"))
+	t.Setenv("POSTRACE_HOTA_PUBLIC_KEY", filepath.Join(root, "hota-publisher.pub"))
+	t.Setenv("POSTRACE_HOTA_DIR", filepath.Join(root, "state"))
 	keyfile := filepath.Join(root, "isolated-push.pem")
 	if e := keygen(keyfile); e != nil {
 		t.Fatal(e)
@@ -48,7 +48,7 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 即使环境中指定的是真实有效的另一把公钥，正式接收端也必须拒绝其签名。
-	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "pinned"))
+	t.Setenv("POSTRACE_HOTA_DIR", filepath.Join(root, "pinned"))
 	pinned := hota.New(hota.Environment(hota.Edition).WithTransport(t, feed), true, false)
 	defer pinned.Close()
 	if pinned.Check(t.Context(), false) == nil || pinned.News(true).Available != nil {

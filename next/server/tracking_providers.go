@@ -52,12 +52,12 @@ func trackingCredentials(provider string) (trackingCredential, bool) {
 	var secret trackingCredential
 	switch provider {
 	case "17track":
-		secret.key = os.Getenv("POSTMARK_17TRACK_KEY")
+		secret.key = os.Getenv("POSTRACE_17TRACK_KEY")
 	case "51tracking":
-		secret.key = os.Getenv("POSTMARK_51TRACKING_KEY")
+		secret.key = os.Getenv("POSTRACE_51TRACKING_KEY")
 	case "kuaidi100":
-		secret.key = os.Getenv("POSTMARK_KUAIDI100_KEY")
-		secret.customer = os.Getenv("POSTMARK_KUAIDI100_CUSTOMER")
+		secret.key = os.Getenv("POSTRACE_KUAIDI100_KEY")
+		secret.customer = os.Getenv("POSTRACE_KUAIDI100_CUSTOMER")
 		if !trackingSecretPattern.MatchString(secret.customer) {
 			return trackingCredential{}, false
 		}

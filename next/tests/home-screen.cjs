@@ -4,7 +4,7 @@ const {spawn}=require('node:child_process')
 const {once}=require('node:events')
 const {chromium,webkit,devices}=require(process.env.QSL_NODE_MODULES?path.join(process.env.QSL_NODE_MODULES,'playwright'):path.resolve(__dirname,'../web/node_modules/playwright'))
 const root=path.resolve(__dirname,'..')
-const server=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postmark.exe':'postmark')
+const server=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postrace.exe':'postrace')
 const web=process.env.LEDGER_WEB||path.join(root,'web/dist')
 const shots=process.env.LEDGER_SHOTS
 let count=0
@@ -39,7 +39,7 @@ async function run(){
   const manifest=await manifestResponse.json()
   check(manifestResponse.headers.get('content-type')?.includes('application/manifest+json'),'清单类型')
   check(manifest.id==='/'&&manifest.scope==='/'&&manifest.display==='standalone'&&manifest.start_url==='/app-launch','独立启动')
-  for(const [file,pixels] of [['/apple-touch-icon.png',180],['/assets/apple-touch-icon.png',180],['/assets/postmark-192.png',192],['/assets/postmark-512.png',512]]){
+  for(const [file,pixels] of [['/apple-touch-icon.png',180],['/assets/apple-touch-icon.png',180],['/assets/postrace-192.png',192],['/assets/postrace-512.png',512]]){
    const response=await fetch(base+file)
    const img=Buffer.from(await response.arrayBuffer())
    check(response.ok&&response.headers.get('content-type')==='image/png'&&img.readUInt32BE(16)===pixels&&img.readUInt32BE(20)===pixels,'图标 '+file)
@@ -216,8 +216,8 @@ async function run(){
    check(!/HOTA|npcteam|https?:|对接|Key|令牌|推送|公钥|指纹|签名|验签|清单|SHA|标识|社区版|通用版|公开版|发行版|community|private|amd64/i.test(text),'更新页只展示更新设置 '+text)
   }
   await plain()
-  const currentRelease={version:'0.1.91.beta',notes:'当前测试版本'}
-  let next={channel:'release',version:'0.1.92.release',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
+  const currentRelease={version:'0.1.92.beta',notes:'当前测试版本'}
+  let next={channel:'release',version:'0.1.93.release',notes:'新增站点管理功能。\n修复显示问题。',bytes:5400000,published:Math.floor(Date.now()/1000),sha256:'a'.repeat(64)}
   let update={ready:true,accept:true,policy:'manual',current:currentRelease,automatic:false,channel:'release',checking:false,installing:false,deferred:false}
   const calls=[]
   await page.route('**/api/changelog',route=>ok(route,{current:currentRelease,available:update.deferred?undefined:update.available}))
@@ -244,7 +244,7 @@ async function run(){
   await button(page,'检查更新').click()
   await page.locator('.updates .offer').waitFor()
   await page.locator('.release-bell.unread').waitFor()
-  check((await page.locator('.updates .offer').innerText()).includes('V.0.1.92.release'),'显示版本含 V. 前缀')
+  check((await page.locator('.updates .offer').innerText()).includes('V.0.1.93.release'),'显示版本含 V. 前缀')
   await plain()
   await snap(page,'可用更新')
   await button(page,'更新日志').click()
@@ -298,7 +298,7 @@ async function run(){
   await button(page,'手动检查').click()
   await quickSave()
   check(!update.automatic&&update.policy==='manual','关闭自动更新无需密码')
-  next={...next,version:'0.1.93.beta',channel:'beta'}
+  next={...next,version:'0.1.94.beta',channel:'beta'}
   await button(page,'检查更新').click()
   await button(page,'立即更新').click()
   check(!calls.includes('install'),'打开升级确认框不安装')

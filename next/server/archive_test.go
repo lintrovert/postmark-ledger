@@ -13,8 +13,8 @@ import (
 )
 
 func TestArchiveEncryptedRoundTrip(t *testing.T) {
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
-	t.Setenv("POSTMARK_SITE_HOST", "")
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
+	t.Setenv("POSTRACE_SITE_HOST", "")
 	src, _ := isolatedMariaTarget(t)
 	other, dsn := isolatedPostgres(t)
 	ctx := context.Background()
@@ -53,7 +53,7 @@ func TestArchiveEncryptedRoundTrip(t *testing.T) {
 	conf := filepath.Join(dir, "settings")
 	check(os.WriteFile(conf, []byte("SYNTHETIC=only"), 0600))
 	var b bytes.Buffer
-	check(writeArchive(ctx, src, &b, pass, map[string]string{"POSTMARK_ROOT_VERSION": root}, map[string]string{"offices.sqlite": saved, "site.env": conf}))
+	check(writeArchive(ctx, src, &b, pass, map[string]string{"POSTRACE_ROOT_VERSION": root}, map[string]string{"offices.sqlite": saved, "site.env": conf}))
 	raw := b.Bytes()
 	if bytes.Contains(raw, []byte("本机合成市")) || bytes.Contains(raw, []byte("SYNTHETIC")) || bytes.Contains(raw, []byte(root)) {
 		t.Fatal("未加密归档")

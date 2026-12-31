@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 func updateTestSite(t *testing.T) (*Server, *rsa.PrivateKey, hota.Config, *updateFeed, hota.Manifest) {
@@ -40,14 +40,14 @@ func updateTestSite(t *testing.T) (*Server, *rsa.PrivateKey, hota.Config, *updat
 	if err = os.WriteFile(filepath.Join(dir, "hota-publisher.pub"), pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub}), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(dir, "hota-publisher.pub"))
-	t.Setenv("POSTMARK_HOTA_DIR", dir)
+	t.Setenv("POSTRACE_HOTA_PUBLIC_KEY", filepath.Join(dir, "hota-publisher.pub"))
+	t.Setenv("POSTRACE_HOTA_DIR", dir)
 	feed := &updateFeed{}
 	cfg := hota.FixtureConfig(t, filepath.Join(dir, "hota-publisher.pub")).WithTransport(t, feed)
 	s.updates.Close()
 	// 使用演示账号库和临时 RSA 发布公钥，仅测试手动检查。
 	s.updates = hota.New(cfg, true, false)
-	return s, key, cfg, feed, hota.Manifest{Format: 1, App: "postmark-ledger", Domain: "otahelp.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0.release", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform}
+	return s, key, cfg, feed, hota.Manifest{Format: 1, App: "postrace", Domain: "otahelp.npcteam.com", Edition: hota.Edition, Channel: "release", Version: "2.1.0.release", Published: time.Now().Unix() - 30, Expires: time.Now().Unix() + 3600, Notes: "新版发布 / 中文\n<b>仅为文字</b>", Bytes: 999, Hash: strings.Repeat("a", 64), Platform: hota.Platform}
 }
 func signedFixture(t *testing.T, key *rsa.PrivateKey, payload []byte) []byte {
 	t.Helper()
@@ -64,7 +64,7 @@ func signedFixture(t *testing.T, key *rsa.PrivateKey, payload []byte) []byte {
 type updateFeed struct{ raw []byte }
 
 func (f *updateFeed) RoundTrip(r *http.Request) (*http.Response, error) {
-	if !strings.HasPrefix(r.URL.String(), "https://otahelp.npcteam.com/postmark-ledger/v1/community/") || r.Header.Get("Authorization") != "" {
+	if !strings.HasPrefix(r.URL.String(), "https://otahelp.npcteam.com/postrace/v1/community/") || r.Header.Get("Authorization") != "" {
 		return nil, errors.New("更新地址不正确")
 	}
 	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(f.raw)), ContentLength: int64(len(f.raw))}, nil
@@ -116,7 +116,7 @@ func TestUpdateTargetsAndIdempotence(t *testing.T) {
 		send(copy, false)
 	}
 	raw, _ := json.Marshal(n)
-	for _, bad := range []string{`"url":"https://bad.example.invalid/",`, `"app":"73desk",`, `"APP":"postmark-ledger",`, `"install":true,`, `"build":123,`, `"minimum_build":1,`} {
+	for _, bad := range []string{`"url":"https://bad.example.invalid/",`, `"app":"73desk",`, `"APP":"postrace",`, `"install":true,`, `"build":123,`, `"minimum_build":1,`} {
 		msg := append([]byte("{"+bad), raw[1:]...)
 		check(signedFixture(t, key, msg), false)
 	}

@@ -4,18 +4,18 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.91.beta'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.92.beta'))
 const version=path.basename(root)
 const sourceText=fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8')
 const wireVersion=sourceText.match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
 assert.equal(version,'V.'+wireVersion)
 const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "([a-z]+)"/)?.[1]
 assert(edition&&/^(0|[1-9]\d{0,6})(?:\.(0|[1-9]\d{0,6})){2}\.(beta|release)$/.test(wireVersion),'发行版与版本号')
-const tag='postmark-'+version+'-'
+const tag='postrace-'+version+'-'
 const channel=wireVersion.endsWith('.beta')?'beta':'release'
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex')
 const run=(exe,args,options={})=>execFileSync(exe,args,{windowsHide:true,encoding:'utf8',maxBuffer:8<<20,...options})
-const scratch=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postmark-verify-'))
+const scratch=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postrace-verify-'))
 const keyDir=path.join(scratch,'keys')
 const output=path.join(scratch,'sign')
 const archives=fs.readFileSync(path.join(root,'SHA256SUMS.txt'),'utf8').trim().split(/\r?\n/)
@@ -43,23 +43,23 @@ try{
    }
   }else{
    const ext=name.endsWith('.zip')?'.exe':''
-   for(const exe of ['postmark','postmark-hota','postmark-migrate'])assert(fs.statSync(path.join(app,exe+ext)).size>1000000)
+   for(const exe of ['postrace','postrace-hota','postrace-migrate'])assert(fs.statSync(path.join(app,exe+ext)).size>1000000)
    const html=fs.readFileSync(path.join(app,'web/index.html'),'utf8')
    for(const match of html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g))assert(fs.statSync(path.join(app,'web',match[1])).size>0,match[1])
    assert(html.includes('/manifest.webmanifest'))
    const osName=ext?'windows':'linux'
-   const exe=fs.readFileSync(path.join(app,'postmark'+ext))
-   assert(exe.includes('postmark-ledger-hota-v1/'+edition+'/'+wireVersion+'/'+osName+'-amd64/end'))
+   const exe=fs.readFileSync(path.join(app,'postrace'+ext))
+   assert(exe.includes('postrace-hota-v1/'+edition+'/'+wireVersion+'/'+osName+'-amd64/end'))
    const publisher=fs.readFileSync(path.join(base,'server/internal/hota/publisher.go'),'utf8').replaceAll('\r','').match(/-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----/)[0]
    assert.equal(sha(crypto.createPublicKey(publisher).export({type:'spki',format:'der'})),'09effbdba82153041f5e333d0b80aadb478579b94cb8ec6e7bc561afcfa119a7')
    assert(exe.includes(publisher),'程序应包含本产品的公钥')
    assert.equal(exe.subarray(0,ext?2:4).toString('hex'),ext?'4d5a':'7f454c46')
-   if(!ext)for(const file of ['postmark','postmark-hota','postmark-migrate'])fs.chmodSync(path.join(app,file),0o700)
+   if(!ext)for(const file of ['postrace','postrace-hota','postrace-migrate'])fs.chmodSync(path.join(app,file),0o700)
   }
   console.log('归档完整',name,members.length)
  }
  const current=process.platform==='win32'?'windows':'linux'
- const pub=path.join(scratch,tag+current+'-x64','postmark-hota'+(current==='windows'?'.exe':''))
+ const pub=path.join(scratch,tag+current+'-x64','postrace-hota'+(current==='windows'?'.exe':''))
  run(pub,['keys',keyDir])
  const key=path.join(keyDir,'publisher.pem'),publicKey=fs.readFileSync(path.join(keyDir,'hota-publisher.pub'))
  assert.throws(()=>run(pub,['keys',keyDir],{stdio:'pipe'}),'不能覆盖签名密钥')
@@ -78,7 +78,7 @@ try{
    for(const k of ['sha256','program_sha256','app','domain','edition','version','platform','channel','bytes','notes'])assert.equal(stored[k],expected[k],'发行包与更新中心记录一致 '+k)
    assert.equal(sha(fs.readFileSync(path.join(root,stored.file))),expected.sha256)
   }
-  assert.equal(expected.program_sha256,sha(fs.readFileSync(path.join(source,platform==='windows'?'postmark.exe':'postmark'))))
+  assert.equal(expected.program_sha256,sha(fs.readFileSync(path.join(source,platform==='windows'?'postrace.exe':'postrace'))))
   const spec=JSON.parse(fs.readFileSync(path.join(managed,'spec.json')))
   assert.deepEqual(Object.keys(spec).sort(),['app','channel','domain','edition','notes','platform','version'])
   for(const field of Object.keys(spec))assert.equal(spec[field],expected[field])
@@ -86,7 +86,7 @@ try{
   assert.throws(()=>run(pub,['prepare',managed,source,target],{stdio:'pipe'}))
   const args=['pack',channel,wireVersion,'-',key,output,source,target]
   run(pub,args)
-  const feed=path.join(output,'postmark-ledger','v1',edition,channel,target)
+  const feed=path.join(output,'postrace','v1',edition,channel,target)
   assert.equal(fs.readdirSync(feed).length,2)
   const wire=fs.readFileSync(path.join(feed,'latest.json'))
   assert(wire.length<=65536)
@@ -98,14 +98,14 @@ try{
   assert.equal(signature.toString('base64'),signed.signature)
   assert(crypto.verify('sha256',payload,{key:publicKey,padding:crypto.constants.RSA_PKCS1_PADDING},signature))
   const m=JSON.parse(payload)
-  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postmark-ledger','otahelp.npcteam.com',edition,target,channel,wireVersion])
+  assert.deepEqual([m.format,m.app,m.domain,m.edition,m.platform,m.channel,m.version],[1,'postrace','otahelp.npcteam.com',edition,target,channel,wireVersion])
   assert(m.expires>m.published&&m.notes.length>0&&!('build' in m)&&!('minimum_build' in m))
   const archive=path.join(feed,m.sha256+'.zip')
   const body=fs.readFileSync(archive)
   assert.equal(body.length,m.bytes)
   assert.equal(sha(body),m.sha256)
   const list=run('tar',['-tf',archive]).trim().split(/\r?\n/)
-  assert(list.length>5&&list.every(f=>/^postmark(?:\.exe)?$|^web\/(?:index\.html|assets\/[^/]+)$/.test(f)))
+  assert(list.length>5&&list.every(f=>/^postrace(?:\.exe)?$|^web\/(?:index\.html|assets\/[^/]+)$/.test(f)))
   const wrong=args.slice();wrong[7]=platform==='windows'?'linux-amd64':'windows-amd64';wrong[5]=path.join(scratch,'wrong')
   assert.throws(()=>run(pub,wrong,{stdio:'pipe'}),'拒绝错误平台')
   console.log('HOTA 单清单、平台及签名通过',edition,target,m.version,m.bytes,'bytes')
@@ -113,6 +113,6 @@ try{
 }finally{
  const safe=fs.realpathSync(scratch)
  assert.equal(path.dirname(safe),fs.realpathSync(os.tmpdir()))
- assert(path.basename(safe).startsWith('postmark-verify-'))
+ assert(path.basename(safe).startsWith('postrace-verify-'))
  fs.rmSync(safe,{recursive:true,force:true,maxRetries:4,retryDelay:200})
 }

@@ -200,7 +200,7 @@ func stampDirectory(c *RequestContext, region, keyword string, page int) (stampP
 		}
 		return result, err
 	}
-	path := os.Getenv("POSTMARK_OFFICES_DB")
+	path := os.Getenv("POSTRACE_OFFICES_DB")
 	if path == "" {
 		return result, apiError(503, "本机尚未配置邮局名录。")
 	}
@@ -208,7 +208,7 @@ func stampDirectory(c *RequestContext, region, keyword string, page int) (stampP
 	if err != nil {
 		return result, apiError(503, "本机名录暂时不可用，请核对名录文件。")
 	}
-	if os.Getenv("POSTMARK_OFFICES_READONLY") == "1" {
+	if os.Getenv("POSTRACE_OFFICES_READONLY") == "1" {
 		for i := range result.Rows {
 			result.Rows[i].catalog = false
 		}

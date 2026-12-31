@@ -9,16 +9,16 @@ import (
 
 func TestCoreMySQLInit(t *testing.T) {
 	db := isolatedLettersMySQL(t)
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
 	cfg := installOptions{"starter", strings.Repeat("a", 64), "SyntheticPass1!", "admin@example.invalid", "https://letters.example.invalid"}
 	if err := initializeDatabase(db, cfg); !errors.Is(err, installNotEmpty) {
 		t.Fatal("已有平台库必须拒绝安装", err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("CREATE DATABASE postmark_init_test CHARACTER SET utf8mb4"); err != nil {
+	if _, err := db.Exec("CREATE DATABASE postrace_init_test CHARACTER SET utf8mb4"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("USE postmark_init_test"); err != nil {
+	if _, err := db.Exec("USE postrace_init_test"); err != nil {
 		t.Fatal(err)
 	}
 	invalid := cfg
@@ -49,7 +49,7 @@ func TestCoreMySQLInit(t *testing.T) {
 
 func TestCoreTrustedProxy(t *testing.T) {
 	for _, bad := range []string{"https://letters.example.invalid", "*.example.invalid", "letters.example.invalid/path", "a.example.invalid,b.example.invalid", "127.0.0.1", "foo:443", "0:70000"} {
-		t.Setenv("POSTMARK_SITE_HOST", bad)
+		t.Setenv("POSTRACE_SITE_HOST", bad)
 		if _, err := configuredSiteHost(); err == nil {
 			t.Fatalf("站点主机校验失败 %s", bad)
 		}
@@ -83,7 +83,7 @@ func TestCoreTrustedProxy(t *testing.T) {
 	}
 	const local = "127.0.0.1:5000"
 	request(local, host, "https", "https://"+host, 403)
-	t.Setenv("POSTMARK_SITE_HOST", host)
+	t.Setenv("POSTRACE_SITE_HOST", host)
 	var err error
 	s.siteHost, err = configuredSiteHost()
 	if err != nil {

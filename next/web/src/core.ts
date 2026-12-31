@@ -1,5 +1,11 @@
 import {uiText} from './locale'
 import { ref, computed, reactive } from 'vue'
+// 沿用改名前保存在浏览器里的打印、提醒和已读设置。
+try{for(const old of Object.keys(localStorage).filter(k=>/^postmark[.-]/.test(k))){
+  const name=old.replace('postmark','postrace'),value=localStorage.getItem(old)
+  if(value!==null&&localStorage.getItem(name)===null)localStorage.setItem(name,value)
+  localStorage.removeItem(old)
+}}catch{}
 
 export const preview=import.meta.env.MODE==='prototype'
 export const siteName=ref('邮迹')
@@ -49,15 +55,15 @@ export async function api<T=any>(path:string,body?:unknown,method=body?'POST':'G
   if(preview) throw Error('原型仅使用本地示例数据。')
   const headers:Record<string,string>={}
   if(!(body instanceof FormData))headers['Content-Type']='application/json'
-  const pin=sessionStorage.getItem('postmark-browser')
+  const pin=sessionStorage.getItem('postrace-browser')
   if(pin&&path!=='auth')headers['X-Admin-Token']=pin
   const res=await fetch('/api/'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers,
     body:body instanceof FormData?body:body?JSON.stringify(body):undefined})
   if(signal?.aborted)throw signal.reason
-  if(res.status===401||path==='auth?action=logout'&&res.ok){user.value=null;sessionStorage.removeItem('postmark-browser')}
+  if(res.status===401||path==='auth?action=logout'&&res.ok){user.value=null;sessionStorage.removeItem('postrace-browser')}
   const reply=await res.json()
   if(!res.ok)throw Error(uiText(reply.error||'操作未完成，请重试。'))
-  if(path==='auth'&&reply.data?.browser_session)sessionStorage.setItem('postmark-browser',reply.data.browser_session)
+  if(path==='auth'&&reply.data?.browser_session)sessionStorage.setItem('postrace-browser',reply.data.browser_session)
   return reply.data
 }
 const examples=[

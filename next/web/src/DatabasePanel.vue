@@ -148,7 +148,7 @@ async function poll(){
     <label>主机<n-input v-model:value="target.host" :disabled="busy" placeholder="IP 或域名" :input-props="{'aria-label':'数据库主机',autocapitalize:'off'}"/></label>
     <label>端口<n-input-number v-model:value="target.port" :disabled="busy" :show-button="false" :min="1" :max="65535" :precision="0"/></label>
    </div>
-   <label>数据库名<n-input v-model:value="target.database" :disabled="busy" placeholder="例如 postmark" :input-props="{'aria-label':'数据库名',autocapitalize:'off'}"/></label>
+   <label>数据库名<n-input v-model:value="target.database" :disabled="busy" placeholder="例如 postrace" :input-props="{'aria-label':'数据库名',autocapitalize:'off'}"/></label>
    <div class="db-pair">
     <label>数据库用户名<n-input v-model:value="target.username" :disabled="busy" autocomplete="off" :input-props="{'aria-label':'数据库用户名',autocapitalize:'off'}"/></label>
     <label>数据库密码<n-input type="password" v-model:value="target.password" :disabled="busy" autocomplete="new-password" :input-props="{'aria-label':'数据库密码'}"/></label>

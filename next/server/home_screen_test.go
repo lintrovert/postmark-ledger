@@ -46,7 +46,7 @@ func testSitePage(s *Server, method, path string) *httptest.ResponseRecorder {
 }
 func TestHomeScreenLaunch(t *testing.T) {
 	s := coreDemo(t)
-	t.Setenv("POSTMARK_SITE_NAME", "集邮小站")
+	t.Setenv("POSTRACE_SITE_NAME", "集邮小站")
 	admin := coreLogin(t, s, "admin", "Local1234!")
 	for _, method := range []string{"GET", "HEAD"} {
 		w := testSitePage(s, method, "/manifest.webmanifest?private=placeholder")

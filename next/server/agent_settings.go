@@ -87,7 +87,7 @@ func (cfg agentConfig) validate() error {
 }
 
 func agentMaster() (cipher.AEAD, error) {
-	key := os.Getenv("POSTMARK_AI_MASTER_KEY")
+	key := os.Getenv("POSTRACE_AI_MASTER_KEY")
 	if key == "" {
 		return nil, nil
 	}
@@ -144,14 +144,14 @@ func agentOpenConfig(cfg *agentConfig, ciphertext []byte, master cipher.AEAD) er
 
 func agentReadConfig(c *RequestContext) (agentConfig, error) {
 	cfg := agentConfig{Timeout: 25, Mock: agentIsDemo(c), SearchProvider: "off", SearchModel: "qwen-flash"}
-	if !cfg.Mock && os.Getenv("POSTMARK_SEARCH_PROVIDER") == "bailian" {
+	if !cfg.Mock && os.Getenv("POSTRACE_SEARCH_PROVIDER") == "bailian" {
 		cfg.SearchProvider = "bailian"
 	}
 	provider := "bailian"
 	if !cfg.Mock {
-		if p := strings.TrimSpace(os.Getenv("POSTMARK_AI_PROVIDER")); p != "" {
+		if p := strings.TrimSpace(os.Getenv("POSTRACE_AI_PROVIDER")); p != "" {
 			provider = p
-		} else if target := strings.TrimSpace(os.Getenv("POSTMARK_AI_URL")); target != "" {
+		} else if target := strings.TrimSpace(os.Getenv("POSTRACE_AI_URL")); target != "" {
 			provider = "custom"
 			for _, entry := range modelCatalog {
 				if target == agentProviderURL(entry.ID) {
@@ -173,11 +173,11 @@ func agentReadConfig(c *RequestContext) (agentConfig, error) {
 		cfg.Mock = true
 		return cfg, nil
 	}
-	cfg.Enabled = os.Getenv("POSTMARK_AI_ENABLED") == "1"
-	if model := strings.TrimSpace(os.Getenv("POSTMARK_AI_MODEL")); model != "" {
+	cfg.Enabled = os.Getenv("POSTRACE_AI_ENABLED") == "1"
+	if model := strings.TrimSpace(os.Getenv("POSTRACE_AI_MODEL")); model != "" {
 		cfg.Model = model
 	}
-	if timeout := os.Getenv("POSTMARK_AI_TIMEOUT"); timeout != "" {
+	if timeout := os.Getenv("POSTRACE_AI_TIMEOUT"); timeout != "" {
 		cfg.Timeout, _ = strconv.Atoi(timeout)
 	}
 	master, err := agentMaster()
@@ -202,7 +202,7 @@ func agentReadConfig(c *RequestContext) (agentConfig, error) {
 
 func agentSaveConfig(c *RequestContext, cfg agentConfig) error {
 	if !c.User.Root || !cfg.Writable {
-		return apiError(403, "请由站点管理员配置 POSTMARK_AI_MASTER_KEY 后保存。")
+		return apiError(403, "请由站点管理员配置 POSTRACE_AI_MASTER_KEY 后保存。")
 	}
 	saved := cfg.snapshot()
 	if agentIsDemo(c) {
@@ -255,7 +255,7 @@ func agentReadSettingInput(c *RequestContext, cfg agentConfig, testing bool) (ag
 		}
 	}
 	if in.URL != "" && in.URL != cfg.URL {
-		return cfg, apiError(422, "模型接口只能通过服务端 POSTMARK_AI_URL 更改。")
+		return cfg, apiError(422, "模型接口只能通过服务端 POSTRACE_AI_URL 更改。")
 	}
 	if in.Enabled != nil {
 		cfg.Enabled = *in.Enabled
@@ -339,7 +339,7 @@ func agentSettings(c *RequestContext) error {
 	canManage := c.User.Root && !c.User.Demo
 	_, canSearch := guideProvider(cfg)
 	view := map[string]any{"enabled": cfg.Enabled, "model": cfg.Model, "mock": cfg.Mock, "can_manage": canManage,
-		"can_search": canSearch, "can_map": cfg.Mock || os.Getenv("POSTMARK_AMAP_KEY") != ""}
+		"can_search": canSearch, "can_map": cfg.Mock || os.Getenv("POSTRACE_AMAP_KEY") != ""}
 	if canManage {
 		if cfg.Enabled && cfg.validate() != nil {
 			view["warning"] = "当前模型配置不可用，请核对模型、密钥和超时设置。"

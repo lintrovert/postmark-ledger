@@ -152,7 +152,7 @@ func downloadPostalArticle(ctx context.Context, client *http.Client, src guideSo
 		return ""
 	}
 	req.Header.Set("Accept", "text/html")
-	req.Header.Set("User-Agent", "PostmarkLedger/2.0 (public postal notice checker)")
+	req.Header.Set("User-Agent", "Postrace/2.0 (public postal notice checker)")
 	res, err := client.Do(req)
 	if err != nil {
 		return ""

@@ -20,8 +20,8 @@ import (
 
 const (
 	RestartCode = 86
-	ProbeHeader = "X-Postmark-Startup"
-	workerEnv   = "POSTMARK_HOTA_WORKER"
+	ProbeHeader = "X-Postrace-Startup"
+	workerEnv   = "POSTRACE_HOTA_WORKER"
 )
 
 func IsWorker() bool { return len(os.Getenv(workerEnv)) == 48 }
@@ -107,10 +107,10 @@ func probe(ctx context.Context, addr, host, token string, p program) bool {
 		if json.Unmarshal(data, &info) != nil || info.Data.Demo {
 			return false
 		}
-		if path == "/api/health" && (!info.Data.OK || info.Data.Version != p.version || info.Data.Identity != "postmark-ledger-hota-v1/"+Edition+"/"+p.version+"/"+Platform+"/end") {
+		if path == "/api/health" && (!info.Data.OK || info.Data.Version != p.version || info.Data.Identity != "postrace-hota-v1/"+Edition+"/"+p.version+"/"+Platform+"/end") {
 			return false
 		}
-		if path == "/api/site" && info.Data.Product != Product && info.Data.Product != "postmark" {
+		if path == "/api/site" && info.Data.Product != Product {
 			return false
 		}
 	}

@@ -26,14 +26,14 @@ import (
 const (
 	Source = "https://" + Domain
 	// 协议和程序标记只使用三段数字及通道，页面由同一版本生成展示名称。
-	Version     = "0.1.91.beta"
+	Version     = "0.1.92.beta"
 	ReleaseName = "V." + Version
-	Product     = "postmark-ledger"
+	Product     = "postrace"
 	Platform    = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle   = 64 << 20
 	maxManifest = 64 << 10
 )
-const CurrentNotes = ReleaseName + " · 简化系统更新\n系统更新页只保留更新设置和安装操作。新增「接受更新」开关，关闭后不检查、不提醒，也不安装更新。出错提示更容易看懂。\n升级后默认接受更新，原有的更新通道和更新方式不变。"
+const CurrentNotes = ReleaseName + " · 更名为 Postrace\n英文名改为 Postrace，数据、图片和站点设置不变。升级后需重新登录一次。\n系统更新页新增「接受更新」开关，出错提示更容易看懂。"
 
 type Config struct {
 	Dir, Edition string
@@ -42,7 +42,7 @@ type Config struct {
 }
 
 func Environment(edition string) Config {
-	cfg := Config{Dir: strings.TrimSpace(os.Getenv("POSTMARK_HOTA_DIR")), Edition: edition}
+	cfg := Config{Dir: strings.TrimSpace(os.Getenv("POSTRACE_HOTA_DIR")), Edition: edition}
 	if edition != Edition {
 		return cfg
 	}
@@ -193,7 +193,7 @@ func (c Config) get(ctx context.Context, channel, file string, limit int64) ([]b
 	if err != nil {
 		return nil, errors.New("无法生成更新请求")
 	}
-	req.Header.Set("User-Agent", "Postmark-Ledger-HOTA/1")
+	req.Header.Set("User-Agent", "Postrace-HOTA/1")
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("Cache-Control", "no-cache")
 	client := http.Client{Transport: c.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 // 每个进程实例各自持有模块状态。演示数据不得与正式业务库连接共存。

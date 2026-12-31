@@ -112,7 +112,7 @@ func printLetters(c *RequestContext) error {
 	}
 	var file *os.File
 	if export {
-		file, err = os.CreateTemp("", "postmark-*.csv")
+		file, err = os.CreateTemp("", "postrace-*.csv")
 		if err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func printLetters(c *RequestContext) error {
 	}
 	n := strconv.Itoa(result["total"].(int))
 	c.W.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	c.W.Header().Set("Content-Disposition", `attachment; filename="Postmark-`+letterNow().Format("20060102")+"-"+n+`.csv"`)
+	c.W.Header().Set("Content-Disposition", `attachment; filename="Postrace-`+letterNow().Format("20060102")+"-"+n+`.csv"`)
 	c.W.Header().Set("X-Export-Count", n)
 	_, err = io.Copy(c.W, file)
 	return err

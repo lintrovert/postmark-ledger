@@ -2,7 +2,7 @@
 
 使用 Go 1.27 和 Gin 提供接口。业务数据库支持 MySQL、MariaDB 与 PostgreSQL，名录使用 SQLite FTS5。服务默认只监听本机回环地址。前端位于 [../web](../web)，通过同源的 `/api/` 访问。旧版 PHP 源码见仓库的 legacy/php 分支。
 
-当前源码版本为 `V.0.1.91.beta`，尚未发布。[V.0.1.83.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) 可直接安装，也可按下文从源码构建。
+当前源码版本为 `V.0.1.92.beta`，尚未发布。[V.0.1.83.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) 可直接安装，也可按下文从源码构建。
 
 ## 本机演示
 
@@ -40,10 +40,10 @@ go run . -demo -web ../web/dist
 
 仅在显式指定的 MySQL、MariaDB 或 PostgreSQL 空库中使用 `go run . -init`。请先由数据库管理员创建专用空库，使用能查看该库全部对象并具备建表权限的账号。数据库名不得是系统库或成员独立库。安装与演示互斥，安装完成后程序退出，不启动 Web 服务。
 
-1. 设置 `POSTMARK_DB_DRIVER` 和对应连接参数，再配置 `POSTMARK_ROOT_USERNAME` 与 `POSTMARK_ROOT_VERSION`。MySQL 系列从源码启动时还需 `POSTMARK_SCHEMA_DIR`。安装版本为随机 32 字节编码成的 64 个小写十六进制字符。请保存该值，后续启动沿用。可指定 `POSTMARK_ROOT_EMAIL`，初始邮箱仍须验证。
-2. 单独注入一次性环境变量 `POSTMARK_ROOT_PASSWORD`。至少 8 个字符，包含大写字母、小写字母、数字、符号中的两类，最多 72 字节。不要在启动参数或命令历史中填写密码。
+1. 设置 `POSTRACE_DB_DRIVER` 和对应连接参数，再配置 `POSTRACE_ROOT_USERNAME` 与 `POSTRACE_ROOT_VERSION`。MySQL 系列从源码启动时还需 `POSTRACE_SCHEMA_DIR`。安装版本为随机 32 字节编码成的 64 个小写十六进制字符。请保存该值，后续启动沿用。可指定 `POSTRACE_ROOT_EMAIL`，初始邮箱仍须验证。
+2. 单独注入一次性环境变量 `POSTRACE_ROOT_PASSWORD`。至少 8 个字符，包含大写字母、小写字母、数字、符号中的两类，最多 72 字节。不要在启动参数或命令历史中填写密码。
 3. 执行 `go run . -init`。安装会检查空库，按数据库类型建立表和索引并写入管理员密码散列。PostgreSQL 使用程序内嵌的表定义。公开注册和邀请默认关闭。安装不会清理既有对象。若 MySQL 在 DDL 期间失败，可能留下部分表，需要先核查原因并改用新的空库。
-4. 清除 `POSTMARK_ROOT_PASSWORD`，保留平台库连接、登录名和安装版本。使用 `go run . -web ../web/dist` 启动，配置站点地址并核对个人设置。
+4. 清除 `POSTRACE_ROOT_PASSWORD`，保留平台库连接、登录名和安装版本。使用 `go run . -web ../web/dist` 启动，配置站点地址并核对个人设置。
 
 ## 连接已有业务库
 
@@ -51,17 +51,17 @@ go run . -demo -web ../web/dist
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `POSTMARK_DB_DRIVER` | `mysql`（默认）、`mariadb` 或 `postgresql` |
-| `POSTMARK_POSTGRES_DSN` | PostgreSQL 连接 URI，需指定用户名、主机和独立业务库。未显式指定 TLS 模式时使用 `verify-full` |
-| `POSTMARK_DB_DIR` | 业务连接配置目录，须由服务账号持有，详见[连接配置与密钥](../DATABASE.md) |
-| `POSTMARK_MYSQL_DSN` | go-sql-driver/mysql 连接串，所选数据库须为求戳信平台库。示例为 `test_user:example@tcp(127.0.0.1:3306)/postmark_test?charset=utf8mb4` |
-| `POSTMARK_SITE_NAME` | 可选的显示名称。默认使用「邮迹」，最长 24 字。 |
-| `POSTMARK_ROOT_USERNAME` | 平台管理员登录名 |
-| `POSTMARK_ROOT_VERSION` | 已有平台管理员的 `qsl_admin_accounts.install_version`。启动会检查对应记录 |
-| `POSTMARK_SCHEMA_DIR` | MySQL 系列安装和开通成员时使用的可信 `database` 目录绝对路径。发行版可自动识别相邻目录 |
-| `POSTMARK_OFFICES_DB` | 为独立版准备的邮局目录 SQLite 路径。建议使用目录副本 |
-| `POSTMARK_OFFICES_SEED` | 可选的项目邮局名录导入源 |
-| `POSTMARK_AMAP_KEY` | 可选的高德 Web 服务密钥，用于地图相关操作 |
+| `POSTRACE_DB_DRIVER` | `mysql`（默认）、`mariadb` 或 `postgresql` |
+| `POSTRACE_POSTGRES_DSN` | PostgreSQL 连接 URI，需指定用户名、主机和独立业务库。未显式指定 TLS 模式时使用 `verify-full` |
+| `POSTRACE_DB_DIR` | 业务连接配置目录，须由服务账号持有，详见[连接配置与密钥](../DATABASE.md) |
+| `POSTRACE_MYSQL_DSN` | go-sql-driver/mysql 连接串，所选数据库须为求戳信平台库。示例为 `test_user:example@tcp(127.0.0.1:3306)/postrace_test?charset=utf8mb4` |
+| `POSTRACE_SITE_NAME` | 可选的显示名称。默认使用「邮迹」，最长 24 字。 |
+| `POSTRACE_ROOT_USERNAME` | 平台管理员登录名 |
+| `POSTRACE_ROOT_VERSION` | 已有平台管理员的 `qsl_admin_accounts.install_version`。启动会检查对应记录 |
+| `POSTRACE_SCHEMA_DIR` | MySQL 系列安装和开通成员时使用的可信 `database` 目录绝对路径。发行版可自动识别相邻目录 |
+| `POSTRACE_OFFICES_DB` | 为独立版准备的邮局目录 SQLite 路径。建议使用目录副本 |
+| `POSTRACE_OFFICES_SEED` | 可选的项目邮局名录导入源 |
+| `POSTRACE_AMAP_KEY` | 可选的高德 Web 服务密钥，用于地图相关操作 |
 
 已有 MySQL 库可按原版表结构核验。缺少个人偏好表时，先备份并在副本导入 `settings.sql`。PostgreSQL 请使用安装向导、`-init` 或后台迁移建立完整结构。
 
@@ -69,7 +69,7 @@ go run . -demo -web ../web/dist
 
 ## 可选的本机 HTTPS 反向代理
 
-默认只接受本机地址。正式站点可设置 `POSTMARK_SITE_HOST=letters.example.invalid`，将示例主机名替换为实际域名。填写单个主机名，不带协议、路径、通配符或默认的 443 端口。已安装的站点还需在站点设置中核对 HTTPS 地址，新安装会使用配置的主机名。
+默认只接受本机地址。正式站点可设置 `POSTRACE_SITE_HOST=letters.example.invalid`，将示例主机名替换为实际域名。填写单个主机名，不带协议、路径、通配符或默认的 443 端口。已安装的站点还需在站点设置中核对 HTTPS 地址，新安装会使用配置的主机名。
 
 参考 [Nginx 配置示例](nginx.conf.example) 和 [Nginx 代理请求头文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)。反向代理与 Go 进程需在同一主机，后端仍只监听回环地址。代理应覆盖客户端提供的转发头并传入原始主机名、`X-Forwarded-Proto: https` 和单个 `X-Real-IP`。配置非默认 HTTPS 端口时，主机名和代理传给后端的两个 Host 头都要带相同端口。
 
@@ -81,11 +81,11 @@ go run . -demo -web ../web/dist
 
 ### 反向代理
 
-已配置 `POSTMARK_SITE_HOST` 时，由代理终止 HTTPS。本程序仍在回环端口运行，不创建第二套证书或占用 80、443 端口。填入 `https://` 地址只指定对外协议，证书仍在 Nginx、OpenResty 或面板上维护。
+已配置 `POSTRACE_SITE_HOST` 时，由代理终止 HTTPS。本程序仍在回环端口运行，不创建第二套证书或占用 80、443 端口。填入 `https://` 地址只指定对外协议，证书仍在 Nginx、OpenResty 或面板上维护。
 
 ### 在独立安装中启用
 
-1. 正式服务未设置 `POSTMARK_SITE_HOST` 时，可以保留回环管理端口并额外启用内置 SSL。建议事先设置 `POSTMARK_TLS_DIR` 为服务账号独占的绝对目录，避免放进静态目录或发行包。默认在该账号的配置目录下，按安装标识隔离。Unix 目录权限为 `0700`，文件权限为 `0600`。Windows 请限制目录 ACL。证书与私钥保存在此目录，文件本身不加密，应按密钥管理并做好独立备份。
+1. 正式服务未设置 `POSTRACE_SITE_HOST` 时，可以保留回环管理端口并额外启用内置 SSL。建议事先设置 `POSTRACE_TLS_DIR` 为服务账号独占的绝对目录，避免放进静态目录或发行包。默认在该账号的配置目录下，按安装标识隔离。Unix 目录权限为 `0700`，文件权限为 `0600`。Windows 请限制目录 ACL。证书与私钥保存在此目录，文件本身不加密，应按密钥管理并做好独立备份。
 2. 先在本机保存站点地址。内置监听默认使用 443，保留显式非标准端口。若来源正是本机的 HTTP 管理端口，会改用 443。请确认监听端口可用、服务具备绑定权限且防火墙允许访问。域名或非回环 IP 会开启对外监听。不要把 HTTP 管理入口转发到公网。
 3. 从「启用内置 SSL」选择上传或自动签发。手动上传的 PEM 证书链应将站点证书放在最前，并配上匹配的未加密私钥。上传检查有效期、主机名、密钥对和证书链顺序。设备信任和手动证书更换由管理员负责。
 4. 免费自动签发使用 [Let’s Encrypt HTTP-01](https://letsencrypt.org/docs/challenge-types/)，域名需正确解析到本站，或使用公开可路由的 IP。公开 IP 使用[短期证书](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability/)。申请和续期均需公网可达的 80 端口。首次签发成功后，服务会在证书有效期剩约三分之一时续期，失败保留原证书并重试。可在「管理证书」中手动续期。
@@ -93,18 +93,18 @@ go run . -demo -web ../web/dist
 
 ## 系统更新
 
-参见 [HOTA v1](../HOTA.md)。本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改源码并重新编译。公开下载无需令牌。设置 `POSTMARK_HOTA_DIR` 为发行目录和网页目录之外的独立绝对路径，Unix 权限为 `0700`。未配置目录时主程序仍可运行，但不能在线更新。
+参见 [HOTA v1](../HOTA.md)。本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改源码并重新编译。公开下载无需令牌。设置 `POSTRACE_HOTA_DIR` 为发行目录和网页目录之外的独立绝对路径，Unix 权限为 `0700`。未配置目录时主程序仍可运行，但不能在线更新。
 
 ## 模型与邮件
 
-`POSTMARK_SEARCH_PROVIDER=bailian` 将网页查戳初始来源设为百炼。管理员可在模型页独立选择仅查本地，或指定用于网页检索的百炼模型和相应凭据。已保存的选择优先于环境默认。理解留言与检索相互独立。账号对话历史使用 `POSTMARK_AI_MASTER_KEY`，会自动创建 `postmark_agent_history` 表，必须保留原密钥以读取历史。
+`POSTRACE_SEARCH_PROVIDER=bailian` 将网页查戳初始来源设为百炼。管理员可在模型页独立选择仅查本地，或指定用于网页检索的百炼模型和相应凭据。已保存的选择优先于环境默认。理解留言与检索相互独立。账号对话历史使用 `POSTRACE_AI_MASTER_KEY`，会自动创建 `postmark_agent_history` 表，必须保留原密钥以读取历史。
 
 以下配置只用于非演示服务。所有密钥放在服务端的环境变量或受管密钥存储中，避免写入源码、浏览器构建产物及命令历史。
 
-- 设置 POSTMARK_AI_ENABLED=1 启用模型。POSTMARK_AI_PROVIDER 支持 bailian（默认）、deepseek、mimo 或 custom。前三者分别使用 POSTMARK_BAILIAN_KEY、POSTMARK_DEEPSEEK_KEY 和 POSTMARK_MIMO_KEY。
-- `POSTMARK_AI_MODEL` 选择模型名，`POSTMARK_AI_TIMEOUT` 为超时秒数。自定义兼容服务需在服务端指定 `POSTMARK_AI_URL` 和 `POSTMARK_AI_KEY`。非回环地址需使用 HTTPS。
-- 如需从管理页保存配置，提供 `POSTMARK_AI_MASTER_KEY`，值为随机 32 字节的 Base64 编码。首次保存会创建平台表 `postmark_ai_settings`。主密钥需与数据库分开备份。真实模型与外部地图可能消耗额度，先用合成样例测试。
-- 默认关闭邮件。启用需同时提供 `POSTMARK_SMTP_ADDR`（如 `smtp.example.invalid:465`）、`POSTMARK_SMTP_USER`、`POSTMARK_SMTP_PASSWORD`、`POSTMARK_SMTP_FROM`。`POSTMARK_SMTP_SECURITY=tls` 使用隐式 TLS，`starttls` 强制在认证前升级连接。使用 PLAIN 认证，校验服务器证书。重置链接使用站点设置中的地址，启用前应确认地址能正确打开独立版。
+- 设置 POSTRACE_AI_ENABLED=1 启用模型。POSTRACE_AI_PROVIDER 支持 bailian（默认）、deepseek、mimo 或 custom。前三者分别使用 POSTRACE_BAILIAN_KEY、POSTRACE_DEEPSEEK_KEY 和 POSTRACE_MIMO_KEY。
+- `POSTRACE_AI_MODEL` 选择模型名，`POSTRACE_AI_TIMEOUT` 为超时秒数。自定义兼容服务需在服务端指定 `POSTRACE_AI_URL` 和 `POSTRACE_AI_KEY`。非回环地址需使用 HTTPS。
+- 如需从管理页保存配置，提供 `POSTRACE_AI_MASTER_KEY`，值为随机 32 字节的 Base64 编码。首次保存会创建平台表 `postmark_ai_settings`。主密钥需与数据库分开备份。真实模型与外部地图可能消耗额度，先用合成样例测试。
+- 默认关闭邮件。启用需同时提供 `POSTRACE_SMTP_ADDR`（如 `smtp.example.invalid:465`）、`POSTRACE_SMTP_USER`、`POSTRACE_SMTP_PASSWORD`、`POSTRACE_SMTP_FROM`。`POSTRACE_SMTP_SECURITY=tls` 使用隐式 TLS，`starttls` 强制在认证前升级连接。使用 PLAIN 认证，校验服务器证书。重置链接使用站点设置中的地址，启用前应确认地址能正确打开独立版。
 - 邮箱验证须登录后提交邮件中的验证码，10 分钟内有效。重置链接有效期 15 分钟，成功后撤销原会话。发信测试只允许向本人已验证邮箱发送。明信片与回收通知还需开启个人邮件开关并逐封预览确认。提交结果不确定时先核实是否收到，再决定是否重试。
 
 ## 物流查询
@@ -113,9 +113,9 @@ go run . -demo -web ../web/dist
 
 | 服务 | 所需环境变量 |
 | --- | --- |
-| [17TRACK](https://plus.17track.net/docs/api-reference/v2.4/gettrackinfo) | `POSTMARK_17TRACK_KEY` |
-| [51Tracking](https://www.51tracking.com/v2/api-index.html) | `POSTMARK_51TRACKING_KEY` |
-| [快递 100](https://api.kuaidi100.com/document/5f0ffb5ebc8da837cbd8aefc) | `POSTMARK_KUAIDI100_KEY` 与 `POSTMARK_KUAIDI100_CUSTOMER` |
+| [17TRACK](https://plus.17track.net/docs/api-reference/v2.4/gettrackinfo) | `POSTRACE_17TRACK_KEY` |
+| [51Tracking](https://www.51tracking.com/v2/api-index.html) | `POSTRACE_51TRACKING_KEY` |
+| [快递 100](https://api.kuaidi100.com/document/5f0ffb5ebc8da837cbd8aefc) | `POSTRACE_KUAIDI100_KEY` 与 `POSTRACE_KUAIDI100_CUSTOMER` |
 
 可在本机演示中登录管理员，查看北湖邮政所的模拟寄出及回邮轨迹。GET 只读取缓存。POST 会尝试查询，非演示模式会将承运人代码和单号发给所选服务商，未登记的单号可能会由 17TRACK 或 51Tracking 注册。无需也不会发送姓名、电话和地址。部分运单另需电话校验，可能无法取得轨迹，详见[快递 100 实时查询说明](https://api.kuaidi100.com/document/5f0ffb5ebc8da837cbd8aefc)。
 
@@ -164,10 +164,10 @@ go run . -demo -web ../web/dist
 ```powershell
 go test ./...
 go vet ./...
-go build -o "$env:TEMP\postmark-server.exe" .
+go build -o "$env:TEMP\postrace-server.exe" .
 ```
 
-默认测试使用合成数据、内存库及本机模拟服务。Windows 如具备 MariaDB 测试程序，还可显式设置 `POSTMARK_TEST_MYSQL_HOME` 为包含 `bin/mysql_install_db.exe` 和 `bin/mysqld.exe` 的程序目录，再执行 `go test -count=1 -v ./...`。测试会在临时目录创建独立数据库进程，使用随机本机端口和临时口令，核对进程编号与数据目录后才初始化测试表。不要传业务库连接串。邮件业务测试使用内存模拟投递，不验证真实邮箱送达。
+默认测试使用合成数据、内存库及本机模拟服务。Windows 如具备 MariaDB 测试程序，还可显式设置 `POSTRACE_TEST_MYSQL_HOME` 为包含 `bin/mysql_install_db.exe` 和 `bin/mysqld.exe` 的程序目录，再执行 `go test -count=1 -v ./...`。测试会在临时目录创建独立数据库进程，使用随机本机端口和临时口令，核对进程编号与数据目录后才初始化测试表。不要传业务库连接串。邮件业务测试使用内存模拟投递，不验证真实邮箱送达。
 
 ## 按地点查戳
 
@@ -175,7 +175,7 @@ go build -o "$env:TEMP\postmark-server.exe" .
 
 `POST /api/agent/guide`、查戳对话及按地点查询返回的 `locations` 与收件候选分开。每行有 `region`、`location_type`、`location_name`、`holding_status` 和 `stamp`。`venue_name`、`location_detail`、`access_note` 用于现场说明。仅地点时戳名和种类为空。前端不得把这些字段当成邮编或邮寄地址，只有后端按条件生成的 `mail_office` 对象可用作独立的代收局。按场所反查的地点结果位于 `office_stamps.locations`。地点追问在当前会话按账号重新检索，避免复用已撤回线索。
 
-`visit_places.json` 是编译时嵌入的公开地点资料。另可将 `POSTMARK_GUIDE_REFERENCES` 指向只读 JSON 数组，使用相同字段、标题与可验证的 HTTPS 原文地址。地点记录需明确持戳状态。仅核实地点时使用 `unconfirmed` 并省略 `keywords` 和 `stamp_kind`。有明确记录时每枚邮戳一行，`keywords` 的第一项为戳名，`stamp_kind` 填正式类别。未核实资料不提供代收入口。
+`visit_places.json` 是编译时嵌入的公开地点资料。另可将 `POSTRACE_GUIDE_REFERENCES` 指向只读 JSON 数组，使用相同字段、标题与可验证的 HTTPS 原文地址。地点记录需明确持戳状态。仅核实地点时使用 `unconfirmed` 并省略 `keywords` 和 `stamp_kind`。有明确记录时每枚邮戳一行，`keywords` 的第一项为戳名，`stamp_kind` 填正式类别。未核实资料不提供代收入口。
 
 登录且拥有信件管理权限的账号可调用 `POST /api/agent/office-stamps`，提交 `{"office":"样例路邮政所","region":"示例市","local_only":true}`。地区和仅查本地开关可选。返回 `choices` 时，保留原查询并传回选中项的 `office_id`（选中项的 `id` 值）。共享名录页面可直接传对应行的 `lookup_id`。服务端重新比对名称、地区和地址，已变更的选项需要重新查找。
 

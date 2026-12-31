@@ -440,7 +440,7 @@ func copyDatabase(ctx context.Context, src, dst *sql.DB, progress moveProgress) 
 	if err != nil {
 		return plan, err
 	}
-	release, err := acquireDBLock(ctx, target, pgTarget, "postmark-init-"+authDigest(name)[:32])
+	release, err := acquireDBLock(ctx, target, pgTarget, "postrace-init-"+authDigest(name)[:32])
 	if err != nil {
 		return plan, err
 	}

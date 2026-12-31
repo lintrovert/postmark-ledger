@@ -23,7 +23,7 @@ const filtered=computed(()=>selected.value?onDate(selected.value):calendar.value
 const count=computed(()=>info.value?.suggestions.length||0)
 let seq=0,timer=0
 function lead(){
- try{return Math.min(3650,Math.max(1,Number(localStorage.getItem('postmark.late.'+encodeURIComponent(user.value?.username||'demo')))||30))}catch{return 30}
+ try{return Math.min(3650,Math.max(1,Number(localStorage.getItem('postrace.late.'+encodeURIComponent(user.value?.username||'demo')))||30))}catch{return 30}
 }
 async function read(){
  const n=++seq

@@ -10,14 +10,14 @@ const wireVersion=moduleText('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/
 if(!/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}\.(?:beta|release)$/.test(wireVersion))throw Error('版本须为三段数字和 beta 或 release 通道')
 const version='V.'+wireVersion
 const edition=moduleText('edition').match(/const Edition = "([a-z]+)"/)[1]
-const tag='postmark-'+version+'-'
+const tag='postrace-'+version+'-'
 const root=path.join(app,'release',version)
 const records=[]
 const filename=path.join(root,'SHA256SUMS.txt')
 const hashes=readFileSync(filename,'utf8').trim().split(/\r?\n/)
 if(hashes.length!==3||!hashes.every(h=>h.split('  ')[1].startsWith(tag)))throw Error('需要本发行版刚生成的完整安装包和校验文件')
 const windows=process.platform==='win32'
-const tool=path.join(root,tag+(windows?'windows':'linux')+'-x64','postmark-hota'+(windows?'.exe':''))
+const tool=path.join(root,tag+(windows?'windows':'linux')+'-x64','postrace-hota'+(windows?'.exe':''))
 const out=path.join(root,'managed')
 if(existsSync(out))throw Error('更新包目录已存在，请不要覆盖')
 mkdirSync(out,{mode:0o700})

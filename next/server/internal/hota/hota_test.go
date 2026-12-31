@@ -138,7 +138,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 	hits := 0
 	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		hits++
-		if r.URL.Path != "/postmark-ledger/v1/community/beta/"+Platform+"/latest.json" || r.Header.Get("Authorization") != "" {
+		if r.URL.Path != "/postrace/v1/community/beta/"+Platform+"/latest.json" || r.Header.Get("Authorization") != "" {
 			t.Error("公开更新源的路径或请求头不正确")
 		}
 		resp := reply(302, nil)
@@ -156,7 +156,7 @@ func TestSignedManifestBoundaries(t *testing.T) {
 
 func TestBundlePolicy(t *testing.T) {
 	c, key := testConfig(t)
-	for _, extra := range []string{"../outside", "/absolute", "C:/test", "postmark.key", "web/assets/config.json", "web/assets/build.js", "web/assets/BUILD.JS", "database/init.sql", "web/assets/a:b.js", "link"} {
+	for _, extra := range []string{"../outside", "/absolute", "C:/test", "postrace.key", "web/assets/config.json", "web/assets/build.js", "web/assets/BUILD.JS", "database/init.sql", "web/assets/a:b.js", "link"} {
 		b := testZIP(t, []byte("sample"), "2.0.1.release", extra)
 		r, err := c.verify(signFor(manifestFor(b, "2.0.1.release"), key), "release", true)
 		if err != nil {
@@ -293,7 +293,7 @@ func waitTest(t *testing.T, fn func() bool) {
 
 // 在隔离子进程中模拟同一产品的不同构建，不启动业务库或真实更新源。
 func TestMain(m *testing.M) {
-	if dir := os.Getenv("POSTMARK_TEST_HOTA_PROCESS"); dir != "" && IsWorker() {
+	if dir := os.Getenv("POSTRACE_TEST_HOTA_PROCESS"); dir != "" && IsWorker() {
 		if len(os.Args) != 5 || os.Args[1] != "-addr" || os.Args[3] != "-web" {
 			os.Exit(2)
 		}
@@ -313,9 +313,9 @@ func TestMain(m *testing.M) {
 					http.Error(w, "forbidden", 403)
 					return
 				}
-				fmt.Fprintf(w, `{"data":{"ok":true,"version":%q,"identity":%q}}`, version, "postmark-ledger-hota-v1/"+Edition+"/"+version+"/"+Platform+"/end")
+				fmt.Fprintf(w, `{"data":{"ok":true,"version":%q,"identity":%q}}`, version, "postrace-hota-v1/"+Edition+"/"+version+"/"+Platform+"/end")
 			case "/api/site":
-				io.WriteString(w, `{"data":{"product":"postmark"}}`)
+				io.WriteString(w, `{"data":{"product":"postrace"}}`)
 			case "/":
 				io.WriteString(w, `<div id="app"></div>`)
 				ready++
@@ -345,7 +345,7 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 		t.Skip("短测不切换子进程")
 	}
 	cfg, key := testConfig(t)
-	t.Setenv("POSTMARK_TEST_HOTA_PROCESS", cfg.Dir)
+	t.Setenv("POSTRACE_TEST_HOTA_PROCESS", cfg.Dir)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

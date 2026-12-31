@@ -14,7 +14,7 @@ import (
 )
 
 func atlasMapEnabled(c *RequestContext) bool {
-	return !agentIsDemo(c) && os.Getenv("POSTMARK_AMAP_KEY") != ""
+	return !agentIsDemo(c) && os.Getenv("POSTRACE_AMAP_KEY") != ""
 }
 
 // 仅在用户主动加载时请求底图，邮戳、网点标记和检索条件均留在客户端。
@@ -34,7 +34,7 @@ func atlasBasemap(c *RequestContext) error {
 		return err
 	}
 	params := url.Values{"location": {fmt.Sprintf("%.6f,%.6f", lng, lat)}, "size": {fmt.Sprintf("%d*%d", width, height)},
-		"zoom": {strconv.Itoa(zoom)}, "scale": {"1"}, "key": {os.Getenv("POSTMARK_AMAP_KEY")}}
+		"zoom": {strconv.Itoa(zoom)}, "scale": {"1"}, "key": {os.Getenv("POSTRACE_AMAP_KEY")}}
 	failure := apiError(502, "高德底图暂时不可用，请使用坐标分布视图。")
 	req, err := http.NewRequestWithContext(c.Context(), "GET", "https://restapi.amap.com/v3/staticmap?"+params.Encode(), nil)
 	if err != nil {

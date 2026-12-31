@@ -15,10 +15,10 @@ type agentRoundTripFunc func(*http.Request) (*http.Response, error)
 func (f agentRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestModelCatalogAndProviderBoundaries(t *testing.T) {
-	t.Setenv("POSTMARK_AI_KEY", "synthetic-legacy")
-	t.Setenv("POSTMARK_AI_URL", "")
+	t.Setenv("POSTRACE_AI_KEY", "synthetic-legacy")
+	t.Setenv("POSTRACE_AI_URL", "")
 	for _, p := range []string{"BAILIAN", "DEEPSEEK", "MIMO"} {
-		t.Setenv("POSTMARK_"+p+"_KEY", "")
+		t.Setenv("POSTRACE_"+p+"_KEY", "")
 	}
 	var cfg agentConfig
 	cfg.Enabled = true
@@ -40,7 +40,7 @@ func TestModelCatalogAndProviderBoundaries(t *testing.T) {
 		cfg.Stored = true
 		cfg.snapshot()
 	}
-	t.Setenv("POSTMARK_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
+	t.Setenv("POSTRACE_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
 	master, err := agentMaster()
 	if err != nil {
 		t.Fatal(err)

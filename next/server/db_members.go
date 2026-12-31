@@ -21,7 +21,7 @@ func (s *Server) memberDDL(id string) ([]string, error) {
 }
 
 func projectSchema(prefix string) ([]string, error) {
-	dir := os.Getenv("POSTMARK_SCHEMA_DIR")
+	dir := os.Getenv("POSTRACE_SCHEMA_DIR")
 	if dir == "" {
 		return nil, apiCode(503, "SCHEMA_DIR_MISSING", "开通成员需由管理员指定项目的 database 脚本目录。")
 	}

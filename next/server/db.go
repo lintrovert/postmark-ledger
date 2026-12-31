@@ -90,18 +90,18 @@ func openMySQLConfig(cfg *mysql.Config) (*sql.DB, error) {
 }
 
 func databaseFromEnvironment() (*sql.DB, error) {
-	engine := strings.ToLower(strings.TrimSpace(os.Getenv("POSTMARK_DB_DRIVER")))
+	engine := strings.ToLower(strings.TrimSpace(os.Getenv("POSTRACE_DB_DRIVER")))
 	switch engine {
 	case "", "mysql", "mariadb":
-		dsn := os.Getenv("POSTMARK_MYSQL_DSN")
+		dsn := os.Getenv("POSTRACE_MYSQL_DSN")
 		if dsn == "" {
-			return nil, errors.New("请配置 POSTMARK_MYSQL_DSN 指定专用 MySQL 或 MariaDB 空库")
+			return nil, errors.New("请配置 POSTRACE_MYSQL_DSN 指定专用 MySQL 或 MariaDB 空库")
 		}
-		return configuredMySQL(dsn, os.Getenv("POSTMARK_DB_CA_FILE"), os.Getenv("POSTMARK_MYSQL_TLS_PIN"))
+		return configuredMySQL(dsn, os.Getenv("POSTRACE_DB_CA_FILE"), os.Getenv("POSTRACE_MYSQL_TLS_PIN"))
 	case "postgres", "postgresql":
-		return openPostgres(os.Getenv("POSTMARK_POSTGRES_DSN"))
+		return openPostgres(os.Getenv("POSTRACE_POSTGRES_DSN"))
 	}
-	return nil, errors.New("不支持的 POSTMARK_DB_DRIVER，可选 mysql、mariadb 或 postgresql")
+	return nil, errors.New("不支持的 POSTRACE_DB_DRIVER，可选 mysql、mariadb 或 postgresql")
 }
 func openBusiness(web string) (*Server, error) {
 	vault := environmentVault(web)
@@ -116,7 +116,7 @@ func openBusiness(web string) (*Server, error) {
 	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return nil, dbStorageError
 	}
-	username, version := os.Getenv("POSTMARK_ROOT_USERNAME"), os.Getenv("POSTMARK_ROOT_VERSION")
+	username, version := os.Getenv("POSTRACE_ROOT_USERNAME"), os.Getenv("POSTRACE_ROOT_VERSION")
 	if managed {
 		username, version = stored.Root, stored.Version
 	}
@@ -143,7 +143,7 @@ func openBusiness(web string) (*Server, error) {
 		db.Close()
 		return nil, errors.New("无法确认平台库的管理员安装版本，请检查数据库和账号配置")
 	}
-	if !managed && !isPostgres(db) && os.Getenv("POSTMARK_MYSQL_TLS_PIN") != "" {
+	if !managed && !isPostgres(db) && os.Getenv("POSTRACE_MYSQL_TLS_PIN") != "" {
 		if err := verifyMySQLSession(ctx, db); err != nil {
 			db.Close()
 			return nil, err

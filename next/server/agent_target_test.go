@@ -80,12 +80,12 @@ func TestLookupThenAddItems(t *testing.T) {
 }
 func checkAutoGuide(t *testing.T, s *Server, admin *http.Cookie) {
 	t.Helper()
-	t.Setenv("POSTMARK_SEARCH_PROVIDER", "bailian")
-	t.Setenv("POSTMARK_AI_PROVIDER", "deepseek")
-	t.Setenv("POSTMARK_DEEPSEEK_KEY", "synthetic-chat-only")
-	t.Setenv("POSTMARK_BAILIAN_KEY", "synthetic-search-only")
-	t.Setenv("POSTMARK_AI_ENABLED", "0")
-	t.Setenv("POSTMARK_AI_URL", "")
+	t.Setenv("POSTRACE_SEARCH_PROVIDER", "bailian")
+	t.Setenv("POSTRACE_AI_PROVIDER", "deepseek")
+	t.Setenv("POSTRACE_DEEPSEEK_KEY", "synthetic-chat-only")
+	t.Setenv("POSTRACE_BAILIAN_KEY", "synthetic-search-only")
+	t.Setenv("POSTRACE_AI_ENABLED", "0")
+	t.Setenv("POSTRACE_AI_URL", "")
 	old := agentTransport
 	defer func() { agentTransport = old }()
 	calls := 0
@@ -116,5 +116,5 @@ func checkAutoGuide(t *testing.T, s *Server, admin *http.Cookie) {
 	if calls != 1 {
 		t.Fatal("建单确认触发检索")
 	}
-	t.Setenv("POSTMARK_SEARCH_PROVIDER", "off")
+	t.Setenv("POSTRACE_SEARCH_PROVIDER", "off")
 }

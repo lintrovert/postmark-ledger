@@ -32,7 +32,7 @@ func targetFromTestPG(t *testing.T, dsn string) databaseTarget {
 func TestDatabaseVaultAndValidation(t *testing.T) {
 	v := databaseVault{dir: filepath.Join(t.TempDir(), "db")}
 	cfg := databaseProfile{Target: databaseTarget{Driver: "postgresql", Host: "127.0.0.1", Port: 5432, Username: "test", Name: "app", Password: "示例密码A?@/#%9"}, Root: "admin", Version: sessionToken()}
-	t.Setenv("POSTMARK_ROOT_VERSION", "")
+	t.Setenv("POSTRACE_ROOT_VERSION", "")
 	if err := v.preflight(); err != nil {
 		t.Fatal(err)
 	}
@@ -112,12 +112,12 @@ func databaseCall(t *testing.T, s *Server, cookie *http.Cookie, route string, bo
 func TestDatabaseInstaller(t *testing.T) {
 	_, dsn := isolatedPostgres(t)
 	target := targetFromTestPG(t, dsn)
-	for _, name := range []string{"POSTMARK_SITE_HOST", "POSTMARK_ROOT_VERSION", "POSTMARK_MYSQL_DSN", "POSTMARK_POSTGRES_DSN", "POSTMARK_ROOT_USERNAME", "POSTMARK_SMTP_ADDR"} {
+	for _, name := range []string{"POSTRACE_SITE_HOST", "POSTRACE_ROOT_VERSION", "POSTRACE_MYSQL_DSN", "POSTRACE_POSTGRES_DSN", "POSTRACE_ROOT_USERNAME", "POSTRACE_SMTP_ADDR"} {
 		t.Setenv(name, "")
 	}
 	root := t.TempDir()
 	web := filepath.Join(root, "web")
-	t.Setenv("POSTMARK_DB_DIR", filepath.Join(root, "private"))
+	t.Setenv("POSTRACE_DB_DIR", filepath.Join(root, "private"))
 	os.MkdirAll(filepath.Join(web, "assets"), 0700)
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("fixture"), 0600)
 	v := environmentVault(web)
@@ -156,11 +156,11 @@ func TestDatabaseInstaller(t *testing.T) {
 }
 
 func TestDatabaseRoundTrip(t *testing.T) {
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
-	for _, name := range []string{"POSTMARK_ROOT_VERSION", "POSTMARK_SITE_HOST", "POSTMARK_SMTP_ADDR", "POSTMARK_MYSQL_DSN", "POSTMARK_POSTGRES_DSN", "POSTMARK_DB_CA_FILE"} {
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
+	for _, name := range []string{"POSTRACE_ROOT_VERSION", "POSTRACE_SITE_HOST", "POSTRACE_SMTP_ADDR", "POSTRACE_MYSQL_DSN", "POSTRACE_POSTGRES_DSN", "POSTRACE_DB_CA_FILE"} {
 		t.Setenv(name, "")
 	}
-	t.Setenv("POSTMARK_DB_DIR", filepath.Join(t.TempDir(), "runtime"))
+	t.Setenv("POSTRACE_DB_DIR", filepath.Join(t.TempDir(), "runtime"))
 	src, old := isolatedMariaTarget(t)
 	pgdb, dsn := isolatedPostgres(t)
 	pg := targetFromTestPG(t, dsn)

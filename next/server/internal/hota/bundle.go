@@ -18,9 +18,9 @@ import (
 
 func executable() string {
 	if runtime.GOOS == "windows" {
-		return "postmark.exe"
+		return "postrace.exe"
 	}
-	return "postmark"
+	return "postrace"
 }
 
 var assetName = regexp.MustCompile(`^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.(js|css|woff2|png|jpe?g|webp)$`)

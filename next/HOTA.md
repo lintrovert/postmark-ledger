@@ -2,7 +2,7 @@
 
 ## 产品名和协议版本
 
-页面显示 `V.0.1.91.beta` 或 `V.0.1.92.release`。签名清单、程序标记、安装确认和版本比较使用 `0.1.91.beta` 这样的单一版本号，后缀之后不添加序号。比较时依次比较三段十进制数字，例如 `0.1.10.beta` 比 `0.1.9.release` 新。切换通道不产生升级，必须有更高的数字版本。
+页面显示 `V.0.1.92.beta` 或 `V.0.1.93.release`。签名清单、程序标记、安装确认和版本比较使用 `0.1.92.beta` 这样的单一版本号，后缀之后不添加序号。比较时依次比较三段十进制数字，例如 `0.1.10.beta` 比 `0.1.9.release` 新。切换通道不产生升级，必须有更高的数字版本。
 
 ## 使用更新页
 
@@ -19,9 +19,9 @@
 
 | 产品 | app | domain | edition | 专用字段 |
 | --- | --- | --- | --- | --- |
-| 邮迹 | `postmark-ledger` | `otahelp.npcteam.com` | `community` | `platform` |
+| 邮迹 | `postrace` | `otahelp.npcteam.com` | `community` | `platform` |
 
-`domain` 是固定的更新源主机名。安装站点可以有自己的 IP 或域名。更新源统一使用 `otahelp.npcteam.com`。服务端按 `/{app}/v1/` 分流。邮迹使用 `/postmark-ledger/v1/`。同域不授予跨应用安装权限，各程序使用各自的发布密钥。
+`domain` 是固定的更新源主机名。安装站点可以有自己的 IP 或域名。更新源统一使用 `otahelp.npcteam.com`。服务端按 `/{app}/v1/` 分流。邮迹使用 `/postrace/v1/`。同域不授予跨应用安装权限，各程序使用各自的发布密钥。
 
 ### 更新清单
 
@@ -41,6 +41,20 @@
 
 重复检查不会清除已暂缓的选择。
 
+## 升级到 V.0.1.92.beta
+
+英文名改为 Postrace，程序标识、程序文件名和配置变量随之改名。旧版不接受新标识的更新清单，无法在线升级，须手动更换完整安装包。数据库表、业务数据和图片不变，不要执行初始化。
+
+1. 备份数据库、服务配置、旧程序目录和旧更新目录。历史整站归档须用原版本恢复。
+2. 核对完整安装包的 SHA-256，解压到新的发行目录。
+3. 新建服务账号独占的更新目录，Unix 权限 `0700`，将更新目录变量指向它。不要沿用或复制旧更新目录。
+4. 主程序由 `postmark` 改名为 `postrace`，服务配置中的启动路径需同步修改。
+5. 配置变量前缀由 `POSTMARK_` 改为 `POSTRACE_`。旧变量仍然有效，可以稍后再改。两者同时存在时以新变量为准。
+6. 数据库配置和证书在默认位置时，继续使用原有的 `postmark-ledger` 目录。
+7. 停止服务，切换到新程序及同包的 `web` 目录，再启动。所有账号需重新登录一次。
+8. 确认版本为 `V.0.1.92.beta`，信件和图片可正常打开，再到系统更新页核对更新设置。
+9. 如需回退，停止服务并恢复旧程序目录和旧服务配置，旧更新目录可继续使用。
+
 ## 升级到 V.0.1.91.beta
 
 V.0.1.88.beta 起可在线升级。升级后默认接受更新，原来的更新通道、更新方式和暂缓选择不变。旧版的「接收更新推送」设置不再使用。
@@ -49,7 +63,7 @@ V.0.1.88.beta 起可在线升级。升级后默认接受更新，原来的更新
 
 使用 V.0.1.83.beta 等旧格式的站点应先备份，停服后本版完整安装包手动切换到本版，沿用原数据库和应用配置。请给新版指定新的更新目录，保留旧目录供回退。旧签名清单不能用于本版。
 
-1. 设置 `POSTMARK_HOTA_DIR` 为安装实例独占的绝对目录。须在网页与发行目录之外，重启后持久可用，允许服务账号读、写和启动已验签的程序。Unix 目录权限为 `0700`。Windows 只给运行账号及管理员访问权限。
+1. 设置 `POSTRACE_HOTA_DIR` 为安装实例独占的绝对目录。须在网页与发行目录之外，重启后持久可用，允许服务账号读、写和启动已验签的程序。Unix 目录权限为 `0700`。Windows 只给运行账号及管理员访问权限。
 2. 本版只信任编译进程序的独立 RSA 验签公钥，不能在环境变量、文件或管理页面中替换。更换公钥须修改源码并重新编译。公钥的 SPKI SHA-256 为 `09effbdba82153041f5e333d0b80aadb478579b94cb8ec6e7bc561afcfa119a7`。旧变量 `POSTMARK_HOTA_PUBLIC_KEY` 已失效。签名私钥只由更新中心保管，严禁写入客户端。
 3. 公开下载无需令牌。
 4. 使用固定回环端口和 `-web web` 启动正式程序。满足上述条件时，启动器托管服务并执行健康检查。Nginx 代理按[服务端说明](server/README.md)覆盖转发头。调整启动配置后先验证，自动安装仍需管理员开启。
@@ -61,28 +75,28 @@ V.0.1.88.beta 起可在线升级。升级后默认接受更新，原来的更新
 从已经解压的正式发行目录自行制包可运行以下命令。输出目录必须是新路径。
 
 ```sh
-./postmark-hota prepare /offline/candidate ./ linux-amd64
+./postrace-hota prepare /offline/candidate ./ linux-amd64
 ```
 
-该命令核对程序模块、系统、架构、程序标识和嵌入版本，离线生成 `package.zip`、未签名 `spec.json` 和本地摘要记录 `build.json`。发布规格仅包含 `app`、`domain`、`edition`、`channel`、`platform`、`version` 和 `notes`。更新中心签发时添加标准时间、大小、摘要等公共信息。程序标记示例为 `postmark-ledger-hota-v1/community/0.1.91.beta/linux-amd64/end`。升级前旧格式接收器要先在原机换为统一版本基线，保留现有配置和回退程序。新旧格式不混用。
+该命令核对程序模块、系统、架构、程序标识和嵌入版本，离线生成 `package.zip`、未签名 `spec.json` 和本地摘要记录 `build.json`。发布规格仅包含 `app`、`domain`、`edition`、`channel`、`platform`、`version` 和 `notes`。更新中心签发时添加标准时间、大小、摘要等公共信息。程序标记示例为 `postrace-hota-v1/community/0.1.91.beta/linux-amd64/end`。升级前旧格式接收器要先在原机换为统一版本基线，保留现有配置和回退程序。新旧格式不混用。
 
-如需联合验收，先将 `POSTMARK_TEST_HUB` 指向受信任的本机更新中心测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTMARK_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
+如需联合验收，先将 `POSTRACE_TEST_HUB` 指向受信任的本机更新中心测试程序。在仓库根目录执行 `node next/tests/hub.cjs <prepare输出目录>`。会启动独立回环进程和全新临时目录，仅测试发布至该本机实例，不创建外部订阅。可用 `POSTRACE_TEST_SIGNED` 指向空的测试目录，保留临时签名清单及验签公钥供 `go test ./internal/hota -run TestManagedBuild` 二次验证。该目录不能用于正式信任配置。
 
 ## 离线签名演练
 
 以下命令只用于隔离环境。临时密钥制作的签名不能通过正式客户端验签，不能用于替换程序内置公钥。正式发布使用更新中心托管签名。
 
-在离线发布机运行发行包的 `postmark-hota`。Windows 使用 `postmark-hota.exe`。使用源码时在 `next/server` 将命令替换为 `go run ./cmd/hota`。工具只生成文件，不联网、不推送。请把密钥目录放在仓库和网站之外，并单独保管备份。
+在离线发布机运行发行包的 `postrace-hota`。Windows 使用 `postrace-hota.exe`。使用源码时在 `next/server` 将命令替换为 `go run ./cmd/hota`。工具只生成文件，不联网、不推送。请把密钥目录放在仓库和网站之外，并单独保管备份。
 
 ```sh
-./postmark-hota keys /offline/letter-keys
-./postmark-hota pack beta 0.1.91.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
-./postmark-hota pack beta 0.1.91.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
+./postrace-hota keys /offline/letter-keys
+./postrace-hota pack beta 0.1.92.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/linux linux-amd64
+./postrace-hota pack beta 0.1.92.beta /offline/notes.txt /offline/letter-keys/publisher.pem /offline/feed /build/windows windows-amd64
 ```
 
 `keys` 创建 3072 位 RSA 密钥对。仅分发 `hota-publisher.pub`，私钥 `publisher.pem` 永远留在离线发布机。`pack` 的参数依次是通道、版本、更新说明文件、签名私钥、输出目录、已解压的发行目录和目标平台。说明文件位置填 `-` 可使用内置更新日志。程序包的产品、标识、版本和目标平台必须与发布工具匹配。使用新输出目录，避免覆盖已有文件。通道版本发布后禁止替换同版本的包。
 
-邮迹的固定发布目录为 `https://otahelp.npcteam.com/postmark-ledger/v1/{edition}/{channel}/{platform}/`。先发布 `{sha256}.zip`，最后发布 `latest.json`。站点从该目录 GET 清单。下载不跟随重定向。GitHub 的完整发行包用于初装或手工部署，HOTA 更新包仅含主程序和构建后的网页。
+邮迹的固定发布目录为 `https://otahelp.npcteam.com/postrace/v1/{edition}/{channel}/{platform}/`。先发布 `{sha256}.zip`，最后发布 `latest.json`。站点从该目录 GET 清单。下载不跟随重定向。GitHub 的完整发行包用于初装或手工部署，HOTA 更新包仅含主程序和构建后的网页。
 
 ## 切换与恢复
 

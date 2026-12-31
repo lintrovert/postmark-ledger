@@ -1,4 +1,4 @@
-# 邮迹 · Postmark Ledger
+# 邮迹 · Postrace
 
 管理求戳信、明信片和多人合寄。用一句留言起草，核对盖戳网点和数量后建单，打印求戳信，收到回信后核收并按人分寄。
 
@@ -20,8 +20,8 @@
 - **Linux x64**　解压后在发行目录运行以下命令。
 
 ```sh
-chmod +x postmark postmark-migrate postmark-hota
-./postmark -demo -addr 127.0.0.1:8094 -web web
+chmod +x postrace postrace-migrate postrace-hota
+./postrace -demo -addr 127.0.0.1:8094 -web web
 ```
 
 打开[本机工作台](http://localhost:8094/)，选择管理员或普通成员体验。演示使用合成数据，不需要数据库或模型密钥，重启后清空。请勿把演示服务开放到公网。文件名含 `-hota-` 的 ZIP 只供更新中心上传，不用于安装。
@@ -29,7 +29,7 @@ chmod +x postmark postmark-migrate postmark-hota
 ## 正式安装
 
 1. 准备一个空的 MySQL、MariaDB 或 PostgreSQL 数据库。
-2. 在发行目录运行 `./postmark -setup -addr 127.0.0.1:8091 -web web`，Windows 使用 `.\postmark.exe`。
+2. 在发行目录运行 `./postrace -setup -addr 127.0.0.1:8091 -web web`，Windows 使用 `.\postrace.exe`。
 3. 打开控制台给出的一次性地址，测试连接并创建管理员。
 
 HTTPS 可由反向代理提供，也可使用内置证书管理，见[服务端说明](next/server/README.md)。已有数据请先[备份并在副本上验证](next/ops/README.md)，再用[后台迁移](next/DATABASE.md)切换数据库。

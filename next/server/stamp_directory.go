@@ -112,8 +112,8 @@ func directorySplit(terms []string, areas []*directoryArea) []string {
 	return agentUnique(out)
 }
 func directoryPath() (target, source string) {
-	target = os.Getenv("POSTMARK_OFFICES_DB")
-	source = os.Getenv("POSTMARK_OFFICES_SEED")
+	target = os.Getenv("POSTRACE_OFFICES_DB")
+	source = os.Getenv("POSTRACE_OFFICES_SEED")
 	if source == "" {
 		source = filepath.Join("database", "postal-offices.ndjson.gz")
 	}
@@ -126,13 +126,13 @@ func directoryAvailable(c *RequestContext, write bool) (*sql.DB, func(), error) 
 		db, err := directoryDemoDB(c.Server)
 		return db, noop, err
 	}
-	readOnly := os.Getenv("POSTMARK_OFFICES_READONLY") == "1"
+	readOnly := os.Getenv("POSTRACE_OFFICES_READONLY") == "1"
 	if readOnly && write {
 		return nil, noop, apiError(403, "当前名录仅供只读检索。")
 	}
 	path, _ := directoryPath()
 	if path == "" {
-		return nil, noop, apiError(503, "请配置本机名录路径 POSTMARK_OFFICES_DB。")
+		return nil, noop, apiError(503, "请配置本机名录路径 POSTRACE_OFFICES_DB。")
 	}
 	file, err := os.Lstat(path)
 	if err != nil || !file.Mode().IsRegular() {
@@ -173,7 +173,7 @@ func directoryGet(c *RequestContext) error {
 	}
 	response := map[string]any{"can_manage": c.User.Root, "page": page, "rows": []stampOffice{}, "matched": 0, "count": 0, "has_more": false, "installed": false}
 	if !agentIsDemo(c) {
-		if os.Getenv("POSTMARK_OFFICES_READONLY") == "1" {
+		if os.Getenv("POSTRACE_OFFICES_READONLY") == "1" {
 			response["can_manage"] = false
 		}
 		path, source := directoryPath()
@@ -219,7 +219,7 @@ func directoryGet(c *RequestContext) error {
 	return c.JSON(200, response)
 }
 func directoryChange(c *RequestContext) error {
-	if !agentIsDemo(c) && os.Getenv("POSTMARK_OFFICES_READONLY") == "1" {
+	if !agentIsDemo(c) && os.Getenv("POSTRACE_OFFICES_READONLY") == "1" {
 		return apiError(403, "当前名录仅供只读检索。")
 	}
 	var in directoryEdit
@@ -232,7 +232,7 @@ func directoryChange(c *RequestContext) error {
 		}
 		path, source := directoryPath()
 		if path == "" {
-			return apiError(503, "请配置本机名录路径 POSTMARK_OFFICES_DB。")
+			return apiError(503, "请配置本机名录路径 POSTRACE_OFFICES_DB。")
 		}
 		f, err := os.Open(source)
 		if err != nil {

@@ -6,7 +6,7 @@ const {once}=require('node:events')
 const assert=require('node:assert/strict')
 const root=path.resolve(__dirname,'..'),modules=process.env.QSL_NODE_MODULES||path.join(root,'web/node_modules')
 const {chromium}=require(path.join(modules,'playwright'))
-const bin=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postmark.exe':'postmark')
+const bin=process.env.LEDGER_BIN||path.join(root,'server',process.platform==='win32'?'postrace.exe':'postrace')
 const capture=process.env.LEDGER_SHOTS
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 let checks=0
@@ -49,12 +49,12 @@ async function run(){
    await page.goto(base)
    await btn(login).click();await btn('登录').click()
    await get('.ledger tbody tr').first().waitFor()
-   check(await page.locator('meta[name=application-version]').getAttribute('content')==='V.0.1.91.beta','应用版本标识')
+   check(await page.locator('meta[name=application-version]').getAttribute('content')==='V.0.1.92.beta','应用版本标识')
    const query=async url=>page.evaluate(async route=>{
-    const r=await fetch('/api/'+route,{headers:{'X-Admin-Token':sessionStorage.getItem('postmark-browser')||''}})
+    const r=await fetch('/api/'+route,{headers:{'X-Admin-Token':sessionStorage.getItem('postrace-browser')||''}})
     return (await r.json()).data
    },url)
-   check((await query('changelog')).current.version==='0.1.91.beta','产品版本')
+   check((await query('changelog')).current.version==='0.1.92.beta','产品版本')
    const stamp=width===1440?'春晓':width===390?'白鹭':'兰亭'
    const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10)
    const day=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10)

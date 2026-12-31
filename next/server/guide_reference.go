@@ -26,7 +26,7 @@ func guideReferenceList(c *RequestContext) []guideReference {
 		_ = json.Unmarshal([]byte(guideDemoExamples), &refs)
 		return refs
 	}
-	path := os.Getenv("POSTMARK_GUIDE_REFERENCES")
+	path := os.Getenv("POSTRACE_GUIDE_REFERENCES")
 	if path == "" {
 		return nil
 	}

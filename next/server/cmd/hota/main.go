@@ -26,7 +26,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 func main() {
@@ -134,7 +134,7 @@ func prepareManaged(output, input, platform string) error {
 		channel = "beta"
 	}
 	sum := sha256.Sum256(data)
-	binary := "postmark"
+	binary := "postrace"
 	if platform == "windows-amd64" {
 		binary += ".exe"
 	}
@@ -190,13 +190,13 @@ func exclusive(file string, b []byte) error {
 var supported = regexp.MustCompile(`^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.(js|css|woff2|png|jpe?g|webp)$`)
 
 func bundle(root, platform string) ([]byte, error) {
-	name := "postmark"
+	name := "postrace"
 	if platform == "windows-amd64" {
 		name += ".exe"
 	}
 	app := filepath.Join(root, name)
 	build, err := buildinfo.ReadFile(app)
-	if err != nil || build.Path != "github.com/lintrovert/postmark-ledger/server" {
+	if err != nil || build.Path != "github.com/lintrovert/postrace/server" {
 		return nil, errors.New("主程序不属于邮迹")
 	}
 	settings := map[string]string{}

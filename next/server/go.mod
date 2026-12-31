@@ -1,4 +1,4 @@
-module github.com/lintrovert/postmark-ledger/server
+module github.com/lintrovert/postrace/server
 
 go 1.27.0
 

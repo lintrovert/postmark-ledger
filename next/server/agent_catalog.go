@@ -58,16 +58,16 @@ func agentProviderKey(provider string) string {
 	var key string
 	switch provider {
 	case "bailian":
-		key = os.Getenv("POSTMARK_BAILIAN_KEY")
-		if key == "" && (os.Getenv("POSTMARK_AI_URL") == "" || os.Getenv("POSTMARK_AI_URL") == agentDefaultURL) {
-			key = os.Getenv("POSTMARK_AI_KEY")
+		key = os.Getenv("POSTRACE_BAILIAN_KEY")
+		if key == "" && (os.Getenv("POSTRACE_AI_URL") == "" || os.Getenv("POSTRACE_AI_URL") == agentDefaultURL) {
+			key = os.Getenv("POSTRACE_AI_KEY")
 		}
 	case "deepseek":
-		key = os.Getenv("POSTMARK_DEEPSEEK_KEY")
+		key = os.Getenv("POSTRACE_DEEPSEEK_KEY")
 	case "mimo":
-		key = os.Getenv("POSTMARK_MIMO_KEY")
+		key = os.Getenv("POSTRACE_MIMO_KEY")
 	case "custom":
-		key = os.Getenv("POSTMARK_AI_KEY")
+		key = os.Getenv("POSTRACE_AI_KEY")
 	}
 	return key
 }
@@ -89,7 +89,7 @@ func agentProviderModel(provider, model string) bool {
 func (cfg *agentConfig) selectProvider(provider string) error {
 	addr := agentProviderURL(provider)
 	if provider == "custom" && !cfg.Mock {
-		addr = strings.TrimSpace(os.Getenv("POSTMARK_AI_URL"))
+		addr = strings.TrimSpace(os.Getenv("POSTRACE_AI_URL"))
 	}
 	if addr == "" {
 		return apiError(422, "模型服务商不可用。")
@@ -106,7 +106,7 @@ func (cfg *agentConfig) selectProvider(provider string) error {
 		}
 	}
 	if provider == "custom" {
-		cfg.Model = os.Getenv("POSTMARK_AI_MODEL")
+		cfg.Model = os.Getenv("POSTRACE_AI_MODEL")
 	}
 	if saved, ok := cfg.Profiles[provider]; ok && saved.URL == addr {
 		cfg.Model = saved.Model

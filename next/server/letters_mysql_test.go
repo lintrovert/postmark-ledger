@@ -23,9 +23,9 @@ func isolatedLettersMySQL(t *testing.T) *sql.DB {
 }
 func isolatedMariaTarget(t *testing.T) (*sql.DB, databaseTarget) {
 	t.Helper()
-	home := os.Getenv("POSTMARK_TEST_MYSQL_HOME")
+	home := os.Getenv("POSTRACE_TEST_MYSQL_HOME")
 	if home == "" {
-		t.Skip("未指定 POSTMARK_TEST_MYSQL_HOME，跳过隔离 MariaDB 集成测试。")
+		t.Skip("未指定 POSTRACE_TEST_MYSQL_HOME，跳过隔离 MariaDB 集成测试。")
 	}
 	root := t.TempDir()
 	data := filepath.Join(root, "data")
@@ -92,10 +92,10 @@ func isolatedMariaTarget(t *testing.T) (*sql.DB, databaseTarget) {
 		t.Fatal("临时数据库目录核对失败，停止测试")
 	}
 	t.Cleanup(func() { _, _ = admin.Exec("SHUTDOWN") })
-	if _, err := admin.Exec("CREATE DATABASE postmark_test CHARACTER SET utf8mb4"); err != nil {
+	if _, err := admin.Exec("CREATE DATABASE postrace_test CHARACTER SET utf8mb4"); err != nil {
 		t.Fatal(err)
 	}
-	cfg.DBName = "postmark_test"
+	cfg.DBName = "postrace_test"
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 	if err != nil {
 		t.Fatal(err)

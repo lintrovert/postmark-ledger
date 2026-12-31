@@ -37,7 +37,7 @@ async function download(){
  if(!total.value)return
  busy.value=true;error.value=''
  try{
-  const pin=sessionStorage.getItem('postmark-browser')
+  const pin=sessionStorage.getItem('postrace-browser')
   const res=await fetch('/api/letters?view=export&'+params.value,{credentials:'same-origin',cache:'no-store',headers:pin?{'X-Admin-Token':pin}:{}})
   if(!res.ok||!res.headers.get('Content-Type')?.startsWith('text/csv'))throw Error((await res.json().catch(()=>null))?.error||'无法导出，请检查登录和权限。')
   if(Number(res.headers.get('X-Export-Count'))!==total.value)throw Error('记录数量发生变化，请重新核对导出范围。')

@@ -162,8 +162,8 @@ func appManifest(c *RequestContext) error {
 		"start_url": "/app-launch", "scope": "/", "display": "standalone",
 		"background_color": "#f7f8fa", "theme_color": "#ffffff",
 		"icons": []map[string]string{
-			{"src": "/assets/postmark-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-			{"src": "/assets/postmark-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+			{"src": "/assets/postrace-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+			{"src": "/assets/postrace-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
 		},
 	})
 	if err != nil {

@@ -1,5 +1,5 @@
 {
-  "name": "postmark-workspace",
+  "name": "postrace-workspace",
   "version": "1.0.0",
   "scripts": {
     "dev": "node node_modules/vite/bin/vite.js",

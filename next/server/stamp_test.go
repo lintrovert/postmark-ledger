@@ -35,7 +35,7 @@ func TestStampFTSReadOnly(t *testing.T) {
 			t.Errorf("查询 %s 返回 %+v %v", q, page, err)
 		}
 	}
-	t.Setenv("POSTMARK_OFFICES_DB", path)
+	t.Setenv("POSTRACE_OFFICES_DB", path)
 	c := &RequestContext{Server: &Server{}, R: httptest.NewRequest("GET", "/", nil)}
 	if _, ok := stampCatalogMatch(c, "", "胜利路邮政所"); ok {
 		t.Fatal("同名时不应自动选取")

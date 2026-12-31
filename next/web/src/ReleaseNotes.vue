@@ -8,7 +8,7 @@ import { displayVersion, news, refreshNews, resetNews } from './releases'
 const open=ref(false),seen=ref<string[]>([])
 const candidate=computed(()=>admin.value?news.value?.available:undefined)
 const entry=computed(()=>candidate.value||news.value?.current)
-const marker=computed(()=>'postmark-release-read:'+user.value?.username)
+const marker=computed(()=>'postrace-release-read:'+user.value?.username)
 const unread=computed(()=>!!entry.value&&!seen.value.includes(entry.value.version))
 function mark(){
  if(!entry.value)return

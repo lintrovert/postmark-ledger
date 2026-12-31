@@ -5,7 +5,7 @@ import {ref,computed} from 'vue'
 import {NButton,NInput,NSelect,NInputNumber} from 'naive-ui'
 import {api,preview,show,go,records,flash,user} from './core'
 const task=ref('late'),rows=ref<any[]>([]),busy=ref(false),open=ref(false),original=ref(''),replacement=ref(''),page=ref(1),more=ref(false)
-const pref='postmark.late.'+encodeURIComponent(user.value?.username||'demo')
+const pref='postrace.late.'+encodeURIComponent(user.value?.username||'demo')
 function savedDays(){try{const n=Number(localStorage.getItem(pref));if(Number.isInteger(n)&&n>0&&n<=3650)return n}catch{}return 30}
 const days=ref<number|null>(savedDays())
 const states=computed(()=>[{label:uiCount(days.value||30,'late'),value:'late'},{label:uiText('缺件与损坏'),value:'missing'},{label:uiText('待装包'),value:'pack'},{label:uiText('待寄回'),value:'ship'},{label:uiText('补寄记录'),value:'replacements'}])

@@ -55,12 +55,12 @@
 ## 先试用
 
 - **Windows x64** 解压所有文件，双击 `start-demo.cmd`，打开 [本机工作台](http://localhost:8094/)。保留控制台窗口，按 Ctrl+C 结束。
-- **Linux x64** 解压后在发行目录执行 `chmod +x postmark postmark-migrate postmark-hota` 和 `./postmark -demo -addr 127.0.0.1:8094 -web web`。默认只监听 127.0.0.1。
+- **Linux x64** 解压后在发行目录执行 `chmod +x postrace postrace-migrate postrace-hota` 和 `./postrace -demo -addr 127.0.0.1:8094 -web web`。默认只监听 127.0.0.1。
 - 登录页的「填入管理员账号」和「填入成员账号」可直接体验两种权限。演示使用临时内存库及合成名录，重启清空，模型、邮件、物流和地图调用均为模拟。请勿把演示账号或演示站点开放到公网。
 
 ## 业务数据库
 
-新安装可在完整发行目录执行 `./postmark -setup -addr 127.0.0.1:8091 -web web`，Windows 使用 `.\postmark.exe`。从本机控制台打开一次性安装地址，选择 MySQL、MariaDB 或 PostgreSQL，测试空库连接后创建管理员。
+新安装可在完整发行目录执行 `./postrace -setup -addr 127.0.0.1:8091 -web web`，Windows 使用 `.\postrace.exe`。从本机控制台打开一次性安装地址，选择 MySQL、MariaDB 或 PostgreSQL，测试空库连接后创建管理员。
 
 已有站点从「系统管理 → 数据库」预检新库并迁移。切换前请备份并暂停其他实例的写入。复制和校验期间本站会暂停业务请求，原库继续保留。SQLite 邮局名录独立于业务库。请阅读[详细配置和恢复说明](DATABASE.md)。
 
@@ -75,7 +75,7 @@
 
 ## 在线更新
 
-更新源为 `otahelp.npcteam.com`。程序只接受由内置公钥验证通过的更新包，公开下载无需令牌。设置独立的 `POSTMARK_HOTA_DIR` 后，在「系统管理 → 系统更新」选择是否接受更新、更新通道和更新方式。自动更新默认关闭，开启时需要管理员密码。详见 [HOTA 说明](HOTA.md)。
+更新源为 `otahelp.npcteam.com`。程序只接受由内置公钥验证通过的更新包，公开下载无需令牌。设置独立的 `POSTRACE_HOTA_DIR` 后，在「系统管理 → 系统更新」选择是否接受更新、更新通道和更新方式。自动更新默认关闭，开启时需要管理员密码。详见 [HOTA 说明](HOTA.md)。
 
 ## 日常操作
 
@@ -114,7 +114,7 @@
 
 查戳按行政区、戳种和网点完整主名核对。网点简称可以匹配名录中的规范全名。重名、分店不明或未能唯一匹配时，只显示待核实线索。无法核验的聚合页只展示相关标题，不生成可点击的跳转链接。来源标签表示线索来自何处，名录只核对地址与邮编，不能保证目前仍可加盖或接受函寄。查询附近邮局需要在地图中单独操作。
 
-管理员可通过 `POSTMARK_GUIDE_REFERENCES` 指定独立的 UTF-8 JSON 文件，维护已知的本地线索。每条记录包括 `region`、`keywords`（别名数组）、`stamp_kind`、`office_name`、`source`、`title` 和 `url`。地址必须重新从名录读取。未配置时不加载任何固定网点。演示样例和正式站点分离。
+管理员可通过 `POSTRACE_GUIDE_REFERENCES` 指定独立的 UTF-8 JSON 文件，维护已知的本地线索。每条记录包括 `region`、`keywords`（别名数组）、`stamp_kind`、`office_name`、`source`、`title` 和 `url`。地址必须重新从名录读取。未配置时不加载任何固定网点。演示样例和正式站点分离。
 
 ## 寄送与打印
 
@@ -152,19 +152,19 @@
 
 | 服务商 | 首选模型 | 服务端环境变量 |
 | --- | --- | --- |
-| [阿里云百炼北京](https://help.aliyun.com/zh/model-studio/qwen-flash) | Qwen Flash | `POSTMARK_BAILIAN_KEY` |
-| [DeepSeek 官方](https://api-docs.deepseek.com/zh-cn/) | `deepseek-flash` | `POSTMARK_DEEPSEEK_KEY` |
-| [小米 MiMo](https://mimo.mi.com/docs/zh-CN/api/chat/openai-api) | MiMo V2.6 Flash | `POSTMARK_MIMO_KEY` |
+| [阿里云百炼北京](https://help.aliyun.com/zh/model-studio/qwen-flash) | Qwen Flash | `POSTRACE_BAILIAN_KEY` |
+| [DeepSeek 官方](https://api-docs.deepseek.com/zh-cn/) | `deepseek-flash` | `POSTRACE_DEEPSEEK_KEY` |
+| [小米 MiMo](https://mimo.mi.com/docs/zh-CN/api/chat/openai-api) | MiMo V2.6 Flash | `POSTRACE_MIMO_KEY` |
 
-模型、价格和配额可能变化。切换平台前请核实供应商及服务地域，不要在留言中填写真实姓名、手机号、邮箱或私人住址。新环境如要通过管理页写入密钥，需单独配置 `POSTMARK_AI_MASTER_KEY` 并安全保管。生产密钥和测试数据分开管理。
+模型、价格和配额可能变化。切换平台前请核实供应商及服务地域，不要在留言中填写真实姓名、手机号、邮箱或私人住址。新环境如要通过管理页写入密钥，需单独配置 `POSTRACE_AI_MASTER_KEY` 并安全保管。生产密钥和测试数据分开管理。
 
 ## 安装、迁移与验证
 
-发行包在当前目录提供 `postmark`、`postmark-migrate`、`postmark-hota`（Windows 带 .exe）、`web/`、`database/`、`settings.sql`、`nginx.conf.example`。文档中的 `go run .` 对应发行包的 `./postmark`，`-web ../web/dist` 对应 `-web web`。命令应在发行包根目录运行。
+发行包在当前目录提供 `postrace`、`postrace-migrate`、`postrace-hota`（Windows 带 .exe）、`web/`、`database/`、`settings.sql`、`nginx.conf.example`。文档中的 `go run .` 对应发行包的 `./postrace`，`-web ../web/dist` 对应 `-web web`。命令应在发行包根目录运行。
 
 - **新安装** 使用向导或按[环境变量安装说明](server/README.md)执行 `-init`，两种入口均要求独立空库。
 - **原站迁移** 先在隔离副本核对管理账号、成员、图片和图鉴。跨库迁移请使用[后台迁移](DATABASE.md)。原 MySQL 及 SQLite 备份工具的范围见[迁移与比对](ops/README.md)。
-- **网点名录** `database/postal-offices.ndjson.gz` 是随发行包提供的公开名录源，共 54,653 行。可通过 `POSTMARK_OFFICES_SEED` 和 `POSTMARK_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
+- **网点名录** `database/postal-offices.ndjson.gz` 是随发行包提供的公开名录源，共 54,653 行。可通过 `POSTRACE_OFFICES_SEED` 和 `POSTRACE_OFFICES_DB` 指定初始化来源与独立 SQLite 路径。原站自建名录可使用经核实的只读快照。不要以公开名录覆盖个人修订。
 - **公开访问** 默认回环监听。可由同机反代提供 HTTPS，也可在正式版选择内置 SSL，详见[服务端配置](server/README.md)。
 - **完整性** 核对包外 SHA256SUMS.txt 与 [测试记录](TESTS.md)。业务数据、旧数据库密码、SMTP 密钥、模型密钥和证书均不打包。
 
@@ -177,12 +177,12 @@ cd next/web
 npm ci
 npm run build
 cd ../server
-go build -o postmark .
-go build -o postmark-migrate ../ops/migrate.go
-go build -o postmark-hota ./cmd/hota
-./postmark -demo -addr 127.0.0.1:8094 -web ../web/dist
+go build -o postrace .
+go build -o postrace-migrate ../ops/migrate.go
+go build -o postrace-hota ./cmd/hota
+./postrace -demo -addr 127.0.0.1:8094 -web ../web/dist
 ```
 
-Windows 下请将三条 `go build -o` 的输出文件名加上 `.exe`，启动时使用 `.\postmark.exe`。在 `next/web` 执行 `npm run prototype` 可生成单文件预览。
+Windows 下请将三条 `go build -o` 的输出文件名加上 `.exe`，启动时使用 `.\postrace.exe`。在 `next/web` 执行 `npm run prototype` 可生成单文件预览。
 
 如需复跑验收，请按[测试记录](TESTS.md)准备 Chrome、Playwright WebKit 及隔离测试依赖。演示模式不会连接正式数据库。

@@ -334,7 +334,7 @@ func agentMap(c *RequestContext) error {
 	demo := agentIsDemo(c)
 	var lookup stampMapLookup = stampDemoMap
 	if !demo {
-		key := os.Getenv("POSTMARK_AMAP_KEY")
+		key := os.Getenv("POSTRACE_AMAP_KEY")
 		if key == "" {
 			return apiError(503, "尚未配置高德 Web 服务 Key。")
 		}

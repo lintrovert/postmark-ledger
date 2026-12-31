@@ -36,7 +36,7 @@ function sanitize(mode:PrintMode,sub:number,source:Partial<Profile>={}){
 
 // 设备的纸张及偏移量与打印机有关。只在当前浏览器分账号保存白名单选项。
 export function usePrintProfiles(batch:Readonly<{value:boolean}>){
- const storage='postmark.print.v2.'+(preview?'preview.':'')+encodeURIComponent(user.value?.username||'')
+ const storage='postrace.print.v2.'+(preview?'preview.':'')+encodeURIComponent(user.value?.username||'')
  const prefs=ref<{remember:boolean;start:PrintMode;tabs:Record<string,number>;saved:Record<string,Profile>}>({remember:true,start:'address',tabs:{},saved:{}})
  const failed=ref(false)
  try{

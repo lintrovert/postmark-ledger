@@ -12,8 +12,8 @@ import (
 )
 
 func TestRecoverAfterRestart(t *testing.T) {
-	t.Setenv("POSTMARK_AI_MASTER_KEY", "")
-	t.Setenv("POSTMARK_DB_DIR", filepath.Join(t.TempDir(), "protected"))
+	t.Setenv("POSTRACE_AI_MASTER_KEY", "")
+	t.Setenv("POSTRACE_DB_DIR", filepath.Join(t.TempDir(), "protected"))
 	src, target := isolatedMariaTarget(t)
 	ctx := context.Background()
 	version := strings.Repeat("c", 64)
@@ -48,7 +48,7 @@ func TestRecoverAfterRestart(t *testing.T) {
 	if strings.Contains(raw, link) || strings.Contains(raw, "synthetic") {
 		t.Fatal("恢复凭据未加密")
 	}
-	if _, err := os.Stat(filepath.Join(os.Getenv("POSTMARK_DB_DIR"), "database.key")); err != nil {
+	if _, err := os.Stat(filepath.Join(os.Getenv("POSTRACE_DB_DIR"), "database.key")); err != nil {
 		t.Fatal(err)
 	}
 	attempts := 0

@@ -24,16 +24,16 @@ type accountSender func(context.Context, string, string, string) error
 
 // 仅 MySQL 模式显式启用独立版的账号邮件服务。认证前必须建立受信 TLS 连接。
 func configuredSender() (accountSender, error) {
-	addr := os.Getenv("POSTMARK_SMTP_ADDR")
+	addr := os.Getenv("POSTRACE_SMTP_ADDR")
 	if addr == "" {
 		return nil, nil
 	}
 	host, _, err := net.SplitHostPort(addr)
-	user, pass, from := os.Getenv("POSTMARK_SMTP_USER"), os.Getenv("POSTMARK_SMTP_PASSWORD"), os.Getenv("POSTMARK_SMTP_FROM")
+	user, pass, from := os.Getenv("POSTRACE_SMTP_USER"), os.Getenv("POSTRACE_SMTP_PASSWORD"), os.Getenv("POSTRACE_SMTP_FROM")
 	if err != nil || host == "" || user == "" || pass == "" || !bareMailbox(from) {
 		return nil, errors.New("账号邮件 SMTP 配置不完整")
 	}
-	mode := strings.ToLower(strings.TrimSpace(os.Getenv("POSTMARK_SMTP_SECURITY")))
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("POSTRACE_SMTP_SECURITY")))
 	if mode != "" && mode != "tls" && mode != "starttls" {
 		return nil, errors.New("SMTP 加密方式仅支持 tls 或 starttls")
 	}

@@ -17,9 +17,9 @@ import (
 // 测试只能创建自己的临时集群，不能传入现有库的连接信息。
 func isolatedPostgres(t *testing.T) (*sql.DB, string) {
 	t.Helper()
-	home := os.Getenv("POSTMARK_TEST_PG_HOME")
+	home := os.Getenv("POSTRACE_TEST_PG_HOME")
 	if home == "" {
-		t.Skip("指定 POSTMARK_TEST_PG_HOME 运行隔离 PostgreSQL 测试")
+		t.Skip("指定 POSTRACE_TEST_PG_HOME 运行隔离 PostgreSQL 测试")
 	}
 	tmp := t.TempDir()
 	data := filepath.Join(tmp, "cluster")
@@ -76,10 +76,10 @@ func isolatedPostgres(t *testing.T) (*sql.DB, string) {
 	if e = admin.QueryRow("SHOW data_directory").Scan(&actual); e != nil || !strings.EqualFold(filepath.Clean(actual), filepath.Clean(data)) {
 		t.Fatal("临时数据库目录核对失败", e)
 	}
-	if _, e = admin.Exec("CREATE DATABASE postmark_test TEMPLATE template0 ENCODING 'UTF8'"); e != nil {
+	if _, e = admin.Exec("CREATE DATABASE postrace_test TEMPLATE template0 ENCODING 'UTF8'"); e != nil {
 		t.Fatal(e)
 	}
-	u.Path = "/postmark_test"
+	u.Path = "/postrace_test"
 	u.RawQuery = "sslmode=disable"
 	db, e := openPostgres(u.String())
 	if e != nil {
@@ -108,11 +108,11 @@ func TestPostgresBusiness(t *testing.T) {
 	if err := initializeDatabase(db, cfg); !errors.Is(err, installNotEmpty) {
 		t.Fatal("重复安装没有被拒绝", err)
 	}
-	t.Setenv("POSTMARK_DB_DRIVER", "postgresql")
-	t.Setenv("POSTMARK_POSTGRES_DSN", dsn)
-	t.Setenv("POSTMARK_ROOT_USERNAME", cfg.username)
-	t.Setenv("POSTMARK_ROOT_VERSION", cfg.version)
-	t.Setenv("POSTMARK_DB_DIR", filepath.Join(t.TempDir(), "runtime"))
+	t.Setenv("POSTRACE_DB_DRIVER", "postgresql")
+	t.Setenv("POSTRACE_POSTGRES_DSN", dsn)
+	t.Setenv("POSTRACE_ROOT_USERNAME", cfg.username)
+	t.Setenv("POSTRACE_ROOT_VERSION", cfg.version)
+	t.Setenv("POSTRACE_DB_DIR", filepath.Join(t.TempDir(), "runtime"))
 	s, err := openBusiness("")
 	if err != nil {
 		t.Fatal(err)
@@ -145,9 +145,9 @@ func TestPostgresBusiness(t *testing.T) {
 	payload["id"] = submitted.ID
 	payload["revision"] = 1
 	atlasTestAPI(t, s, member, "", payload, 200)
-	t.Setenv("POSTMARK_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
-	t.Setenv("POSTMARK_AI_ENABLED", "0")
-	t.Setenv("POSTMARK_SEARCH_PROVIDER", "off")
+	t.Setenv("POSTRACE_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
+	t.Setenv("POSTRACE_AI_ENABLED", "0")
+	t.Setenv("POSTRACE_SEARCH_PROVIDER", "off")
 	room := strings.Repeat("7", 32)
 	agentCall(t, s, a.cookie, "POST", "/api/agent", map[string]any{"message": "合成数据一张明信片", "conversation": room}, 200)
 	if !strings.Contains(agentCall(t, s, a.cookie, "GET", "/api/agent/history?conversation="+room, nil, 200).Body.String(), "合成数据") {

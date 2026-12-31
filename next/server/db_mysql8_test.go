@@ -15,9 +15,9 @@ import (
 // 使用 Oracle MySQL 的独立程序与全新数据目录。禁用 X 协议，避免抢占系统端口。
 func isolatedMySQL8(t *testing.T) (*sql.DB, databaseTarget) {
 	t.Helper()
-	home := os.Getenv("POSTMARK_TEST_MYSQL8_HOME")
+	home := os.Getenv("POSTRACE_TEST_MYSQL8_HOME")
 	if home == "" {
-		t.Skip("指定 POSTMARK_TEST_MYSQL8_HOME 测试 MySQL 8.4")
+		t.Skip("指定 POSTRACE_TEST_MYSQL8_HOME 测试 MySQL 8.4")
 	}
 	root := t.TempDir()
 	data := filepath.Join(root, "data")
@@ -45,12 +45,12 @@ func isolatedMySQL8(t *testing.T) (*sql.DB, databaseTarget) {
 	if err := initial.Run(); err != nil {
 		t.Fatal("初始化隔离 MySQL 失败", err)
 	}
-	target := databaseTarget{Driver: "mysql", Host: "127.0.0.1", Port: port, Username: "test_ledger", Password: letterRandom(24), Name: "postmark_test"}
+	target := databaseTarget{Driver: "mysql", Host: "127.0.0.1", Port: port, Username: "test_ledger", Password: letterRandom(24), Name: "postrace_test"}
 	file := filepath.Join(root, "fixture.sql")
 	sqlText := "ALTER USER 'root'@'localhost' IDENTIFIED BY 'Aa1!" + letterRandom(24) + "';\n" +
 		"CREATE USER 'test_ledger'@'127.0.0.1' IDENTIFIED BY '" + target.Password + "';\n" +
-		"CREATE DATABASE postmark_test CHARACTER SET utf8mb4;\n" +
-		"GRANT ALL PRIVILEGES ON postmark_test.* TO 'test_ledger'@'127.0.0.1';\n" +
+		"CREATE DATABASE postrace_test CHARACTER SET utf8mb4;\n" +
+		"GRANT ALL PRIVILEGES ON postrace_test.* TO 'test_ledger'@'127.0.0.1';\n" +
 		"GRANT SHUTDOWN ON *.* TO 'test_ledger'@'127.0.0.1';\n"
 	if err = os.WriteFile(file, []byte(sqlText), 0600); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func isolatedMySQL8(t *testing.T) (*sql.DB, databaseTarget) {
 }
 
 func TestMySQL8Business(t *testing.T) {
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
 	db, _ := isolatedMySQL8(t)
 	cfg := pgInstallOptions()
 	if err := initializeDatabase(db, cfg); err != nil {

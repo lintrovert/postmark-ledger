@@ -1,4 +1,4 @@
-# 此处域名必须与 POSTMARK_SITE_HOST 一致。请使用实际证书路径。
+# 此处域名必须与 POSTRACE_SITE_HOST 一致。请使用实际证书路径。
 server {
     listen 443 ssl;
     server_name letters.example.invalid;

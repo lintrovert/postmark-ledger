@@ -110,7 +110,7 @@ func runSetup(listen *string, web string) error {
 	if !localAddress(addr) {
 		return errors.New("安装向导只能监听本机回环地址")
 	}
-	if os.Getenv("POSTMARK_ROOT_VERSION") != "" || os.Getenv("POSTMARK_MYSQL_DSN") != "" || os.Getenv("POSTMARK_POSTGRES_DSN") != "" {
+	if os.Getenv("POSTRACE_ROOT_VERSION") != "" || os.Getenv("POSTRACE_MYSQL_DSN") != "" || os.Getenv("POSTRACE_POSTGRES_DSN") != "" {
 		return errors.New("已有环境配置。已有站点请从系统管理迁移数据库")
 	}
 	listener, err := net.Listen("tcp", addr)

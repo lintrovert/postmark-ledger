@@ -40,7 +40,7 @@ func registerSettings(s *Server) {
 }
 
 func siteName() string {
-	name := strings.TrimSpace(os.Getenv("POSTMARK_SITE_NAME"))
+	name := strings.TrimSpace(os.Getenv("POSTRACE_SITE_NAME"))
 	if name == "" || utf8.RuneCountInString(name) > 24 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return "邮迹"
 	}
@@ -53,7 +53,7 @@ func (c *RequestContext) siteData() map[string]any {
 		tenant = c.User.ID
 	}
 	return map[string]any{
-		"product": "postmark", "site_name": siteName(), "authenticated": c.User.ID != "", "account_login": true,
+		"product": "postrace", "site_name": siteName(), "authenticated": c.User.ID != "", "account_login": true,
 		"mail_enabled": c.Server.sender != nil && !c.Server.Demo, "password_reset_enabled": c.Server.sender != nil || c.Server.Demo,
 		"is_admin": c.User.Root, "demo": c.Server.Demo, "read_only_demo": c.User.Demo,
 		"username": c.User.Username, "display_name": c.User.DisplayName, "permissions": c.User.Permissions, "tenant_id": tenant,

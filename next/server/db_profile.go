@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 // 仅接受结构化连接信息。浏览器不能指定驱动参数、本机套接字或证书文件路径。
@@ -109,7 +109,7 @@ func (t databaseTarget) open() (*sql.DB, error) {
 		return nil, err
 	}
 	address := net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
-	ca := strings.TrimSpace(os.Getenv("POSTMARK_DB_CA_FILE"))
+	ca := strings.TrimSpace(os.Getenv("POSTRACE_DB_CA_FILE"))
 	if t.Driver == "postgresql" {
 		u := url.URL{Scheme: "postgresql", Host: address, Path: "/" + t.Name, User: url.UserPassword(t.Username, t.Password)}
 		values := url.Values{}
@@ -150,20 +150,20 @@ func (t databaseTarget) open() (*sql.DB, error) {
 type databaseVault struct{ dir, web string }
 
 func environmentVault(web string) databaseVault {
-	dir := strings.TrimSpace(os.Getenv("POSTMARK_DB_DIR"))
+	dir := strings.TrimSpace(os.Getenv("POSTRACE_DB_DIR"))
 	if dir == "" {
 		if root, err := os.UserConfigDir(); err == nil {
 			scope := "standalone"
-			if version := os.Getenv("POSTMARK_ROOT_VERSION"); version != "" {
+			if version := os.Getenv("POSTRACE_ROOT_VERSION"); version != "" {
 				scope = authDigest(version)[:20]
 			}
-			dir = filepath.Join(root, "postmark-ledger", hota.Edition, scope, "database")
+			dir = filepath.Join(configHome(root), hota.Edition, scope, "database")
 		}
 	}
 	return databaseVault{dir: dir, web: web}
 }
 
-var dbStorageError = apiError(503, "无法安全读写数据库配置，请检查 POSTMARK_DB_DIR、密钥和运行账号权限。")
+var dbStorageError = apiError(503, "无法安全读写数据库配置，请检查 POSTRACE_DB_DIR、密钥和运行账号权限。")
 
 func (v databaseVault) check(create bool) error {
 	if !filepath.IsAbs(v.dir) || filepath.Dir(v.dir) == v.dir {
@@ -266,7 +266,7 @@ func (v databaseVault) load() (databaseProfile, error) {
 	if err != nil || json.Unmarshal(raw, &data) != nil || data.Target.validate() != nil || data.Root == "" || len(data.Version) > 64 || data.Version == "" {
 		return databaseProfile{}, dbStorageError
 	}
-	if source := os.Getenv("POSTMARK_ROOT_VERSION"); source != "" && source != data.Version {
+	if source := os.Getenv("POSTRACE_ROOT_VERSION"); source != "" && source != data.Version {
 		return databaseProfile{}, dbStorageError
 	}
 	return data, nil
@@ -337,12 +337,12 @@ func (v databaseVault) preflight() error {
 }
 
 func environmentAddress() databaseAddress {
-	engine := strings.ToLower(os.Getenv("POSTMARK_DB_DRIVER"))
+	engine := strings.ToLower(os.Getenv("POSTRACE_DB_DRIVER"))
 	a := databaseAddress{Driver: "mysql"}
 	var addr string
 	if engine == "postgres" || engine == "postgresql" {
 		a.Driver = "postgresql"
-		if u, err := url.Parse(os.Getenv("POSTMARK_POSTGRES_DSN")); err == nil {
+		if u, err := url.Parse(os.Getenv("POSTRACE_POSTGRES_DSN")); err == nil {
 			addr = u.Host
 			a.Name = strings.TrimPrefix(u.Path, "/")
 			a.TLS = u.Query().Get("sslmode") != "disable"
@@ -350,7 +350,7 @@ func environmentAddress() databaseAddress {
 				addr = net.JoinHostPort(u.Hostname(), "5432")
 			}
 		}
-	} else if cfg, err := mysql.ParseDSN(os.Getenv("POSTMARK_MYSQL_DSN")); err == nil {
+	} else if cfg, err := mysql.ParseDSN(os.Getenv("POSTRACE_MYSQL_DSN")); err == nil {
 		if engine == "mariadb" {
 			a.Driver = engine
 		}

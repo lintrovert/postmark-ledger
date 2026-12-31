@@ -103,7 +103,7 @@ func openPostgres(dsn string) (*sql.DB, error) {
 	options.Set("connect_timeout", "6")
 	options.Set("timezone", "UTC")
 	options.Set("search_path", "public")
-	options.Set("application_name", "postmark-ledger")
+	options.Set("application_name", "postrace")
 	options.Set("lock_timeout", "12000")
 	u.RawQuery = options.Encode()
 	connector, err := pq.NewConnector(u.String())

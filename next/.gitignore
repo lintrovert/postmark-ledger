@@ -1,5 +1,5 @@
 /release/
-/server/postmark
+/server/postrace
 /server/*.exe
 /server/*.test
 /server/*.out

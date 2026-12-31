@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestUpdateRolesAndDemo(t *testing.T) {
-	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", "")
+	t.Setenv("POSTRACE_HOTA_PUBLIC_KEY", "")
 	s := coreDemo(t)
 	admin := coreLogin(t, s, "admin", "Local1234!")
 	user := coreLogin(t, s, "demo", "Demo1234!")

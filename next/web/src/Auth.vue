@@ -106,7 +106,7 @@ async function submit() {
 <template>
   <main class="auth">
     <form class="panel auth-card" @submit.prevent="submit">
-      <div class="brand"><span class="brandmark"><Stamp /></span><div class="brand-title"><b>{{siteName}}</b><small>Postmark Ledger</small></div>
+      <div class="brand"><span class="brandmark"><Stamp /></span><div class="brand-title"><b>{{siteName}}</b><small>Postrace</small></div>
         <small v-if="local" class="environment">{{ preview ? '离线预览' : '本机演示' }}</small>
       </div>
       <div class="heading">

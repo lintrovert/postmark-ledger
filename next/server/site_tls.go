@@ -71,10 +71,10 @@ type siteTLS struct {
 }
 
 func newSiteTLS(s *Server, web string) *siteTLS {
-	dir := os.Getenv("POSTMARK_TLS_DIR")
+	dir := os.Getenv("POSTRACE_TLS_DIR")
 	if dir == "" {
 		if base, e := os.UserConfigDir(); e == nil {
-			dir = filepath.Join(base, "postmark-ledger", authDigest(s.rootVersion)[:16], "tls")
+			dir = filepath.Join(configHome(base), authDigest(s.rootVersion)[:16], "tls")
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -305,7 +305,7 @@ func parseSitePair(origin string, chain, key []byte, now time.Time) (*tls.Certif
 	return &cert, nil
 }
 
-var tlsStorageError = apiError(503, "无法访问私有证书目录，请检查 POSTMARK_TLS_DIR 及服务账号权限。")
+var tlsStorageError = apiError(503, "无法访问私有证书目录，请检查 POSTRACE_TLS_DIR 及服务账号权限。")
 
 // 私钥文件和临时文件均不能写入前端构建目录（包括软链接入口）。
 func (m *siteTLS) privateDir() bool {

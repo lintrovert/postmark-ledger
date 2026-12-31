@@ -2,35 +2,35 @@
 
 ## 整站加密归档与空库恢复
 
-`V.0.1.91.beta` 沿用现有归档格式。`postmark_journal` 包含交寄计划、费用、个人收藏和定期检索策略。恢复到隔离环境时先阻止外部网络访问，检查站点策略和服务商配置，避免测试副本重复调用。
+`V.0.1.92.beta` 沿用现有归档格式。`postmark_journal` 包含交寄计划、费用、个人收藏和定期检索策略。恢复到隔离环境时先阻止外部网络访问，检查站点策略和服务商配置，避免测试副本重复调用。
 
-从 2.0.0-beta.83 起，主程序 `postmark` 提供独立命令行工具。图形界面的数据库迁移和下面的归档操作可以分别使用。旧的 `postmark-migrate` 仍保留。新归档只用于相同程序和应用版本，不能直接读取历史 PHP 备份。升级前请保留本版完整程序和说明。
+从 2.0.0-beta.83 起，主程序 `postrace` 提供独立命令行工具。图形界面的数据库迁移和下面的归档操作可以分别使用。旧的 `postrace-migrate` 仍保留。新归档只用于相同程序和应用版本，不能直接读取历史 PHP 备份。升级前请保留本版完整程序和说明。
 
 ### 创建及离线核验
 
 使用有权限的服务账号，先暂停其他写入。归档源沿用当前受管数据库设置或服务器环境变量。确保站点专属配置目录、用户名、安装版本和名录路径指向正确实例。先在隔离副本演练。下面的路径均为示例，请换成独立的绝对路径。
 
 ```sh
-./postmark -archive keygen -archive-key /secure-offline/postmark.key
-./postmark -archive backup -archive-key /secure-offline/postmark.key \
-  -archive-file /secure-backups/postmark-01.age
-./postmark -archive verify -archive-key /secure-offline/postmark.key \
-  -archive-file /secure-backups/postmark-01.age
+./postrace -archive keygen -archive-key /secure-offline/postrace.key
+./postrace -archive backup -archive-key /secure-offline/postrace.key \
+  -archive-file /secure-backups/postrace-01.age
+./postrace -archive verify -archive-key /secure-offline/postrace.key \
+  -archive-file /secure-backups/postrace-01.age
 ```
 
 - `keygen` 独占创建 32 字节随机密钥的 Base64 文件。密钥和归档分开离线保管。Unix 密钥文件应仅本人可读写，Windows 另配置私有目录权限。密钥丢失后不能再读档。不要把任何备份放到网页目录、仓库、安装包或公开共享盘。
-- `backup` 用 [age](https://pkg.go.dev/filippo.io/age) 流式加密本版支持的业务及成员表、图片、对话和设置。保留高水位编号。包含安装身份、站点名称、站点主机和已配置的模型主密钥。设置 `POSTMARK_OFFICES_DB` 时同时生成一致的 SQLite 快照，设置 `POSTMARK_GUIDE_REFERENCES` 时封存该线索文件。临时名录快照位于归档的父目录下，应使用受保护的加密存储。
+- `backup` 用 [age](https://pkg.go.dev/filippo.io/age) 流式加密本版支持的业务及成员表、图片、对话和设置。保留高水位编号。包含安装身份、站点名称、站点主机和已配置的模型主密钥。设置 `POSTRACE_OFFICES_DB` 时同时生成一致的 SQLite 快照，设置 `POSTRACE_GUIDE_REFERENCES` 时封存该线索文件。临时名录快照位于归档的父目录下，应使用受保护的加密存储。
 - 可明确指定 `-archive-config /secure-config/site.env` 另行封存一份站点配置文件。归档不自动搜集系统环境、数据库凭据、反代设置、TLS 私钥、程序文件、外部调度或签名密钥。其他运行依赖请另行安全保管。导出的配置只作人工恢复参考，不自动执行。
 - `verify` 不连接数据库，检查能否解密、格式、程序标识、表定义与摘要、附加文件摘要及归档结束标记。输出路径已存在时不能覆盖。异常退出的文件须单独核实，未通过核验的归档不能用于切换。
 
 ### 恢复
 
-创建独立空库。通过受保护的进程环境设置 `POSTMARK_RESTORE_DRIVER`（`mysql`、`mariadb`、`postgresql`）和 `POSTMARK_RESTORE_DSN`。恢复不会自动使用原站业务连接串。MySQL 系列需要与本版配套的 `database` 目录或显式指定 `POSTMARK_SCHEMA_DIR`。
+创建独立空库。通过受保护的进程环境设置 `POSTRACE_RESTORE_DRIVER`（`mysql`、`mariadb`、`postgresql`）和 `POSTRACE_RESTORE_DSN`。恢复不会自动使用原站业务连接串。MySQL 系列需要与本版配套的 `database` 目录或显式指定 `POSTRACE_SCHEMA_DIR`。
 
 ```sh
-./postmark -archive restore -archive-key /secure-offline/postmark.key \
-  -archive-file /secure-backups/postmark-01.age \
-  -confirm-database postmark_verify -restore-dir /secure-restore/rehearsal-01
+./postrace -archive restore -archive-key /secure-offline/postrace.key \
+  -archive-file /secure-backups/postrace-01.age \
+  -confirm-database postrace_verify -restore-dir /secure-restore/rehearsal-01
 ```
 
 恢复先完整读档，核对实际目标库名，拒绝非空目标。新资料目录必须不存在。导入后逐表核对内容摘要，恢复自增编号，并清理会话、待发送找回邮件、重置令牌和邮箱验证挑战。成功时目录内有 `RESTORED` 和 `recovery-settings.json`，有对应资料时还会出现 `offices.sqlite`、`references.json` 和 `site.env`。这些文件已经解密，须限制访问。
@@ -58,7 +58,7 @@
 ```powershell
 go test -count=1 -v ../ops/migrate.go ../ops/migrate_test.go
 go test -count=1 -run '^TestStamp' .
-go build -o "$env:TEMP\postmark-migrate.exe" ../ops/migrate.go
+go build -o "$env:TEMP\postrace-migrate.exe" ../ops/migrate.go
 ```
 
 首条命令只使用自动清理的临时 SQLite、合成数据和模拟 MySQL 客户端。覆盖 WAL 快照、新建目录保护、损坏备份、缺少成员表和恢复后行数变化等情况。第二条命令验证图鉴权限、名录导入、修订、恢复、检索和地图，均不需要真实密钥。正式执行备份时需准备与目标部署兼容的 MySQL 客户端 `mysql` 和 `mysqldump`，确认客户端支持工具中的参数。
@@ -76,9 +76,9 @@ go build -o "$env:TEMP\postmark-migrate.exe" ../ops/migrate.go
 下列路径和主库名均为示例。命令按需指定 `-catalog` 或同时指定 `-mysql-options` 与 `-database`。可分开生成两份独立备份，也可以一次同时备份两种数据源。
 
 ```powershell
-$tool = Join-Path $env:TEMP 'postmark-migrate.exe'
-$src = @('-mysql-options','D:\Restricted\source-readonly.cnf','-database','postmark_site','-catalog','D:\Restricted\site-offices.sqlite')
-$backup = 'D:\Offline\postmark-migration-001'
+$tool = Join-Path $env:TEMP 'postrace-migrate.exe'
+$src = @('-mysql-options','D:\Restricted\source-readonly.cnf','-database','postrace_site','-catalog','D:\Restricted\site-offices.sqlite')
+$backup = 'D:\Offline\postrace-migration-001'
 & $tool -task preflight @src
 ```
 
@@ -104,7 +104,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $backup 'manifest.json')
 ### 初始化公开名录
 
 1. 使用安装包随附的 `database/postal-offices.ndjson.gz`。每行由省、市、区县、名称、地址和邮编组成。当前包预期 54,653 行。不要替换为个人名录或带个人修订的导出。
-2. 新站指定 `POSTMARK_OFFICES_SEED` 为压缩包的绝对路径，`POSTMARK_OFFICES_DB` 为目标 SQLite 文件的绝对路径。预先建立可写父目录，保存位置须支持同目录硬链接。目标文件须不存在，`POSTMARK_OFFICES_READONLY` 留空。
+2. 新站指定 `POSTRACE_OFFICES_SEED` 为压缩包的绝对路径，`POSTRACE_OFFICES_DB` 为目标 SQLite 文件的绝对路径。预先建立可写父目录，保存位置须支持同目录硬链接。目标文件须不存在，`POSTRACE_OFFICES_READONLY` 留空。
 3. 站长登录独立版，打开「邮局地址簿 → 共享名录 → 初始化名录」。导入只在新文件中创建基础表、修订表和 FTS5 索引。完成全部校验后才启用新文件。若目标已存在，导入会拒绝覆盖。
 4. 通过 `-task preflight -catalog <目标文件>` 复核数量和索引，再用地区、网点名及邮编抽查。管理员修订通过独立修订表生效，使用「恢复原始资料」可撤销单个网点的修订。
 
@@ -112,7 +112,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $backup 'manifest.json')
 
 1. 用 `-task preflight -catalog <源文件>` 核对兼容性，使用 `-task backup` 创建只读快照。若名录版本过旧，请先在隔离副本中解决兼容问题，不修改原站文件。
 2. 运行 `verify` 后，把备份中的 `offices.sqlite` 复制到新站未使用的私有路径，保留原备份。目标服务账号只需要读取权限。
-3. 指定 `POSTMARK_OFFICES_DB` 指向副本，设置 `POSTMARK_OFFICES_READONLY=1`。该模式只提供本机检索，禁止导入、修订和恢复，也不会用这个副本的门牌执行地图补查。
+3. 指定 `POSTRACE_OFFICES_DB` 指向副本，设置 `POSTRACE_OFFICES_READONLY=1`。该模式只提供本机检索，禁止导入、修订和恢复，也不会用这个副本的门牌执行地图补查。
 4. 运行下一节的 `compare`，校验副本和备份摘要相同。此快照只能保存在私人环境。图鉴的公开或访客开关不会授权上传个人名录。
 
 ## 在隔离目标恢复
@@ -130,7 +130,7 @@ if ($restore.ExitCode -ne 0) { throw '隔离恢复失败，不可切换流量。
 恢复后，在任何登录、会话刷新和业务写入之前，使用目标只读账号对照清单。只备份一种数据源时，比较时也只指定该数据源。
 
 ```powershell
-$dst = @('-mysql-options','D:\Restricted\target-readonly.cnf','-database','postmark_site','-catalog','D:\NewSite\private\offices.sqlite')
+$dst = @('-mysql-options','D:\Restricted\target-readonly.cnf','-database','postrace_site','-catalog','D:\NewSite\private\offices.sqlite')
 & $tool -task compare @dst -dir $backup
 if ($LASTEXITCODE -ne 0) { throw '恢复核对不一致，请勿切换。' }
 ```
@@ -139,7 +139,7 @@ if ($LASTEXITCODE -ne 0) { throw '恢复核对不一致，请勿切换。' }
 
 ## 切换与回滚
 
-1. 在新环境单独配置 `POSTMARK_MYSQL_DSN`、`POSTMARK_ROOT_USERNAME`、`POSTMARK_ROOT_VERSION` 和 `POSTMARK_SCHEMA_DIR`。保留原站安装版本标识，目标数据库使用新的专用账号。不得复制旧站配置目录或把凭据嵌入前端。
+1. 在新环境单独配置 `POSTRACE_MYSQL_DSN`、`POSTRACE_ROOT_USERNAME`、`POSTRACE_ROOT_VERSION` 和 `POSTRACE_SCHEMA_DIR`。保留原站安装版本标识，目标数据库使用新的专用账号。不得复制旧站配置目录或把凭据嵌入前端。
 2. 清单比对通过后，在隔离目标按站点运维流程使旧会话、未使用的重置链接和验证码失效。复核站长和普通成员权限、成员数据隔离、草稿确认、重复提交、图鉴待审隐藏、名录检索以及访客开关。测试副作用只使用合成记录，不发送真实邮件。
 3. 首次切换保持旧站停写，确认新服务和反向代理只访问目标数据。优先做只读验收再开放写入。记录切换时间、服务版本和备份清单摘要。
 4. 如尚未在新站产生写入，停止新服务，将流量切回保留的旧站，核对连通性和记录后再恢复原后台任务。

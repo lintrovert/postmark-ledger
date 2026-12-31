@@ -34,9 +34,9 @@ func guideTestArea(t *testing.T) *RequestContext {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("POSTMARK_OFFICES_DB", path)
-	t.Setenv("POSTMARK_OFFICES_READONLY", "1")
-	t.Setenv("POSTMARK_GUIDE_REFERENCES", "")
+	t.Setenv("POSTRACE_OFFICES_DB", path)
+	t.Setenv("POSTRACE_OFFICES_READONLY", "1")
+	t.Setenv("POSTRACE_GUIDE_REFERENCES", "")
 	return &RequestContext{Server: &Server{}, R: httptest.NewRequest("GET", "/", nil)}
 }
 func TestOfficeNameBoundary(t *testing.T) {

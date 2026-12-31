@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lintrovert/postmark-ledger/server/internal/hota"
+	_ "github.com/lintrovert/postrace/server/internal/envname"
+	"github.com/lintrovert/postrace/server/internal/hota"
 )
 
 func main() {
@@ -31,11 +32,11 @@ func main() {
 	if flag.NArg() != 0 {
 		log.Fatal("存在无法识别的参数，请使用 -help 查看用法。")
 	}
-	if os.Getenv("POSTMARK_SCHEMA_DIR") == "" {
+	if os.Getenv("POSTRACE_SCHEMA_DIR") == "" {
 		if bin, e := os.Executable(); e == nil {
 			dir := filepath.Join(filepath.Dir(bin), "database")
 			if _, e = os.Stat(filepath.Join(dir, "auth.sql")); e == nil {
-				_ = os.Setenv("POSTMARK_SCHEMA_DIR", dir)
+				_ = os.Setenv("POSTRACE_SCHEMA_DIR", dir)
 			}
 		}
 	}
@@ -70,7 +71,7 @@ func main() {
 		if err := initializeFromEnvironment(); err != nil {
 			log.Fatal(err)
 		}
-		log.Print("独立版安装完成，请移除 POSTMARK_ROOT_PASSWORD 后启动服务。")
+		log.Print("独立版安装完成，请移除 POSTRACE_ROOT_PASSWORD 后启动服务。")
 		return
 	}
 	cfg := hota.Environment(hota.Edition)

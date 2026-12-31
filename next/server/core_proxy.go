@@ -13,11 +13,11 @@ import (
 var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func configuredSiteHost() (string, error) {
-	host := strings.ToLower(os.Getenv("POSTMARK_SITE_HOST"))
+	host := strings.ToLower(os.Getenv("POSTRACE_SITE_HOST"))
 	if host == "" {
 		return "", nil
 	}
-	invalid := errors.New("POSTMARK_SITE_HOST 须填写单个站点主机名，可带非默认端口，不含协议、路径或通配符")
+	invalid := errors.New("POSTRACE_SITE_HOST 须填写单个站点主机名，可带非默认端口，不含协议、路径或通配符")
 	name := host
 	if strings.Contains(host, ":") {
 		h, p, err := net.SplitHostPort(host)

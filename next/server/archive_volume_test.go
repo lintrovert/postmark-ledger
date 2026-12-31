@@ -13,8 +13,8 @@ import (
 
 // 独立测试实例覆盖归档和两类目标库。绝不接入已有服务或生产 DSN。
 func TestVolumeAndArchiveMySQL8(t *testing.T) {
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
-	t.Setenv("POSTMARK_SITE_HOST", "")
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
+	t.Setenv("POSTRACE_SITE_HOST", "")
 	pg, _ := isolatedPostgres(t)
 	mysql8, target := isolatedMySQL8(t)
 	cfg := pgInstallOptions()
@@ -49,7 +49,7 @@ func TestVolumeAndArchiveMySQL8(t *testing.T) {
 	pass := sessionToken()
 	file := filepath.Join(dir, "site.age")
 	must(newPrivateFile(file, func(out *os.File) error {
-		return writeArchive(ctx, pg, out, pass, map[string]string{"POSTMARK_ROOT_VERSION": cfg.version}, nil)
+		return writeArchive(ctx, pg, out, pass, map[string]string{"POSTRACE_ROOT_VERSION": cfg.version}, nil)
 	}))
 	backup := time.Since(start)
 	src, e := os.Open(file)

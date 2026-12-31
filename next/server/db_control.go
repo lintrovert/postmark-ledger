@@ -123,7 +123,7 @@ func databaseMessage(err error) string {
 	}
 	var issue *httpError
 	if errors.As(err, &issue) && issue.code == "SCHEMA_DIR_MISSING" {
-		return "请为 MySQL 或 MariaDB 目标配置 POSTMARK_SCHEMA_DIR。"
+		return "请为 MySQL 或 MariaDB 目标配置 POSTRACE_SCHEMA_DIR。"
 	}
 	return "数据库操作失败。请核对地址、账号权限和证书。若目标库已建表，请使用新的空库重试。"
 }

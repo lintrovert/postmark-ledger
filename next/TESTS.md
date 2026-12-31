@@ -7,6 +7,12 @@
 
 以下为原发行包验收基线，增量代码以当前分支为准。
 
+## V.0.1.92.beta 更名为 Postrace
+
+- `go test ./internal/envname` 核对旧配置变量继续有效，且不覆盖新变量。
+- `go test . -run TestConfigHome` 核对已有的旧配置目录继续使用，新安装使用新目录。
+- `node next/tests/workflow.cjs` 核对登录页名称，并确认浏览器中原有的打印和提醒设置会沿用。
+
 ## V.0.1.91.beta 简化系统更新
 
 - `go test ./internal/hota` 核对「接受更新」开关：关闭后不联网、不提醒、不安装，重启后保持，重新开启后恢复原选择。旧版偏好文件升级后默认接受更新，文件字段不变。
@@ -71,24 +77,24 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 - 在 Windows 上用源码包重新编译，主程序 SHA-256 与发行包一致。已用 Windows 成品运行完整浏览器回归。
 - 在仅开放回环网络的 Linux x64 环境启动发行程序，检查登录、角色隔离、主屏幕入口和站点配置。使用临时密钥签发 HOTA 清单，并用 OpenSSL 独立验签。
 - 使用相同的 HOTA v1 签名样本与 73Desk 的两份归档接收器对照，每个配对覆盖 58 次 HTTP 响应。另用 73Desk Go 发行源码和邮迹验证应用、域名、程序标识、通道及签名隔离，每种组合各 18 项。
-- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/V.0.1.91.beta`，该目录须预先放入本版三个安装或源码归档、两个更新包、构建记录和 `SHA256SUMS.txt`。
+- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/V.0.1.92.beta`，该目录须预先放入本版三个安装或源码归档、两个更新包、构建记录和 `SHA256SUMS.txt`。
 
 ## 可复跑命令
 
 在源码包 `next/server` 目录使用 PowerShell。按本机位置配置测试工具路径。测试新建临时实例，不要指定正式数据库。未配置对应工具时集成用例会跳过，完整验收应检查日志没有跳过项。
 
 ```powershell
-$env:POSTMARK_TEST_MYSQL_HOME = 'D:\xampp\mysql'
-$env:POSTMARK_TEST_MYSQL8_HOME = 'D:\tools\mysql-8.4'
-$env:POSTMARK_TEST_PG_HOME = 'D:\tools\pgsql'
-$env:POSTMARK_TEST_PHP = 'D:\xampp\php\php.exe'
-$env:POSTMARK_TEST_73DESK = 'D:\fixtures\73desk'
+$env:POSTRACE_TEST_MYSQL_HOME = 'D:\xampp\mysql'
+$env:POSTRACE_TEST_MYSQL8_HOME = 'D:\tools\mysql-8.4'
+$env:POSTRACE_TEST_PG_HOME = 'D:\tools\pgsql'
+$env:POSTRACE_TEST_PHP = 'D:\xampp\php\php.exe'
+$env:POSTRACE_TEST_73DESK = 'D:\fixtures\73desk'
 go mod verify
 go vet ./...
 go vet ../ops/migrate.go ../ops/migrate_test.go
 go test -v -count=1 ../ops/migrate.go ../ops/migrate_test.go
-go build -o postmark.exe .
-$env:POSTMARK_TEST_APP = (Resolve-Path ./postmark.exe).Path
+go build -o postrace.exe .
+$env:POSTRACE_TEST_APP = (Resolve-Path ./postrace.exe).Path
 Push-Location ../web
 npm ci
 npx playwright install webkit

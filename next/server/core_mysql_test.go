@@ -10,7 +10,7 @@ import (
 )
 
 func TestCoreMySQL(t *testing.T) {
-	t.Setenv("POSTMARK_17TRACK_KEY", "")
+	t.Setenv("POSTRACE_17TRACK_KEY", "")
 	db := isolatedLettersMySQL(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -28,9 +28,9 @@ func TestCoreMySQL(t *testing.T) {
 	s := newMySQLServer(db, "admin", rootVersion)
 	t.Cleanup(func() { s.Close() })
 	admin := coreLogin(t, s, "admin", "SamplePass123!")
-	t.Setenv("POSTMARK_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
-	t.Setenv("POSTMARK_AI_ENABLED", "0")
-	t.Setenv("POSTMARK_SEARCH_PROVIDER", "off")
+	t.Setenv("POSTRACE_AI_MASTER_KEY", "eGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGg=")
+	t.Setenv("POSTRACE_AI_ENABLED", "0")
+	t.Setenv("POSTRACE_SEARCH_PROVIDER", "off")
 	room := strings.Repeat("7", 32)
 	agentCall(t, s, admin, "POST", "/api/agent", map[string]any{"message": "我要一张合成样例明信片", "conversation": room}, 200)
 	agentCall(t, s, admin, "GET", "/api/agent/history", nil, 200)
@@ -45,7 +45,7 @@ func TestCoreMySQL(t *testing.T) {
 	checkAutoGuide(t, s, admin)
 	coreRequest(t, s, admin, "POST", "/api/email-verification", `{"action":"send"}`, 503)
 	coreRequest(t, s, admin, "PUT", "/api/tracking-settings", `{"provider":"17track","interval_minutes":60}`, 422)
-	if admin.Name != "postmark_browser_session" {
+	if admin.Name != "postrace_browser_session" {
 		t.Fatal("未兼容旧版会话名称")
 	}
 	profile, _ := coreRequest(t, s, admin, "GET", "/api/account", "", 200)
@@ -58,7 +58,7 @@ func TestCoreMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(string(schema))
-	t.Setenv("POSTMARK_SCHEMA_DIR", "../../database")
+	t.Setenv("POSTRACE_SCHEMA_DIR", "../../database")
 	coreMemberLifecycle(t, s, admin)
 	coreRequest(t, s, admin, "PUT", "/api/account", `{"return_address":"管理员模拟地址","theme":"dark"}`, 200)
 	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"https://example.invalid","copyright_text":"演示平台"}`, 200)

@@ -18,16 +18,16 @@ func TestFixedPublisher(t *testing.T) {
 	if err := os.WriteFile(fake, []byte("invalid"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("POSTMARK_HOTA_DIR", "")
+	t.Setenv("POSTRACE_HOTA_DIR", "")
 	if Environment(Edition).Problem() == "" {
 		t.Fatal("没有状态目录时禁止更新")
 	}
-	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(dir, "state"))
+	t.Setenv("POSTRACE_HOTA_DIR", filepath.Join(dir, "state"))
 	if Environment(Edition).Problem() != "" {
 		t.Fatal("公开下载不需要授权")
 	}
 	for _, v := range []string{"", fake, filepath.Join(dir, "missing.pem")} {
-		t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", v)
+		t.Setenv("POSTRACE_HOTA_PUBLIC_KEY", v)
 		cfg := Environment(Edition)
 		if cfg.Problem() != "" || cfg.key == nil || cfg.key.N.BitLen() != 3072 {
 			t.Fatal("发行版固定信任配置异常")

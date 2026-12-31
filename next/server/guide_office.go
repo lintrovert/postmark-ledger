@@ -304,7 +304,7 @@ func catalogMatches(c *RequestContext, region string, names []string, includeTie
 		if !eligible {
 			continue
 		}
-		r.catalog = agentIsDemo(c) || os.Getenv("POSTMARK_OFFICES_READONLY") != "1"
+		r.catalog = agentIsDemo(c) || os.Getenv("POSTRACE_OFFICES_READONLY") != "1"
 		r.Detail = r.Region
 		r.Source = "站内名录"
 		if agentIsDemo(c) {

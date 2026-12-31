@@ -91,7 +91,7 @@ watch(user,u=>{
 })
 watch([title,siteName,user,activeSettings],()=>{
  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',siteName.value)
- if(!publicPage)document.title=user.value?(inSettings.value?activeSettings.value[1]:title.value)+' · '+siteName.value:siteName.value+' · Postmark Ledger'
+ if(!publicPage)document.title=user.value?(inSettings.value?activeSettings.value[1]:title.value)+' · '+siteName.value:siteName.value+' · Postrace'
 },{immediate:true})
 onMounted(()=>{
   void identify()

@@ -17,9 +17,9 @@ import (
 
 // 浏览器只接触本次新建的空库。连接信息用子进程管道传递，不进入命令行和测试报告。
 func TestDatabaseBrowser(t *testing.T) {
-	bin := os.Getenv("POSTMARK_TEST_APP")
+	bin := os.Getenv("POSTRACE_TEST_APP")
 	if bin == "" {
-		t.Skip("设置 POSTMARK_TEST_APP 为本轮编译的服务程序后运行安装向导端到端测试")
+		t.Skip("设置 POSTRACE_TEST_APP 为本轮编译的服务程序后运行安装向导端到端测试")
 	}
 	if !filepath.IsAbs(bin) {
 		t.Fatal("测试程序须使用绝对路径")
@@ -53,11 +53,11 @@ func TestDatabaseBrowser(t *testing.T) {
 		}
 		cmd.Dir = runtime
 		for _, item := range os.Environ() {
-			if !strings.HasPrefix(strings.ToUpper(item), "POSTMARK_") {
+			if !strings.HasPrefix(strings.ToUpper(item), "POSTRACE_") {
 				cmd.Env = append(cmd.Env, item)
 			}
 		}
-		cmd.Env = append(cmd.Env, "POSTMARK_DB_DIR="+profile, "POSTMARK_TLS_DIR="+filepath.Join(runtime, "tls"), "POSTMARK_SCHEMA_DIR="+schema)
+		cmd.Env = append(cmd.Env, "POSTRACE_DB_DIR="+profile, "POSTRACE_TLS_DIR="+filepath.Join(runtime, "tls"), "POSTRACE_SCHEMA_DIR="+schema)
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
