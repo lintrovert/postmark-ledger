@@ -4,14 +4,14 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.90.beta'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.91.beta'))
 const version=path.basename(root)
 const sourceText=fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8')
 const wireVersion=sourceText.match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
 assert.equal(version,'V.'+wireVersion)
-const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "(community|private)"/)?.[1]
+const edition=fs.readFileSync(path.join(base,'server/internal/hota/edition.go'),'utf8').match(/const Edition = "([a-z]+)"/)?.[1]
 assert(edition&&/^(0|[1-9]\d{0,6})(?:\.(0|[1-9]\d{0,6})){2}\.(beta|release)$/.test(wireVersion),'发行版与版本号')
-const tag='postmark-'+edition+'-'+version+'-'
+const tag='postmark-'+version+'-'
 const channel=wireVersion.endsWith('.beta')?'beta':'release'
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex')
 const run=(exe,args,options={})=>execFileSync(exe,args,{windowsHide:true,encoding:'utf8',maxBuffer:8<<20,...options})
@@ -52,7 +52,7 @@ try{
    assert(exe.includes('postmark-ledger-hota-v1/'+edition+'/'+wireVersion+'/'+osName+'-amd64/end'))
    const publisher=fs.readFileSync(path.join(base,'server/internal/hota/publisher.go'),'utf8').replaceAll('\r','').match(/-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----/)[0]
    assert.equal(sha(crypto.createPublicKey(publisher).export({type:'spki',format:'der'})),'09effbdba82153041f5e333d0b80aadb478579b94cb8ec6e7bc561afcfa119a7')
-   assert(exe.includes(publisher),'程序应包含本产品的社区版公钥')
+   assert(exe.includes(publisher),'程序应包含本产品的公钥')
    assert.equal(exe.subarray(0,ext?2:4).toString('hex'),ext?'4d5a':'7f454c46')
    if(!ext)for(const file of ['postmark','postmark-hota','postmark-migrate'])fs.chmodSync(path.join(app,file),0o700)
   }

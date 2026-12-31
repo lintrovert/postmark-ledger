@@ -51,7 +51,7 @@ func run(args []string) error {
 		if err = keygen(filepath.Join(dir, "publisher.pem")); err != nil {
 			return err
 		}
-		fmt.Println("离线保管 publisher.pem。只将 hota-publisher.pub 分发给对应产品及发行版。")
+		fmt.Println("离线保管 publisher.pem。只将 hota-publisher.pub 分发给对应产品。")
 		return nil
 	}
 	if len(args) == 4 && args[0] == "prepare" {

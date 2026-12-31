@@ -39,7 +39,7 @@ type archiveExtra struct {
 	Size int64
 }
 
-var archiveInvalid = errors.New("备份不完整或与当前发行版不符")
+var archiveInvalid = errors.New("备份不完整或与当前程序不符")
 
 func archiveFlags() *archiveOptions {
 	a := &archiveOptions{}

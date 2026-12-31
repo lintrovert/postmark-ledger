@@ -10,7 +10,7 @@ const meta=name=>readFileSync(path.join(base,'server/internal/hota',name+'.go'),
 const wireVersion=meta('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)?.[1]
 if(!/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}\.(?:beta|release)$/.test(wireVersion))throw Error('版本须为三段数字和 beta 或 release 通道')
 const version='V.'+wireVersion
-const edition=meta('edition').match(/\bEdition\s*=\s*"(community|private)"/)?.[1]
+const edition=meta('edition').match(/\bEdition\s*=\s*"([a-z]+)"/)?.[1]
 if(!version||!wireVersion||!edition)throw Error('缺少发行版本或程序标识')
 const release=path.join(base,'release',version)
 const bin=process.env.LEDGER_BIN_DIR
@@ -53,7 +53,7 @@ for(const line of new Set(go(['list','-deps','-f','{{if .Module}}{{.Module.Path}
 }
 const hashes=[]
 for(const platform of ['windows','linux','source']){
- const tag='postmark-'+edition+'-'+version+'-'+platform+(platform==='source'?'':'-x64')
+ const tag='postmark-'+version+'-'+platform+(platform==='source'?'':'-x64')
  const dir=path.join(release,tag)
  const app=platform==='source'?path.join(dir,'next'):dir
  make(app)

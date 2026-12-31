@@ -143,7 +143,7 @@ async function revert(r:OfficeRow){
   }catch(e){flash((e as Error).message)}finally{saving.value=false}
 }
 async function install(){
-  if(saving.value||preview||!confirm('从服务器随附的公开版压缩包初始化名录？此过程不会覆盖已有文件。'))return
+  if(saving.value||preview||!confirm('用安装包随附的名录初始化？此过程不会覆盖已有文件。'))return
   saving.value=true
   try{
     await api('office-directory',{action:'import'})
@@ -180,7 +180,7 @@ onBeforeUnmount(()=>{sequence++})
   <small v-if="preview">离线原型使用少量演示资料，修订与收藏会在刷新后重置。</small>
   <div v-if="!inFavorites&&!installed" class="panel directory-empty">
     <BookOpen/><h2>尚未初始化本机名录</h2>
-    <p v-if="manager">{{canImport?'已找到本站的公开版初始化包。':'请配置名录文件路径和公开版初始化包。'}}</p>
+    <p v-if="manager">{{canImport?'已找到安装包随附的名录。':'请配置名录文件路径和随附名录的位置。'}}</p>
     <p v-else>请联系站点管理员导入名录。你也可以在我的收藏中手动添加网点。</p>
     <n-button v-if="manager&&canImport" type="primary" :loading="saving" @click="install"><template #icon><FileDown/></template>初始化名录</n-button>
   </div>

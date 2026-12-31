@@ -135,20 +135,11 @@ func TestSignedManifestBoundaries(t *testing.T) {
 			t.Error("未拦截", name)
 		}
 	}
-	c.Edition = "private"
-	c.transport = transportFunc(func(*http.Request) (*http.Response, error) {
-		t.Error("未对接时不应联网")
-		return reply(404, nil), nil
-	})
-	if _, err := c.latest(t.Context(), "beta"); c.Problem() != "" || err == nil {
-		t.Fatal("未对接的受限发行版不能读取更新源")
-	}
-	c.token = "isolated-fixture"
 	hits := 0
 	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		hits++
-		if r.URL.Path != "/postmark-ledger/v1/private/beta/"+Platform+"/latest.json" || r.Header.Get("Authorization") != "Bearer isolated-fixture" {
-			t.Error("缺少独立授权")
+		if r.URL.Path != "/postmark-ledger/v1/community/beta/"+Platform+"/latest.json" || r.Header.Get("Authorization") != "" {
+			t.Error("公开更新源的路径或请求头不正确")
 		}
 		resp := reply(302, nil)
 		resp.Header.Set("Location", "https://other.example.invalid/")
@@ -156,6 +147,10 @@ func TestSignedManifestBoundaries(t *testing.T) {
 	})
 	if _, err := c.latest(t.Context(), "beta"); err == nil || hits != 1 {
 		t.Fatal("更新请求不应跟随重定向")
+	}
+	c.Edition = "private"
+	if _, err := c.latest(t.Context(), "beta"); c.Problem() == "" || err == nil || hits != 1 {
+		t.Fatal("本程序只能读取自己的更新")
 	}
 }
 
@@ -207,10 +202,10 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 	if service.Defer(m.Hash) != nil || service.News(true).Available != nil {
 		t.Fatal("暂缓后不应继续通知")
 	}
-	if service.Configure("beta", "auto", false) != nil || service.Status().Available != nil {
+	if service.Configure("beta", "auto", true) != nil || service.Status().Available != nil {
 		t.Fatal("切换通道须清除旧提示")
 	}
-	if service.Configure("release", "manual", false) != nil {
+	if service.Configure("release", "manual", true) != nil {
 		t.Fatal("切回稳定版失败")
 	}
 	old := m
@@ -230,7 +225,7 @@ func TestSelectionAutomaticAndReplay(t *testing.T) {
 	m.Channel = "beta"
 	m.Version = "2.1.0.beta"
 	useFeed(&service.config, m, key, b)
-	if service.Configure("beta", "auto", false) != nil {
+	if service.Configure("beta", "auto", true) != nil {
 		t.Fatal("启用自动更新失败")
 	}
 	if service.Check(ctx, true) != nil {
@@ -440,5 +435,62 @@ func TestUpgradeAndRollbackWithProcesses(t *testing.T) {
 		if string(got) != "2.0.1.release" {
 			t.Fatal("运行版本与安装记录不符")
 		}
+	}
+}
+
+// 停收标记写在旧版已有的字段中，旧启动器仍可读取偏好文件。
+func TestAcceptSwitch(t *testing.T) {
+	c, key := testConfig(t)
+	b := testZIP(t, []byte("accept"), "2.0.12.release")
+	m := manifestFor(b, "2.0.12.release")
+	useFeed(&c, m, key, b)
+	feed, hits := c.transport, 0
+	c.transport = transportFunc(func(r *http.Request) (*http.Response, error) { hits++; return feed.RoundTrip(r) })
+	// 旧版本留下的偏好没有停收标记，未开启推送也应照常接受更新。
+	old := `{"Channel":"release","Policy":"notify","AcceptPush":false,"DeferredByChannel":null,"Highest":{},"Accepted":null}`
+	if err := os.WriteFile(filepath.Join(c.Dir, "preferences.json"), []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	service := New(c, true, false)
+	defer func() { service.Close() }()
+	if s := service.Status(); !s.Ready || !s.Accept || s.Policy != "notify" {
+		t.Fatalf("升级后原设置改变 %+v", s)
+	}
+	if err := service.Check(t.Context(), false); err != nil || !service.News(true).Monitor {
+		t.Fatal("无法检查更新", err)
+	}
+	if err := service.Defer(m.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Configure("release", "auto", false); err != nil {
+		t.Fatal(err)
+	}
+	count := hits
+	verify := func() {
+		t.Helper()
+		if s := service.Status(); s.Accept || s.Policy != "auto" || s.Available != nil {
+			t.Fatalf("停收状态异常 %+v", s)
+		}
+		if n := service.News(true); n.Monitor || n.Available != nil {
+			t.Fatal("停收后不应提醒")
+		}
+		if service.Check(t.Context(), true) != nil || service.Check(t.Context(), false) == nil || service.Install(m.Version, m.Hash) == nil || hits != count {
+			t.Fatal("停收后不得检查或安装")
+		}
+	}
+	verify()
+	raw, err := os.ReadFile(filepath.Join(c.Dir, "preferences.json"))
+	var keys map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &keys) != nil || len(keys) != 6 {
+		t.Fatal("偏好文件的字段须与旧版一致")
+	}
+	service.Close()
+	service = New(c, true, false)
+	verify()
+	if err := service.Configure("release", "manual", true); err != nil {
+		t.Fatal(err)
+	}
+	if s := service.Status(); !s.Accept || s.Available == nil || !s.Deferred {
+		t.Fatalf("重新开启应恢复更新和暂缓选择 %+v", s)
 	}
 }

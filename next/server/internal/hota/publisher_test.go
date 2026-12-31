@@ -29,7 +29,7 @@ func TestFixedPublisher(t *testing.T) {
 	for _, v := range []string{"", fake, filepath.Join(dir, "missing.pem")} {
 		t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", v)
 		cfg := Environment(Edition)
-		if cfg.Problem() != "" || cfg.key == nil || cfg.key.N.BitLen() != 3072 || cfg.token != "" {
+		if cfg.Problem() != "" || cfg.key == nil || cfg.key.N.BitLen() != 3072 {
 			t.Fatal("发行版固定信任配置异常")
 		}
 		der, err := x509.MarshalPKIXPublicKey(cfg.key)
@@ -42,8 +42,8 @@ func TestFixedPublisher(t *testing.T) {
 		m := New(cfg, true, false)
 		s := m.Status()
 		m.Close()
-		if !s.Ready || s.Paired || s.Policy != "manual" || s.Channel != "release" || s.AcceptPush || s.Automatic {
-			t.Fatal("初次安装应为稳定版手动检查，推送和自动安装默认关闭")
+		if !s.Ready || s.Policy != "manual" || s.Channel != "release" || !s.Accept || s.Automatic {
+			t.Fatal("初次安装应为稳定版手动检查，接受更新但不自动安装")
 		}
 	}
 }

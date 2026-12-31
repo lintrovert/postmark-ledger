@@ -9,8 +9,8 @@ const moduleText=n=>readFileSync(path.join(app,'server/internal/hota',n+'.go'),'
 const wireVersion=moduleText('manifest').match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]
 if(!/^(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}\.(?:beta|release)$/.test(wireVersion))throw Error('版本须为三段数字和 beta 或 release 通道')
 const version='V.'+wireVersion
-const edition=moduleText('edition').match(/const Edition = "(community|private)"/)[1]
-const tag='postmark-'+edition+'-'+version+'-'
+const edition=moduleText('edition').match(/const Edition = "([a-z]+)"/)[1]
+const tag='postmark-'+version+'-'
 const root=path.join(app,'release',version)
 const records=[]
 const filename=path.join(root,'SHA256SUMS.txt')

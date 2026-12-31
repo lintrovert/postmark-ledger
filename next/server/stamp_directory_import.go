@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 )
 
-// 公开版仅支持项目随附的 XLSX 派生名录，原始数据与管理员修订单独存储。
+// 仅支持项目随附的 XLSX 派生名录，原始数据与管理员修订单独存储。
 const directorySchema = `CREATE TABLE offices(id TEXT PRIMARY KEY,name TEXT NOT NULL,region TEXT NOT NULL,address TEXT NOT NULL,postal_code TEXT NOT NULL);
 CREATE TABLE edits(id TEXT PRIMARY KEY,name TEXT,address TEXT,postal_code TEXT);
 CREATE TABLE office_meta(id TEXT PRIMARY KEY,updated INTEGER DEFAULT 0,revision INTEGER DEFAULT 0,source_path TEXT DEFAULT '');

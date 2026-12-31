@@ -29,22 +29,9 @@ type News struct {
 }
 type Status struct {
 	News
-	App     string `json:"app"`
-	Domain  string `json:"domain"`
-	Edition string `json:"edition"`
-	Policy  string `json:"policy"`
+	Accept bool   `json:"accept"`
+	Policy string `json:"policy"`
 
-	AcceptPush bool   `json:"accept_push"`
-	PushURL    string `json:"push_url"`
-
-	Paired      bool   `json:"paired"`
-	PairedAt    int64  `json:"paired_at,omitempty"`
-	PairedSite  string `json:"paired_site,omitempty"`
-	PairedTo    string `json:"paired_channel,omitempty"`
-	PairProblem string `json:"pair_problem,omitempty"`
-
-	Source     string `json:"source"`
-	Platform   string `json:"platform"`
 	Ready      bool   `json:"ready"`
 	Demo       bool   `json:"demo"`
 	Channel    string `json:"channel"`
@@ -63,6 +50,8 @@ type checkpoint struct {
 	Hash      string
 	Published int64
 }
+
+// 字段沿用旧版。在线升级后旧启动器仍会读取此文件，且不接受未知字段。
 type preferences struct {
 	Channel, Policy   string
 	AcceptPush        bool
@@ -70,14 +59,17 @@ type preferences struct {
 	Highest           map[string]checkpoint
 	Accepted          map[string]envelope
 }
+
+// 停收标记存放在按通道记录的表中，键名不会与通道重名，旧文件没有此键即为接受更新。
+const declined = "off"
+
+func (p preferences) accept() bool { return p.DeferredByChannel[declined] == "" }
+
 type Manager struct {
 	mu                                sync.Mutex
 	config                            Config
 	prefs                             preferences
 	ready, demo, checking, installing bool
-	pairing                           bool
-	link                              *pairing
-	linkProblem                       string
 	problem                           string
 	lastCheck                         int64
 	offer                             *release
@@ -110,7 +102,7 @@ func New(c Config, worker, demo bool, webRoot ...string) *Manager {
 	}
 	if c.prepareDir(web) != nil {
 		m.ready = false
-		m.problem = "请使用独立、受限的更新目录。"
+		m.problem = "更新目录无法使用，请检查服务器上的目录位置和权限。"
 		return m
 	}
 	if err := loadJSON(c.Dir, "preferences.json", &m.prefs); err != nil && !os.IsNotExist(err) || !validChannel(m.prefs.Channel) || !validPolicy(m.prefs.Policy) || m.prefs.Highest == nil {
@@ -118,13 +110,6 @@ func New(c Config, worker, demo bool, webRoot ...string) *Manager {
 		m.prefs = preferences{Channel: "release", Policy: "manual"}
 		m.ready = false
 		return m
-	}
-	link, err := c.loadPairing()
-	if err != nil {
-		m.linkProblem = "对接信息无法读取，请重新对接。"
-	} else if link != nil {
-		m.link = link
-		m.config.token = link.Token
 	}
 	m.refreshLocked()
 	m.restoreOfferLocked()
@@ -183,7 +168,7 @@ func (m *Manager) skippedLocked(e Entry) bool {
 	return e.Hash != "" && m.prefs.DeferredByChannel[e.Channel] == e.Hash || e.Version != "" && m.slot.Failed == e.Version
 }
 func (m *Manager) visibleLocked() bool {
-	return m.offer != nil && m.offer.Expires > time.Now().Unix() && m.offer.Channel == m.prefs.Channel && compareVersion(m.offer.Version, Version) > 0
+	return m.prefs.accept() && m.offer != nil && m.offer.Expires > time.Now().Unix() && m.offer.Channel == m.prefs.Channel && compareVersion(m.offer.Version, Version) > 0
 }
 func (m *Manager) News(admin bool) News {
 	m.mu.Lock()
@@ -191,7 +176,7 @@ func (m *Manager) News(admin bool) News {
 	m.refreshLocked()
 	news := News{Current: m.current}
 	if admin {
-		news.Monitor = m.ready && (m.prefs.AcceptPush || m.prefs.Policy != "manual")
+		news.Monitor = m.ready && m.prefs.accept() && m.prefs.Policy != "manual"
 		if m.visibleLocked() && !m.skippedLocked(m.offer.entry()) {
 			e := m.offer.entry()
 			news.Available = &e
@@ -209,17 +194,14 @@ func (m *Manager) Status() Status {
 		e = &entry
 	}
 	state := Status{
-		News: News{Current: m.current, Available: e},
-		App:  Product, Domain: Domain, Edition: m.config.Edition, Policy: m.prefs.Policy, PushURL: PushPath, AcceptPush: m.ready && m.prefs.AcceptPush,
-		Source: Source, Platform: Platform, Ready: m.ready, Demo: m.demo, Channel: m.prefs.Channel, Automatic: m.prefs.Policy == "auto", Checking: m.checking, Installing: m.installing, LastCheck: m.lastCheck, Problem: m.problem, Deferred: e != nil && m.skippedLocked(*e), Result: m.slot.Result, Changed: m.slot.Changed, PairProblem: m.linkProblem}
-	if m.link != nil {
-		state.Paired, state.PairedAt, state.PairedSite, state.PairedTo = true, m.link.Paired, m.link.Site, m.link.Channel
-	}
+		News:   News{Current: m.current, Available: e},
+		Accept: m.prefs.accept(), Policy: m.prefs.Policy, Ready: m.ready, Demo: m.demo, Channel: m.prefs.Channel, Automatic: m.prefs.Policy == "auto", Checking: m.checking, Installing: m.installing, LastCheck: m.lastCheck, Problem: m.problem, Deferred: e != nil && m.skippedLocked(*e), Result: m.slot.Result, Changed: m.slot.Changed}
 	return state
 }
-func (m *Manager) busyLocked() bool { return m.checking || m.installing || m.pairing }
+func (m *Manager) busyLocked() bool { return m.checking || m.installing }
 
-var busy = errors.New("正在对接、检查或安装更新，请稍后再试")
+var busy = errors.New("正在检查或安装更新，请稍后再试")
+var refused = errors.New("已关闭接受更新，请先开启并保存")
 var inactive = errors.New("在线更新尚未配置完成")
 
 func (m *Manager) saveLocked(p preferences) error {
@@ -229,7 +211,7 @@ func (m *Manager) saveLocked(p preferences) error {
 	m.prefs = p
 	return nil
 }
-func (m *Manager) Configure(channel, policy string, acceptPush bool) error {
+func (m *Manager) Configure(channel, policy string, accept bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.ready {
@@ -243,7 +225,16 @@ func (m *Manager) Configure(channel, policy string, acceptPush bool) error {
 	}
 	p := m.prefs
 	changed := channel != p.Channel
-	p.Channel, p.Policy, p.AcceptPush = channel, policy, acceptPush
+	p.Channel, p.Policy = channel, policy
+	p.DeferredByChannel = map[string]string{}
+	for k, v := range m.prefs.DeferredByChannel {
+		if k != declined {
+			p.DeferredByChannel[k] = v
+		}
+	}
+	if !accept {
+		p.DeferredByChannel[declined] = "1"
+	}
 	if err := m.saveLocked(p); err != nil {
 		return err
 	}
@@ -280,7 +271,7 @@ func (m *Manager) Defer(hash string) error {
 func (m *Manager) acceptLocked(r release) error {
 	prior := m.prefs.Highest[r.Channel]
 	if prior.Version != "" && (!validVersion(prior.Version, r.Channel) || compareVersion(r.Version, prior.Version) < 0 || r.Published < prior.Published || (r.Version == prior.Version) != (r.Hash == prior.Hash)) {
-		return errors.New("发布信息倒退或同版本内容发生变化，已阻止更新")
+		return errors.New("收到的更新信息与之前的不一致，已停止更新")
 	}
 	p := m.prefs
 	p.Highest = map[string]checkpoint{}
@@ -311,9 +302,13 @@ func (m *Manager) Check(ctx context.Context, scheduled bool) error {
 		m.mu.Unlock()
 		return inactive
 	}
-	if scheduled && m.prefs.Policy == "manual" {
+	if scheduled && (m.prefs.Policy == "manual" || !m.prefs.accept()) {
 		m.mu.Unlock()
 		return nil
+	}
+	if !m.prefs.accept() {
+		m.mu.Unlock()
+		return refused
 	}
 	if m.busyLocked() {
 		m.mu.Unlock()

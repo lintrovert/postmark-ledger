@@ -1,6 +1,6 @@
 package hota
 
-// 本发行版只信任这个发布公钥。换钥必须更新源码并重新编译。
+// 程序只信任这个发布公钥。换钥必须更新源码并重新编译。
 const publisherPEM = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtpsJY2cm85hMJsViCVhl
 6Lt08TjV239iLIgMT+YqK6aYp/7AzKlFfT005KJFq7UlUuYVsciDNJwXnTjbQ2Bb

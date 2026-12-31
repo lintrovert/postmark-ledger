@@ -62,7 +62,7 @@ func TestCoreMySQL(t *testing.T) {
 	coreMemberLifecycle(t, s, admin)
 	coreRequest(t, s, admin, "PUT", "/api/account", `{"return_address":"管理员模拟地址","theme":"dark"}`, 200)
 	coreRequest(t, s, admin, "PUT", "/api/appearance", `{"site_url":"https://example.invalid","copyright_text":"演示平台"}`, 200)
-	checkMySQLUpdateControls(t, s, admin)
+	checkUpdateControls(t, s, admin, "SamplePass123!")
 	var members []User
 	var tokens []*http.Cookie
 	for _, row := range []struct{ name, idChar, storage string }{

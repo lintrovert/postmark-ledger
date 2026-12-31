@@ -7,19 +7,13 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"io"
-	"mime"
-	"net/http"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-const (
-	Domain   = "otahelp.npcteam.com"
-	PushPath = "/api/hota/push"
-)
+const Domain = "otahelp.npcteam.com"
 
 var versionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(0|[1-9][0-9]{0,6})\.(beta|release)$`)
 
@@ -80,7 +74,7 @@ func parsePublisherKey(data []byte) *rsa.PublicKey {
 
 // 拒绝重复键和大小写别名，防止不同客户端解释出不同目标。
 func decodeObject(raw []byte, v any, allowed string) error {
-	invalid := errors.New("通知格式不正确")
+	invalid := errors.New("更新信息格式不正确")
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
 		return invalid
@@ -99,63 +93,4 @@ func decodeObject(raw []byte, v any, allowed string) error {
 		}
 	}
 	return strict(raw, v)
-}
-func (m *Manager) receive(raw []byte) int {
-	if len(raw) == 0 || len(raw) > maxManifest {
-		return 400
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.ready || !m.prefs.AcceptPush {
-		return 404
-	}
-	r, err := m.config.parse(raw, m.prefs.Channel)
-	if err != nil {
-		return 403
-	}
-	if compareVersion(r.Version, Version) <= 0 {
-		return 204
-	}
-	prior := m.prefs.Highest[r.Channel]
-	if r.Version == prior.Version && r.Hash == prior.Hash {
-		return 204
-	}
-	if m.busyLocked() {
-		return 403
-	}
-	if err = m.acceptLocked(r); err != nil {
-		return 403
-	}
-	if m.prefs.Policy == "auto" && m.visibleLocked() && !m.skippedLocked(r.entry()) {
-		m.installLocked(r)
-	}
-	return 204
-}
-func (m *Manager) ServePush(w http.ResponseWriter, r *http.Request) {
-	m.mu.Lock()
-	enabled := m.ready && m.prefs.AcceptPush && !m.demo
-	m.mu.Unlock()
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if !enabled {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	if r.Method != "POST" {
-		w.Header().Set("Allow", "POST")
-		w.WriteHeader(405)
-		return
-	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		w.WriteHeader(415)
-		return
-	}
-	// 同时覆盖指定 Content-Length 和分块传输，最多只读取限制加一个字节。
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxManifest+1))
-	if err != nil {
-		w.WriteHeader(400)
-		return
-	}
-	w.WriteHeader(m.receive(data))
 }

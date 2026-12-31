@@ -30,7 +30,7 @@ var badBundle = errors.New("更新包不完整或包含不允许的文件")
 // 更新包只允许主程序和构建后的网页。目标目录由启动器新建，绝不覆盖配置或数据。
 func inspectBundle(data []byte, r release, dest string) error {
 	if !r.matches(data) {
-		return errors.New("更新包大小或 SHA-256 校验失败")
+		return errors.New("更新包未通过完整性校验，请稍后重试")
 	}
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil || len(z.File) > 2048 {

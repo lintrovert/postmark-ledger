@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"net/http/httptest"
+	"io"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,11 +26,6 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 		t.Fatal(e)
 	}
 	config := hota.FixtureConfig(t, filepath.Join(root, "hota-publisher.pub"))
-	manager := hota.New(config, true, false)
-	defer manager.Close()
-	if err := manager.Configure("release", "manual", true); err != nil {
-		t.Fatal(err)
-	}
 	meta := hota.Manifest{Format: 1, App: hota.Product, Domain: hota.Domain, Edition: hota.Edition, Channel: "release", Version: "2.1.0.release",
 		Platform: hota.Platform, Published: time.Now().Unix(), Expires: time.Now().Unix() + 86400, Bytes: 123456, Hash: strings.Repeat("d", 64), Notes: "修正解析 · 普通日戳 / 风景日戳"}
 	msg, err := signManifest(keyfile, meta)
@@ -42,26 +39,23 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 	if json.Unmarshal(msg, &fields) != nil || fields["payload"] == "" || fields["signature"] == "" || len(fields) != 2 {
 		t.Fatal("通知封装异常")
 	}
-	r := httptest.NewRequest("POST", hota.PushPath, strings.NewReader(string(msg)))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	manager.ServePush(w, r)
-	// 即使环境中指定的是真实有效的另一把公钥，正式接收端也必须拒绝其签名。
-	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "pinned"))
-	pinned := hota.New(hota.Environment(hota.Edition), true, false)
-	defer pinned.Close()
-	if err := pinned.Configure("release", "manual", true); err != nil {
+	feed := feedFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(msg)), ContentLength: int64(len(msg))}, nil
+	})
+	manager := hota.New(config.WithTransport(t, feed), true, false)
+	defer manager.Close()
+	if err := manager.Check(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
-	other := httptest.NewRequest("POST", hota.PushPath, strings.NewReader(string(msg)))
-	other.Header.Set("Content-Type", "application/json")
-	denied := httptest.NewRecorder()
-	pinned.ServePush(denied, other)
-	if denied.Code != 403 || pinned.News(true).Available != nil {
+	// 即使环境中指定的是真实有效的另一把公钥，正式接收端也必须拒绝其签名。
+	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "pinned"))
+	pinned := hota.New(hota.Environment(hota.Edition).WithTransport(t, feed), true, false)
+	defer pinned.Close()
+	if pinned.Check(t.Context(), false) == nil || pinned.News(true).Available != nil {
 		t.Fatal("不可由环境变量换用其他验签公钥")
 	}
 	notice := manager.News(true).Available
-	if w.Code != 204 || notice == nil || notice.Version != meta.Version || notice.Notes != meta.Notes || notice.Hash != meta.Hash {
+	if notice == nil || notice.Version != meta.Version || notice.Notes != meta.Notes || notice.Hash != meta.Hash {
 		t.Fatal("离线生成的通知未被正确读取")
 	}
 }
@@ -89,3 +83,7 @@ func TestOfflineSigningKeys(t *testing.T) {
 		t.Fatal("公钥不可用作签名密钥")
 	}
 }
+
+type feedFunc func(*http.Request) (*http.Response, error)
+
+func (f feedFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -146,13 +146,13 @@ func directoryAvailable(c *RequestContext, write bool) (*sql.DB, func(), error) 
 		return db, func() { db.Close() }, nil
 	}
 	var approved bool
-	// 编辑只接受与公开版一致的 XLSX 名录，不写入其他 SQLite 业务库。
+	// 编辑只接受与随附名录一致的 XLSX 名录，不写入其他 SQLite 业务库。
 	err = db.QueryRowContext(c.Context(), `SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name IN ('jobs','office_imports'))
         AND EXISTS(SELECT 1 FROM sqlite_master WHERE name='catalog')
         AND NOT EXISTS(SELECT 1 FROM offices WHERE id NOT LIKE 'xls-%' OR length(id)<>68)`).Scan(&approved)
 	if err != nil || !approved {
 		db.Close()
-		return nil, noop, apiError(422, "仅支持公开版 XLSX 派生的邮局名录。")
+		return nil, noop, apiError(422, "仅支持安装包随附的邮局名录。")
 	}
 	return db, func() { db.Close() }, nil
 }
