@@ -120,7 +120,7 @@ func (m *Manager) receive(raw []byte) int {
 	if r.Version == prior.Version && r.Hash == prior.Hash {
 		return 204
 	}
-	if m.installing || m.checking {
+	if m.busyLocked() {
 		return 403
 	}
 	if err = m.acceptLocked(r); err != nil {

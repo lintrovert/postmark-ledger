@@ -1,14 +1,9 @@
 package main
 
-import (
-	"encoding/json"
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestUpdateRolesAndDemo(t *testing.T) {
 	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", "")
-	t.Setenv("POSTMARK_HOTA_TOKEN", "test-private-credential")
 	s := coreDemo(t)
 	admin := coreLogin(t, s, "admin", "Local1234!")
 	user := coreLogin(t, s, "demo", "Demo1234!")
@@ -27,8 +22,8 @@ func TestUpdateRolesAndDemo(t *testing.T) {
 	if len(news) != 1 || news["current"].(map[string]any)["notes"] == "" {
 		t.Fatal("普通用户应只看到当前版本的更新日志")
 	}
-	raw, _ := json.Marshal(state)
-	if strings.Contains(string(raw), "test-private-credential") {
-		t.Fatal("不得向浏览器返回更新凭据")
+	coreRequest(t, s, admin, "POST", "/api/hota", `{"action":"pair"}`, 403)
+	if state["paired"] != false {
+		t.Fatal("演示环境不应显示已对接")
 	}
 }

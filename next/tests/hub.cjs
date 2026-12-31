@@ -1,6 +1,7 @@
 // 只启动独立的本机更新中心，向其上传 prepare 生成的包。没有外部目标，也不接入已有数据目录。
+// 设置 POSTMARK_TEST_GO 为 go 程序时，再由本站程序自己完成对接、检查和下载。
 const fs=require('node:fs'),net=require('node:net'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto')
-const {once}=require('node:events'),{spawn}=require('node:child_process')
+const {once}=require('node:events'),{spawn,execFile}=require('node:child_process'),{promisify}=require('node:util')
 const assert=require('node:assert/strict')
 const delay=n=>new Promise(r=>setTimeout(r,n))
 const sum=b=>crypto.createHash('sha256').update(b).digest('hex')
@@ -13,18 +14,17 @@ async function main(){
  const port=String(server.address().port)
  server.close();await once(server,'close')
  const sandbox=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'postmark-localhub-'))
- const data=path.join(sandbox,'data'),admin=path.join(data,'access/admin.txt')
- const child=spawn(tool,['-port',port,'-data',data,'-demo=false'],{cwd:sandbox,windowsHide:true,stdio:'ignore'})
+ const data=path.join(sandbox,'data')
+ const child=spawn(tool,['-port',port,'-data',data,'-demo=false','-setup-link'],{cwd:sandbox,windowsHide:true,stdio:['ignore','pipe','ignore']})
  const stopped=once(child,'exit')
- let token=''
+ let token='',output=''
+ child.stdout.on('data',b=>{output+=b})
  try{
   const base='http://127.0.0.1:'+port
   const request=async(url,opts={})=>fetch(base+url,{...opts,redirect:'error',signal:AbortSignal.timeout(45000)})
   for(let n=0;n<250;n++){
    if(child.exitCode!==null)throw Error('更新中心启动失败')
-   if(fs.existsSync(admin)){
-    try{const r=await request('/api/hota-admin/v1/me');if([401,403].includes(r.status))break}catch{}
-   }
+   if(/#setup=[\w-]+/.test(output))break
    await delay(100)
   }
   const call=async(method,url,body,tag)=>{
@@ -38,8 +38,11 @@ async function main(){
    if(!res.ok)throw Error([method,url,res.status,payload?.error?.code,payload?.error?.message].join(' '))
    return {value:payload,tag:res.headers.get('etag')}
   }
-  const local=await call('POST','/session',{actor:'admin',code:fs.readFileSync(admin,'utf8').trim()})
-  token=local.value.token
+  const password=crypto.randomUUID()
+  const invite=output.match(/#setup=([\w-]+)/)?.[1]
+  assert(invite,'缺少首次设密邀请')
+  await call('POST','/auth/activate',{invite,password})
+  token=(await call('POST','/session',{actor:'admin',password})).value.token
   assert(token)
   const apps=(await call('GET','/apps')).value.items
   const cfg=apps.find(x=>x.app==='postmark-ledger'||x.id==='postmark-ledger')?.configs
@@ -71,7 +74,26 @@ async function main(){
    const headers={}
    if(edition==='private'){
     for(const file of ['latest.json',sha256+'.zip'])assert.equal((await request(dir+file)).status,404)
-    headers.Authorization='Bearer '+fs.readFileSync(path.join(data,'download',app,edition+'.txt'),'utf8').trim()
+    const scope={app,domain,edition,channel,platform}
+    const link=async name=>(await call('POST','/security/site/link',{password,name,base_url:'https://'+name+'.mock.invalid/',scope})).value.key
+    const pair=(key,part={})=>request('/api/hota/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,app,edition,platform,...part})})
+    const key=await link('north')
+    assert.equal((await pair(key,{edition:'community'})).status,409)
+    const paired=await pair(key)
+    assert.equal(paired.status,200)
+    const info=await paired.json()
+    assert.deepEqual([info.format,info.app,info.edition,info.channel,info.platform,info.domain],[1,app,edition,channel,platform,domain])
+    assert.equal((await pair(key)).status,404)
+    headers.Authorization='Bearer '+info.token
+    const host=(process.platform==='win32'?'windows':'linux')+'-amd64'
+    if(process.env.POSTMARK_TEST_GO&&platform===host){
+     const file=path.join(sandbox,'publisher.pem')
+     fs.writeFileSync(file,cfg[edition].public_key)
+     const env={...process.env,POSTMARK_TEST_HUB_ORIGIN:base,POSTMARK_TEST_HUB_KEY:await link('client'),POSTMARK_TEST_HUB_PUBLIC:file}
+     const run=await promisify(execFile)(process.env.POSTMARK_TEST_GO,['test','./internal/hota','-run','^TestPairLocalHub$','-count=1','-v'],{cwd:path.resolve(__dirname,'../server'),env,windowsHide:true}).catch(e=>{throw Error('本站程序对接失败\n'+e.stdout)})
+     assert(run.stdout.includes('--- PASS: TestPairLocalHub'),'本站程序未执行对接')
+     console.log('本站程序与真实更新中心对接、检查、下载通过')
+    }
    }
    const res=await request(dir+'latest.json',{headers})
    assert.equal(res.status,200)

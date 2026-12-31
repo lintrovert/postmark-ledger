@@ -136,8 +136,12 @@ func TestSignedManifestBoundaries(t *testing.T) {
 		}
 	}
 	c.Edition = "private"
-	if c.Problem() == "" {
-		t.Fatal("独立授权缺失时不能更新")
+	c.transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("未对接时不应联网")
+		return reply(404, nil), nil
+	})
+	if _, err := c.latest(t.Context(), "beta"); c.Problem() != "" || err == nil {
+		t.Fatal("未对接的受限发行版不能读取更新源")
 	}
 	c.token = "isolated-fixture"
 	hits := 0

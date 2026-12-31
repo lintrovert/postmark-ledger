@@ -11,7 +11,7 @@ import (
 // 设置目录后，对独立本机更新中心签发的本版本原文做接收测试。
 // 没有夹具时只验证可执行文件内嵌标记和构建常量一致。
 func TestManagedBuild(t *testing.T) {
-	if !validVersion(Version, "beta") || compareVersion(Version, "0.1.88.beta") <= 0 || Version != "0.1.89.beta" || ReleaseName != "V.0.1.89.beta" {
+	if !validVersion(Version, "beta") || compareVersion(Version, "0.1.89.beta") <= 0 || Version != "0.1.90.beta" || ReleaseName != "V.0.1.90.beta" {
 		t.Fatal("发布标识或升级顺序有误")
 	}
 	m0 := New(Config{}, false, true)
@@ -31,7 +31,7 @@ func TestManagedBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{Dir: t.TempDir(), Edition: Edition, key: readPublisherKey(filepath.Join(folder, "public.pem")), token: "isolated-test"}
+	cfg := Config{Dir: t.TempDir(), Edition: Edition, key: readPublisherKey(filepath.Join(folder, "public.pem"))}
 	if err = os.Chmod(cfg.Dir, 0700); err != nil {
 		t.Fatal(err)
 	}

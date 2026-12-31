@@ -93,8 +93,9 @@ for(const platform of ['windows','linux','source']){
   pick(path.join(base,'web/dist/assets'),path.join(dir,'web/assets'),/^[\p{L}\p{N}_.-]+\.(js|css|woff2|jpg|jpeg|webp|png)$/iu)
  }
  const zip=path.join(release,tag+(platform==='linux'?'.tar.gz':'.zip'))
- execFileSync('tar',['-a','-cf',zip,'-C',release,tag])
- const files=execFileSync('tar',['-tf',zip],{encoding:'utf8'}).trim().split('\n').map(x=>x.trim())
+ // 使用相对路径，避免 tar 无法识别盘符或中文目录。
+ execFileSync('tar',['-a','-cf',path.basename(zip),tag],{cwd:release})
+ const files=execFileSync('tar',['-tf',path.basename(zip)],{cwd:release,encoding:'utf8'}).trim().split('\n').map(x=>x.trim())
  if(files.some(f=>!f.startsWith(tag+'/')||f.includes('..')||/(?:node_modules|\.env|\.key|\.pem|\.ppk|config\.php|\.sqlite|\.log$|\.git\/)/i.test(f)))throw Error('发布清单不符合预期')
  console.log(tag,files.length,'entries,',statSync(zip).size,'bytes')
  hashes.push(sha(zip)+'  '+path.basename(zip))

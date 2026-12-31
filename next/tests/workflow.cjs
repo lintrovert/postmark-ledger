@@ -410,7 +410,8 @@ async function run(){
    await to('gallery')
    await to('home')
    await get('.ledger tbody tr').first().click()
-   await get('.detail').waitFor()
+   // 抽屉先出现，明细随后加载，等到物品区再核对。
+   await get('.detail').getByText('物品与数量').first().waitFor()
    await snap('信件详情')
    checked((await get('.detail').innerText()).length>25,'读取信件明细')
    await button('取消').last().click()

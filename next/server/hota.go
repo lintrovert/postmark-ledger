@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 
@@ -40,6 +41,9 @@ func health(c *RequestContext) error {
 	}
 	return c.JSON(200, info)
 }
+func updateOrigin(c *RequestContext) bool {
+	return c.R.TLS != nil || c.Server.siteHost != "" || localAddress(c.R.Host) && localAddress(c.R.RemoteAddr)
+}
 func manageUpdates(c *RequestContext) error {
 	var in struct {
 		Action     string `json:"action"`
@@ -50,12 +54,14 @@ func manageUpdates(c *RequestContext) error {
 		Password   string `json:"current_password"`
 		Version    string `json:"version"`
 		Hash       string `json:"sha256"`
+		Hub        string `json:"hub"`
+		Key        string `json:"key"`
 	}
 	if err := c.DecodeStrict(&in); err != nil {
 		return err
 	}
 	m := c.Server.updates
-	if c.Server.Demo || c.User.Demo {
+	if m.Status().Demo || c.User.Demo {
 		return apiError(403, "演示环境不能执行在线更新。")
 	}
 	if !m.Status().Ready {
@@ -67,8 +73,20 @@ func manageUpdates(c *RequestContext) error {
 		err = m.Check(c.Context(), false)
 	case "defer":
 		err = m.Defer(in.Hash)
+	case "pair":
+		if !updateOrigin(c) {
+			return apiError(403, "仅允许从本机管理入口或 HTTPS 操作。")
+		}
+		if err = hota.CheckPair(in.Hub, in.Key); err != nil {
+			return apiError(422, err.Error())
+		}
+		if err = c.confirmSystemChange(in.Password, "site_hota", in.Action); err != nil {
+			return err
+		}
+		// Key 只能使用一次。关闭网页不中断已发出的对接，请求自身有超时。
+		err = m.Pair(context.WithoutCancel(c.Context()), in.Hub, in.Key)
 	case "settings", "install":
-		if c.R.TLS == nil && c.Server.siteHost == "" && (!localAddress(c.R.Host) || !localAddress(c.R.RemoteAddr)) {
+		if !updateOrigin(c) {
 			return apiError(403, "仅允许从本机管理入口或 HTTPS 操作。")
 		}
 		if in.Action == "settings" && (in.AcceptPush == nil || in.Policy != "manual" && in.Policy != "notify" && in.Policy != "auto" || in.Channel != "release" && in.Channel != "beta") {

@@ -27,19 +27,19 @@ import (
 const (
 	Source = "https://" + Domain
 	// 协议和程序标记只使用三段数字及通道，页面由同一版本生成展示名称。
-	Version     = "0.1.89.beta"
+	Version     = "0.1.90.beta"
 	ReleaseName = "V." + Version
 	Product     = "postmark-ledger"
 	Platform    = runtime.GOOS + "-" + runtime.GOARCH
 	maxBundle   = 64 << 20
 	maxManifest = 64 << 10
 )
-const CurrentNotes = ReleaseName + " · 更新通道隔离\n社区版保留独立公钥和公开下载，更新页面显示发行版，拒绝其他发行版的清单和更新包。"
+const CurrentNotes = ReleaseName + " · 更新中心对接\n系统更新页新增更新中心对接。填入一次性 Key 后即可接收更新中心的主动推送，凭据加密保存在服务器。检查和下载更新无需对接。"
 
 type Config struct {
 	Dir, Edition string
 	key          *rsa.PublicKey
-	token        string
+	token        string // 对接后从加密文件读取
 	transport    http.RoundTripper
 }
 
@@ -61,9 +61,6 @@ func (c Config) Problem() string {
 	}
 	if c.Edition != "community" && c.Edition != "private" {
 		return "未识别当前发行版本。"
-	}
-	if c.Edition == "private" && c.token == "" {
-		return "此发行版本需要独立的更新授权。"
 	}
 	if Platform != "linux-amd64" && Platform != "windows-amd64" {
 		return "当前系统还没有可用的在线更新包。"
@@ -193,6 +190,9 @@ func (c Config) get(ctx context.Context, channel, file string, limit int64) ([]b
 	if !validChannel(channel) || c.Problem() != "" {
 		return nil, errors.New("在线更新尚未配置")
 	}
+	if c.Edition == "private" && c.token == "" {
+		return nil, errors.New("本站尚未对接更新中心，请先完成对接")
+	}
 	address := strings.Join([]string{Source, Product, "v1", c.Edition, channel, Platform, file}, "/")
 	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil {
@@ -210,6 +210,9 @@ func (c Config) get(ctx context.Context, channel, file string, limit int64) ([]b
 		return nil, errors.New("无法连接更新源，请检查域名、证书和网络")
 	}
 	defer res.Body.Close()
+	if res.StatusCode == 404 && c.Edition == "private" {
+		return nil, errors.New("尚无更新，或对接已失效")
+	}
 	if res.StatusCode == 404 {
 		return nil, errors.New("该通道尚未发布更新清单或安装包")
 	}

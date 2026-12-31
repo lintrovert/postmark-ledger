@@ -19,7 +19,6 @@ func TestSingleSignedManifestToHandler(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("POSTMARK_HOTA_PUBLIC_KEY", filepath.Join(root, "hota-publisher.pub"))
 	t.Setenv("POSTMARK_HOTA_DIR", filepath.Join(root, "state"))
-	t.Setenv("POSTMARK_HOTA_TOKEN", "isolated-test")
 	keyfile := filepath.Join(root, "isolated-push.pem")
 	if e := keygen(keyfile); e != nil {
 		t.Fatal(e)

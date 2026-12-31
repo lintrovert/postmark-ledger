@@ -7,6 +7,13 @@
 
 以下为原发行包验收基线，增量代码以当前分支为准。
 
+## V.0.1.90.beta 更新中心对接
+
+- `go test ./internal/hota -run Pair` 用模拟更新中心核对成功、Key 无效 404、范围不符 409、限流、暂不可用、重定向、断网、超长响应、范围或指纹不符，以及偏好和凭据写入失败。失败后逐字节比对本地文件，确认原设置不变。
+- `go test . -run TestPairHandler` 经本机 TLS 模拟中心核对管理员权限、密码确认、来源限制，以及接口和日志不含 Key 与令牌。
+- `node next/tests/pairing.cjs` 操作系统更新页。先在 `next/server` 执行 `go test -c -o pairing-fixture.exe .`，并将 `LEDGER_PAIR_FIXTURE` 指向该文件的绝对路径。
+- `node next/tests/hub.cjs <prepare输出目录>` 启动隔离的真实更新中心，核对对接、签名、权限和下载。
+
 ## V.0.1.89.beta
 
 切换发行标识前运行了定向用例，覆盖签名与推送隔离、版本格式和公钥。此次直接打包发布，未重跑全量测试。
@@ -64,7 +71,7 @@ RC5.3 新增引用角标、非标准 JSON、来源冲突、不同类别、同名
 - 在 Windows 上用源码包重新编译，主程序 SHA-256 与发行包一致。已用 Windows 成品运行完整浏览器回归。
 - 在仅开放回环网络的 Linux x64 环境启动发行程序，检查登录、角色隔离、主屏幕入口和站点配置。使用临时密钥签发 HOTA 清单，并用 OpenSSL 独立验签。
 - 使用相同的 HOTA v1 签名样本与 73Desk 的两份归档接收器对照，每个配对覆盖 58 次 HTTP 响应。另用 73Desk Go 发行源码和两版邮迹验证应用、域名、发行版、通道及签名隔离，每种发行版各 18 项。
-- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/V.0.1.89.beta`，该目录须预先放入本版三个安装或源码归档、两个更新包、构建记录和 `SHA256SUMS.txt`。
+- 下载并复核 GitHub 上的 Windows、Linux、源码及校验文件。离线复验可在项目根目录运行 `node next/tests/release.cjs next/release/V.0.1.90.beta`，该目录须预先放入本版三个安装或源码归档、两个更新包、构建记录和 `SHA256SUMS.txt`。
 
 ## 可复跑命令
 

@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
 const base=path.resolve(__dirname,'..')
-const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.89.beta'))
+const root=path.resolve(process.argv[2]||path.join(base,'release','V.0.1.90.beta'))
 const version=path.basename(root)
 const sourceText=fs.readFileSync(path.join(base,'server/internal/hota/manifest.go'),'utf8')
 const wireVersion=sourceText.match(/\bVersion\s*=\s*"([0-9a-z.-]+)"/)[1]

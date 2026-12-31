@@ -37,6 +37,12 @@ type Status struct {
 	AcceptPush bool   `json:"accept_push"`
 	PushURL    string `json:"push_url"`
 
+	Paired      bool   `json:"paired"`
+	PairedAt    int64  `json:"paired_at,omitempty"`
+	PairedSite  string `json:"paired_site,omitempty"`
+	PairedTo    string `json:"paired_channel,omitempty"`
+	PairProblem string `json:"pair_problem,omitempty"`
+
 	Source     string `json:"source"`
 	Platform   string `json:"platform"`
 	Ready      bool   `json:"ready"`
@@ -69,6 +75,9 @@ type Manager struct {
 	config                            Config
 	prefs                             preferences
 	ready, demo, checking, installing bool
+	pairing                           bool
+	link                              *pairing
+	linkProblem                       string
 	problem                           string
 	lastCheck                         int64
 	offer                             *release
@@ -109,6 +118,13 @@ func New(c Config, worker, demo bool, webRoot ...string) *Manager {
 		m.prefs = preferences{Channel: "release", Policy: "manual"}
 		m.ready = false
 		return m
+	}
+	link, err := c.loadPairing()
+	if err != nil {
+		m.linkProblem = "对接信息无法读取，请重新对接。"
+	} else if link != nil {
+		m.link = link
+		m.config.token = link.Token
 	}
 	m.refreshLocked()
 	m.restoreOfferLocked()
@@ -192,13 +208,18 @@ func (m *Manager) Status() Status {
 		entry := m.offer.entry()
 		e = &entry
 	}
-	return Status{
+	state := Status{
 		News: News{Current: m.current, Available: e},
 		App:  Product, Domain: Domain, Edition: m.config.Edition, Policy: m.prefs.Policy, PushURL: PushPath, AcceptPush: m.ready && m.prefs.AcceptPush,
-		Source: Source, Platform: Platform, Ready: m.ready, Demo: m.demo, Channel: m.prefs.Channel, Automatic: m.prefs.Policy == "auto", Checking: m.checking, Installing: m.installing, LastCheck: m.lastCheck, Problem: m.problem, Deferred: e != nil && m.skippedLocked(*e), Result: m.slot.Result, Changed: m.slot.Changed}
+		Source: Source, Platform: Platform, Ready: m.ready, Demo: m.demo, Channel: m.prefs.Channel, Automatic: m.prefs.Policy == "auto", Checking: m.checking, Installing: m.installing, LastCheck: m.lastCheck, Problem: m.problem, Deferred: e != nil && m.skippedLocked(*e), Result: m.slot.Result, Changed: m.slot.Changed, PairProblem: m.linkProblem}
+	if m.link != nil {
+		state.Paired, state.PairedAt, state.PairedSite, state.PairedTo = true, m.link.Paired, m.link.Site, m.link.Channel
+	}
+	return state
 }
+func (m *Manager) busyLocked() bool { return m.checking || m.installing || m.pairing }
 
-var busy = errors.New("正在检查或安装更新，请稍后再试")
+var busy = errors.New("正在对接、检查或安装更新，请稍后再试")
 var inactive = errors.New("在线更新尚未配置完成")
 
 func (m *Manager) saveLocked(p preferences) error {
@@ -214,7 +235,7 @@ func (m *Manager) Configure(channel, policy string, acceptPush bool) error {
 	if !m.ready {
 		return inactive
 	}
-	if m.checking || m.installing {
+	if m.busyLocked() {
 		return busy
 	}
 	if !validChannel(channel) || !validPolicy(policy) {
@@ -242,7 +263,7 @@ func (m *Manager) Defer(hash string) error {
 	if !m.ready {
 		return inactive
 	}
-	if m.checking || m.installing {
+	if m.busyLocked() {
 		return busy
 	}
 	if !m.visibleLocked() || m.offer.Hash != hash {
@@ -294,14 +315,14 @@ func (m *Manager) Check(ctx context.Context, scheduled bool) error {
 		m.mu.Unlock()
 		return nil
 	}
-	if m.installing || m.checking {
+	if m.busyLocked() {
 		m.mu.Unlock()
 		return busy
 	}
-	channel := m.prefs.Channel
+	channel, cfg := m.prefs.Channel, m.config
 	m.checking = true
 	m.mu.Unlock()
-	r, err := m.config.latest(ctx, channel)
+	r, err := cfg.latest(ctx, channel)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.refreshLocked()
@@ -329,7 +350,7 @@ func (m *Manager) Install(version string, hash string) error {
 	if !m.ready {
 		return inactive
 	}
-	if m.installing || m.checking {
+	if m.busyLocked() {
 		return busy
 	}
 	if !m.visibleLocked() || m.offer.Version != version || m.offer.Hash != hash {
@@ -341,8 +362,9 @@ func (m *Manager) Install(version string, hash string) error {
 func (m *Manager) installLocked(r release) {
 	m.installing = true
 	m.problem = ""
+	cfg := m.config
 	go func() {
-		err := m.config.stage(m.ctx, r)
+		err := cfg.stage(m.ctx, r)
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if m.ctx.Err() != nil {

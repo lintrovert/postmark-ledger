@@ -1,6 +1,6 @@
 # 邮迹社区版待办
 
-当前源码 `V.0.1.89.beta`，发行版标识为 `community`。[V.0.1.89.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.89.beta) · [测试记录](TESTS.md)
+当前源码 `V.0.1.90.beta`，尚未发布，发行版标识为 `community`。已发布的版本为 [V.0.1.89.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.89.beta) · [测试记录](TESTS.md)
 
 ## 还需验证
 
@@ -17,6 +17,10 @@
 - [ ] 获得独立社区站点授权后，验证正式通道的公开下载和管理员手动升级。
 - [ ] 在站点明确授权下验证实际物流服务商额度和延迟。模拟测试不产生计费查询。现有外部任务是否运行由安装者核对。
 - [ ] 持续收集少见错误和服务商返回的文案，补充翻译与人工核校。业务原文保持不变。
+
+## V.0.1.90.beta 尚未发布
+
+- [x] 系统更新页用一次性 Key 对接更新中心，用于接收主动推送，凭据加密保存。检查和下载无需对接。
 
 ## V.0.1.89.beta 已完成
 
