@@ -14,7 +14,7 @@
 
 ## 试用
 
-从[发行页](https://github.com/lintrovert/postmark-ledger/releases)下载对应系统的安装包，并用同页的 `SHA256SUMS.txt` 核对文件。
+从[发行页](https://github.com/lintrovert/postrace/releases)下载对应系统的安装包，并用同页的 `SHA256SUMS.txt` 核对文件。
 
 - **Windows x64**　解压到独立目录，双击 `start-demo.cmd`。
 - **Linux x64**　解压后在发行目录运行以下命令。
@@ -57,6 +57,6 @@ go run . -demo -addr 127.0.0.1:8094 -web ../web/dist
 | `next/ops` | 迁移与备份工具 |
 | `database` | 建表脚本和邮局名录 |
 
-旧 PHP 版保留在 [legacy/php 分支](https://github.com/lintrovert/postmark-ledger/tree/legacy/php)和 [php-final 标签](https://github.com/lintrovert/postmark-ledger/tree/php-final)。
+旧 PHP 版保留在 [legacy/php 分支](https://github.com/lintrovert/postrace/tree/legacy/php)和 [php-final 标签](https://github.com/lintrovert/postrace/tree/php-final)。
 
 Powered By [NPCTeam](https://www.npcteam.com)

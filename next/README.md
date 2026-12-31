@@ -1,6 +1,6 @@
 # 邮迹使用指南
 
-[首次安装](server/README.md) · [数据库迁移](DATABASE.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md) · [待办](https://github.com/lintrovert/postmark-ledger/blob/main/next/TODO.md)
+[首次安装](server/README.md) · [数据库迁移](DATABASE.md) · [迁移与备份](ops/README.md) · [在线更新](HOTA.md) · [测试记录](TESTS.md) · [待办](https://github.com/lintrovert/postrace/blob/main/next/TODO.md)
 
 前端采用 Vue 3、TypeScript、Vite 和 Naive UI，后端采用 Go 与 Gin。发行包包含编译好的应用、迁移工具和离线签名工具，运行不依赖 PHP。本地演示、正式安装和旧数据迁移是三种不同的运行方式。演示数据不会带入正式库。
 

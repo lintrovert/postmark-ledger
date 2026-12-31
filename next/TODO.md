@@ -1,6 +1,6 @@
 # 邮迹待办
 
-当前源码 `V.0.1.92.beta`，尚未发布。已发布的版本为 [V.0.1.83.beta 预发布版](https://github.com/lintrovert/postmark-ledger/releases/tag/V.0.1.83.beta) · [测试记录](TESTS.md)
+当前源码 `V.0.1.92.beta`，尚未发布。已发布的版本为 [V.0.1.83.beta 预发布版](https://github.com/lintrovert/postrace/releases/tag/V.0.1.83.beta) · [测试记录](TESTS.md)
 
 ## 还需验证
 
